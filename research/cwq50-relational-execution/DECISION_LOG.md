@@ -180,3 +180,10 @@
 - **Missing evidence:** No endpoint scan/latency/cost, live estimator freshness, frozen-CWQ accuracy, or benchmark gain. The production SPARQL adapter has no bound-statistics hook. No external calls or holdouts were used.
 - **Next:** Extend the same real CoR offline path to four constraints with multiple replan decisions and controlled overlap/bias cases; measure rows, estimator work, calls, answer/provenance parity, and fail-closed behavior.
 - **Blockers:** Synthetic architecture work is unblocked. Frozen evaluation lacks frozen-only inputs and eligible predictions; live OpenAI/SPARQL and holdout access remain separately approval-gated.
+
+## 2026-12-06 — Keep multi-step CoR feedback opt-in after four-constraint study
+
+- **Evidence commit:** `b73de4aa4857e2447b10933dbcc54f52c7d89586` ([GitHub](https://github.com/Vanh1811/Relation-Graph-Navigation/commit/b73de4aa4857e2447b10933dbcc54f52c7d89586)).
+- **Observed:** On a deterministic 512-candidate, four-constraint fixture, iterative feedback lowered local terminal rows 112→72 in the gain profile, tied at 64 and 95 for neutral/tie, and regressed 72→91 when the second feedback estimate was deliberately wrong. Complete schedules used six calls and preserved answer/multiplicity/lineage digests; iterative planning added 5,120 local triple visits and 12,800 atom checks. A cap-five run denied the sixth call and emitted no answer. Tests passed 193 Python and 70 browser checks; full traces reproduce and validate.
+- **Decision:** Keep iterative feedback opt-in. The evidence shows both a measurable local row reduction and its correlation/error sensitivity, while the additional estimator work is not endpoint cost. Do not promote it as a general benchmark gain or production threshold from synthetic data.
+- **Next:** Verify whether the existing local baseline inventory includes frozen-CWQ-only inputs and eligible prediction files. Use only a cohort-preserving offline comparison if both exist; keep all holdouts and live calls sealed pending separate approval.
