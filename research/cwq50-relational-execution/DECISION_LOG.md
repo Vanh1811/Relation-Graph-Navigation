@@ -88,3 +88,12 @@
 - **Evidence:** Commit `9c0d320fd4760ea8507445b95311df5dc12c7054` ([GitHub](https://github.com/Vanh1811/Relation-Graph-Navigation/commit/9c0d320fd4760ea8507445b95311df5dc12c7054)). Python suites passed **47**, **85**, and **62** tests; browser smoke suites passed **5**, **8**, and **6**. The two refreshed trace JSON files parse; staged scope and secret-pattern scans passed.
 - **Limits / next:** The **97.5%** returned-row reduction is fixture-only and costs one extra call. It does not establish endpoint scans, latency, billing, or accuracy. Next test a shared run-level request budget across all physical chunk calls, including traced pre-dispatch denials and fail-closed answers.
 - **Restrictions:** Keep CWQ-50 frozen and Fresh50 separate; no holdouts or live OpenAI/SPARQL requests. None were used.
+
+## 2026-12-06 — Gate chunked relational queries with the run budget
+
+- **Observed:** The existing `RequestBudget` can reserve each injected physical SPARQL call. At cap 2, one path request and one of three terminal chunks dispatch; the next chunk is denied before transport and no answer is emitted. At cap 4, the same plan completes with five answer IDs. Each attempt is traceable by query hash.
+- **Finding:** An incomplete left conjunct was still causing the executor to query the right side unbound. That call could not establish a complete conjunction. The executor now skips the remaining conjunction, preserves the original incomplete state, and records the skipped branch.
+- **Decision:** Keep the budget wrapper restricted to deterministic fixture transports because `QueryExecutor` does not expose live timeout/retry controls. Distinguish denied from dispatched chunks and count attempted versus executed chunks separately. Keep batching opt-in.
+- **Evidence:** Commit `f91bbb7ed285615acea51a5836798973805ea3c0` ([GitHub](https://github.com/Vanh1811/Relation-Graph-Navigation/commit/f91bbb7ed285615acea51a5836798973805ea3c0)). Python groups passed **47**, **89**, and **62** tests; browser smoke suites passed **5**, **5**, **8**, and **6**. All three generated traces validate and the checked-in scenario record reproduces byte-for-byte.
+- **Limits / next:** No real CoR budget integration, endpoint call, remote cost, or benchmark accuracy is established. Next run the same request gate through the actual offline CoR reasoning path and verify that denial prevents both answer output and direct-generation fallback.
+- **Restrictions:** Keep CWQ-50 unchanged, Fresh50 separate, and holdouts sealed; no live OpenAI/SPARQL. None were used.
