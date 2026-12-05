@@ -60,6 +60,77 @@ class RelationalPlanTests(unittest.TestCase):
         self.assertEqual(forward.sha256, same.sha256)
         self.assertNotEqual(forward.sha256, reverse.sha256)
 
+    def test_versioned_plan_json_round_trips_nested_typed_nodes_and_constants(self):
+        answer = Variable("answer", ValueKind.URI)
+        label = Variable("label", ValueKind.LITERAL)
+        plan = RelationalPlan(
+            And(
+                And(
+                    RelationAtom(answer, "rel.reverse", uri("m.root"), Direction.REVERSE),
+                    RelationAtom(answer, "rel.language", BindingValue.literal("en", language="en")),
+                ),
+                Or((
+                    RelationAtom(answer, "rel.label", label),
+                    RelationAtom(answer, "rel.alias", label),
+                )),
+            ),
+            answer,
+        )
+
+        from_dict = RelationalPlan.from_dict(plan.to_dict())
+        from_json = RelationalPlan.from_json(plan.canonical_json)
+
+        self.assertEqual(from_dict, plan)
+        self.assertEqual(from_json, plan)
+        self.assertEqual(from_json.canonical_json, plan.canonical_json)
+        self.assertEqual(from_json.sha256, plan.sha256)
+
+    def test_plan_parser_rejects_unknown_schema_fields_and_invalid_json(self):
+        plan = person_plan()
+
+        wrong_version = plan.to_dict()
+        wrong_version["schema"] = "relational-plan.v2"
+        with self.assertRaisesRegex(PlanValidationError, "unsupported plan schema"):
+            RelationalPlan.from_dict(wrong_version)
+
+        unknown_field = plan.to_dict()
+        unknown_field["debug"] = True
+        with self.assertRaisesRegex(PlanValidationError, "unknown keys"):
+            RelationalPlan.from_dict(unknown_field)
+
+        duplicate_json_key = '{"schema":"relational-plan.v1","schema":"relational-plan.v1","root":{},"answer":{}}'
+        with self.assertRaisesRegex(PlanValidationError, "duplicate JSON key"):
+            RelationalPlan.from_json(duplicate_json_key)
+
+        with self.assertRaisesRegex(PlanValidationError, "non-finite JSON number"):
+            RelationalPlan.from_json('{"schema":"relational-plan.v1","root":NaN,"answer":null}')
+
+        malformed = plan.to_dict()
+        malformed["root"]["left"]["direction"] = "sideways"
+        with self.assertRaisesRegex(PlanValidationError, "unknown relation direction"):
+            RelationalPlan.from_dict(malformed)
+
+        union_answer = Variable("union_answer", ValueKind.URI)
+        union_source = Variable("union_source", ValueKind.URI)
+        union_plan = RelationalPlan(
+            Or((
+                RelationAtom(union_answer, "rel.union_a", union_source),
+                RelationAtom(union_answer, "rel.union_b", union_source),
+            )),
+            union_answer,
+        )
+        malformed_union = union_plan.to_dict()
+        malformed_union["root"]["arms"][1]["right"]["name"] = "other"
+        with self.assertRaisesRegex(PlanValidationError, "OR arms must bind the same variables"):
+            RelationalPlan.from_dict(malformed_union)
+
+        non_variable_answer = plan.to_dict()
+        non_variable_answer["answer"] = {
+            "kind": "uri", "value": "m.answer", "datatype": None, "language": None,
+        }
+        with self.assertRaisesRegex(PlanValidationError, "answer must be a variable"):
+            RelationalPlan.from_dict(non_variable_answer)
+
     def test_plan_rejects_unbound_answers_bad_directions_and_union_schema_mismatch(self):
         with self.assertRaises(PlanValidationError):
             RelationalPlan(
@@ -95,7 +166,7 @@ class RelationalPlanTests(unittest.TestCase):
 
 
 class RelationalExecutorTests(unittest.TestCase):
-    def test_and_natural_join_retains_rows_and_mismatch_evidence(self):
+    def test_and_natural_join_retains_rows_and_partitioned_mismatch_evidence(self):
         plan = person_plan()
         adapter = FakeAdapter({
             "rel.profession": QueryResponse(rows=(
@@ -120,8 +191,108 @@ class RelationalExecutorTests(unittest.TestCase):
         self.assertEqual(merge["join_keys"], ["person"])
         self.assertEqual(sorted(merge["input_row_counts"].values()), [2, 2])
         self.assertEqual(merge["output_row_count"], 1)
-        self.assertEqual(len(merge["eliminations"]), 3)
+        evidence = merge["elimination_evidence"]
+        self.assertEqual(merge["eliminations"], [])
+        self.assertEqual(evidence["mode"], "exact_shared_key_partitions")
+        self.assertEqual(evidence["candidate_pair_count"], 4)
+        self.assertEqual(evidence["bucket_pair_count"], 1)
+        self.assertEqual(evidence["matched_pair_count"], 1)
+        self.assertEqual(evidence["eliminated_pair_count"], 3)
+        self.assertEqual(evidence["reason"], "JOIN_KEY_MISMATCH")
+        self.assertEqual(len(evidence["unmatched_left_row_ids"]), 1)
+        self.assertEqual(len(evidence["unmatched_right_row_ids"]), 1)
+        self.assertEqual(len(evidence["partitions"]), 3)
+        self.assertEqual(len(evidence["matched_pairs"]), 1)
         self.assertEqual(merge["completeness"]["state"], "complete")
+
+    def test_hash_join_preserves_duplicate_pair_multiplicity_and_input_order(self):
+        key = Variable("key", ValueKind.URI)
+        left_value = Variable("left_value", ValueKind.URI)
+        right_value = Variable("right_value", ValueKind.URI)
+        plan = RelationalPlan(
+            And(
+                RelationAtom(key, "rel.left", left_value),
+                RelationAtom(key, "rel.right", right_value),
+            ),
+            left_value,
+        )
+        adapter = FakeAdapter({
+            "rel.left": QueryResponse(rows=(
+                {"key": uri("m.k1"), "left_value": uri("m.l1")},
+                {"key": uri("m.k2"), "left_value": uri("m.l2")},
+                {"key": uri("m.k1"), "left_value": uri("m.l3")},
+            )),
+            "rel.right": QueryResponse(rows=(
+                {"key": uri("m.k1"), "right_value": uri("m.r1")},
+                {"key": uri("m.k1"), "right_value": uri("m.r2")},
+                {"key": uri("m.k2"), "right_value": uri("m.r3")},
+            )),
+        })
+
+        result = RelationalExecutor(adapter).execute(plan)
+        merge = next(event for event in result.events if event["event_type"] == "branch_merge")
+        left_rows, right_rows = merge["input_rows"].values()
+        expected_pairs = [
+            (left_rows[0]["row_id"], right_rows[0]["row_id"]),
+            (left_rows[0]["row_id"], right_rows[1]["row_id"]),
+            (left_rows[1]["row_id"], right_rows[2]["row_id"]),
+            (left_rows[2]["row_id"], right_rows[0]["row_id"]),
+            (left_rows[2]["row_id"], right_rows[1]["row_id"]),
+        ]
+        evidence_pairs = [
+            (pair["left_row_id"], pair["right_row_id"])
+            for pair in merge["elimination_evidence"]["matched_pairs"]
+        ]
+        self.assertEqual(evidence_pairs, expected_pairs)
+        self.assertEqual(len(result.rows), 5)
+        self.assertEqual(merge["output_row_count"], 5)
+        self.assertEqual(merge["elimination_evidence"]["candidate_pair_count"], 9)
+        self.assertEqual(merge["elimination_evidence"]["bucket_pair_count"], 5)
+
+    def test_disjoint_hash_keys_keep_exact_counts_without_pairwise_trace_expansion(self):
+        key = Variable("key", ValueKind.URI)
+        left_value = Variable("left_value", ValueKind.URI)
+        right_value = Variable("right_value", ValueKind.URI)
+        plan = RelationalPlan(
+            And(
+                RelationAtom(key, "rel.left", left_value),
+                RelationAtom(key, "rel.right", right_value),
+            ),
+            left_value,
+        )
+        size = 256
+        adapter = FakeAdapter({
+            "rel.left": QueryResponse(rows=tuple(
+                {"key": uri(f"m.left-key-{index}"), "left_value": uri(f"m.l-{index}")}
+                for index in range(size)
+            )),
+            "rel.right": QueryResponse(rows=tuple(
+                {"key": uri(f"m.right-key-{index}"), "right_value": uri(f"m.r-{index}")}
+                for index in range(size)
+            )),
+        })
+
+        result = RelationalExecutor(adapter).execute(plan)
+        merge = next(event for event in result.events if event["event_type"] == "branch_merge")
+        evidence = merge["elimination_evidence"]
+        self.assertEqual(result.state, CompletenessState.COMPLETE)
+        self.assertEqual(result.rows, ())
+        self.assertEqual(evidence["candidate_pair_count"], size * size)
+        self.assertEqual(evidence["bucket_pair_count"], 0)
+        self.assertEqual(evidence["matched_pair_count"], 0)
+        self.assertEqual(evidence["eliminated_pair_count"], size * size)
+        self.assertEqual(evidence["key_probe_count"], size)
+        self.assertEqual(evidence["pairwise_elimination_records"], False)
+        self.assertEqual(len(evidence["partitions"]), size * 2)
+        self.assertEqual(len(merge["eliminations"]), 0)
+        self.assertEqual(
+            sum(len(partition["left_row_ids"]) for partition in evidence["partitions"]),
+            size,
+        )
+        self.assertEqual(
+            sum(len(partition["right_row_ids"]) for partition in evidence["partitions"]),
+            size,
+        )
 
     def test_duplicate_answer_values_keep_distinct_source_rows(self):
         plan = person_plan()

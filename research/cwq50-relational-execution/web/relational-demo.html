@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>Synthetic relational execution demo</title>
+    <link rel="stylesheet" href="./relational-demo.css">
+  </head>
+  <body>
+    <header class="demo-header">
+      <a class="back-link" href="./index.html">← CWQ-50 research workspace</a>
+      <p class="eyebrow">Offline engineering demonstration</p>
+      <h1>Typed relational execution</h1>
+      <p class="lede">Binding-preserving joins, completeness handling, and trace provenance on small synthetic fixtures.</p>
+    </header>
+
+    <main class="demo-shell">
+      <section class="boundary" aria-labelledby="boundary-title">
+        <div class="boundary-mark" aria-hidden="true">SYNTHETIC</div>
+        <div>
+          <h2 id="boundary-title">Not a benchmark result</h2>
+          <p>These hand-authored triples are evaluated by a local in-memory graph adapter. They make no external model or graph requests and do not use CWQ or Fresh50 questions or answers.</p>
+        </div>
+      </section>
+
+      <p id="demo-status" class="status" role="status">Loading synthetic trace data…</p>
+      <div id="demo-error" class="error" role="alert" hidden></div>
+
+      <section class="comparison-section" aria-labelledby="comparison-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Controlled fixture comparison</p>
+            <h2 id="comparison-title">Typed literal identity</h2>
+          </div>
+          <span class="scope-pill">One synthetic case</span>
+        </div>
+        <div id="comparison" class="comparison-card"></div>
+      </section>
+
+      <section aria-labelledby="join-order-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Controlled planning ablation</p>
+            <h2 id="join-order-title">Join-order sensitivity</h2>
+          </div>
+          <span class="scope-pill">Fixture and perturbed counts</span>
+        </div>
+        <div id="join-order-comparison" class="comparison-card"></div>
+      </section>
+
+      <section aria-labelledby="repeated-predicate-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Atom-level planning evidence</p>
+            <h2 id="repeated-predicate-title">Repeated predicate, distinct atoms</h2>
+          </div>
+          <span class="scope-pill">Same relation, different direction and constant</span>
+        </div>
+        <div id="repeated-predicate-comparison" class="comparison-card"></div>
+      </section>
+
+      <section aria-labelledby="fanout-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Multi-variable join shape</p>
+            <h2 id="fanout-title">Distinct counts and fan-out</h2>
+          </div>
+          <span class="scope-pill">Triangle and four-atom synthetic graphs</span>
+        </div>
+        <div id="fanout-comparison" class="comparison-card"></div>
+        <h3>Bounded estimates after joins</h3>
+        <div id="distinct-count-consistency" class="comparison-card"></div>
+        <h3>Same scan counts, different skew</h3>
+        <div id="skew-estimate-comparison" class="comparison-card"></div>
+        <h3>Frequency summary fallback boundaries</h3>
+        <div id="frequency-fallback-comparison" class="comparison-card"></div>
+        <h3>Histogram propagation across cartesian steps</h3>
+        <div id="cartesian-frequency-comparison" class="comparison-card"></div>
+      </section>
+
+      <section aria-labelledby="join-algorithm-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Controlled execution ablation</p>
+            <h2 id="join-algorithm-title">Indexed join and trace size</h2>
+          </div>
+          <span class="scope-pill">128 × 128 disjoint-key fixture</span>
+        </div>
+        <div id="join-algorithm-comparison" class="comparison-card"></div>
+      </section>
+
+      <section aria-labelledby="scenarios-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Execution evidence</p>
+            <h2 id="scenarios-title">Trace scenarios</h2>
+          </div>
+          <span class="scope-pill">cwq50.trace.v1</span>
+        </div>
+        <div id="scenario-grid" class="scenario-grid"></div>
+      </section>
+    </main>
+
+    <footer class="demo-footer">
+      <span>Local fixture evidence only</span>
+      <span>No accuracy or production-integration claim</span>
+    </footer>
+    <script type="module" src="./relational-demo.mjs"></script>
+  </body>
+</html>

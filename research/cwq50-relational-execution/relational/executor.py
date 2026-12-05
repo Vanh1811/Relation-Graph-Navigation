@@ -265,24 +265,9 @@ class RelationalExecutor:
     ) -> _NodeResult:
         join_keys = sorted(set(variables_in(node.left)) & set(variables_in(node.right)))
         outputs: list[BindingRow] = []
-        eliminations: list[dict[str, object]] = []
-        for left_row in left.rows:
-            for right_row in right.rows:
-                mismatched = [
-                    key
-                    for key in join_keys
-                    if left_row.bindings[key].identity_key != right_row.bindings[key].identity_key
-                ]
-                if mismatched:
-                    eliminations.append(
-                        {
-                            "left_row_id": left_row.row_id,
-                            "right_row_id": right_row.row_id,
-                            "reason": "JOIN_KEY_MISMATCH",
-                            "join_keys": mismatched,
-                        }
-                    )
-                    continue
+        output_pairs: list[dict[str, str]] = []
+
+        def append_join(left_row: BindingRow, right_row: BindingRow) -> None:
                 combined = dict(left_row.bindings)
                 combined.update(right_row.bindings)
                 row_id = self._stable_id(
@@ -299,6 +284,82 @@ class RelationalExecutor:
                         branch_ids=_unique_extend(left_row.branch_ids, right_row.branch_ids),
                     )
                 )
+                output_pairs.append({
+                    "left_row_id": left_row.row_id,
+                    "right_row_id": right_row.row_id,
+                    "output_row_id": row_id,
+                })
+
+        candidate_pair_count = len(left.rows) * len(right.rows)
+        partitions: dict[
+            tuple[tuple[str, str, str | None, str | None], ...],
+            dict[str, list[BindingRow]],
+        ] = {}
+        if join_keys:
+            for side, rows in (("left", left.rows), ("right", right.rows)):
+                for row in rows:
+                    key = tuple(row.bindings[name].identity_key for name in join_keys)
+                    partitions.setdefault(key, {"left": [], "right": []})[side].append(row)
+
+            # Probe right-side typed-key buckets in input order. Keeping each
+            # bucket ordered preserves the previous left-major/right-minor row
+            # order, row IDs, and downstream answer ordering.
+            right_by_key = {
+                key: sides["right"] for key, sides in partitions.items() if sides["right"]
+            }
+            for left_row in left.rows:
+                key = tuple(left_row.bindings[name].identity_key for name in join_keys)
+                for right_row in right_by_key.get(key, ()):
+                    append_join(left_row, right_row)
+
+            partition_evidence: list[dict[str, object]] = []
+            for key, sides in partitions.items():
+                representative = (sides["left"] or sides["right"])[0]
+                partition_evidence.append({
+                    "shared_values": [
+                        {"variable": name, "value": representative.bindings[name].to_dict()}
+                        for name in join_keys
+                    ],
+                    "left_row_ids": [row.row_id for row in sides["left"]],
+                    "right_row_ids": [row.row_id for row in sides["right"]],
+                })
+            unmatched_left_row_ids = [
+                row.row_id for row in left.rows
+                if not partitions[tuple(row.bindings[name].identity_key for name in join_keys)]["right"]
+            ]
+            unmatched_right_row_ids = [
+                row.row_id for row in right.rows
+                if not partitions[tuple(row.bindings[name].identity_key for name in join_keys)]["left"]
+            ]
+            bucket_pair_count = len(output_pairs)
+            key_probe_count: int | None = len(left.rows)
+            evidence_mode = "exact_shared_key_partitions"
+        else:
+            for left_row in left.rows:
+                for right_row in right.rows:
+                    append_join(left_row, right_row)
+            partition_evidence = []
+            unmatched_left_row_ids = []
+            unmatched_right_row_ids = []
+            bucket_pair_count = candidate_pair_count
+            key_probe_count = None
+            evidence_mode = "cartesian_product"
+
+        elimination_evidence = {
+            "schema": "relational-join-evidence.v1",
+            "mode": evidence_mode,
+            "candidate_pair_count": candidate_pair_count,
+            "bucket_pair_count": bucket_pair_count,
+            "matched_pair_count": len(output_pairs),
+            "eliminated_pair_count": candidate_pair_count - len(output_pairs),
+            "key_probe_count": key_probe_count,
+            "pairwise_elimination_records": False,
+            "reason": "JOIN_KEY_MISMATCH" if join_keys and candidate_pair_count > len(output_pairs) else None,
+            "partitions": partition_evidence,
+            "unmatched_left_row_ids": unmatched_left_row_ids,
+            "unmatched_right_row_ids": unmatched_right_row_ids,
+            "matched_pairs": output_pairs,
+        }
 
         state = _merge_state((left.state, right.state))
         self._events.append(
@@ -314,7 +375,11 @@ class RelationalExecutor:
                 "output_rows": [row.to_trace_dict() for row in outputs],
                 "output_row_count": len(outputs),
                 "join_keys": join_keys,
-                "eliminations": eliminations,
+                # Kept as an empty legacy field; exact aggregate evidence lives
+                # in elimination_evidence and avoids one trace object per
+                # rejected Cartesian pair.
+                "eliminations": [],
+                "elimination_evidence": elimination_evidence,
                 "completeness": {
                     "state": state.value,
                     "truncated": state == CompletenessState.TRUNCATED,

@@ -7,7 +7,7 @@ from enum import Enum
 import hashlib
 import json
 import re
-from typing import TypeAlias
+from typing import Mapping, TypeAlias
 
 from .bindings import BindingValue, ValueKind
 
@@ -138,6 +138,99 @@ def node_to_dict(node: PlanNode) -> dict[str, object]:
     raise PlanValidationError(f"unsupported plan node: {type(node).__name__}")
 
 
+def relation_atom_key(atom: RelationAtom) -> str:
+    """Return a stable key for estimates tied to one full relation atom."""
+    if not isinstance(atom, RelationAtom):
+        raise TypeError("atom must be a RelationAtom")
+    canonical = json.dumps(
+        node_to_dict(atom),
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def _require_keys(value: object, expected: set[str], context: str) -> Mapping[str, object]:
+    if not isinstance(value, Mapping):
+        raise PlanValidationError(f"{context} must be an object")
+    actual = set(value.keys())
+    if actual != expected:
+        missing = sorted(expected - actual)
+        extra = sorted(str(key) for key in actual - expected)
+        details = []
+        if missing:
+            details.append(f"missing keys: {', '.join(missing)}")
+        if extra:
+            details.append(f"unknown keys: {', '.join(extra)}")
+        raise PlanValidationError(f"invalid {context} ({'; '.join(details)})")
+    return value
+
+
+def _term_from_dict(value: object) -> Term:
+    if not isinstance(value, Mapping):
+        raise PlanValidationError("plan term must be an object")
+    term_kind = value.get("kind")
+    if term_kind == "variable":
+        raw = _require_keys(value, {"kind", "name", "expected_kind"}, "variable term")
+        expected_raw = raw["expected_kind"]
+        if expected_raw is not None and not isinstance(expected_raw, str):
+            raise PlanValidationError("variable expected_kind must be a string or null")
+        try:
+            expected = ValueKind(expected_raw) if expected_raw is not None else None
+        except ValueError as exc:
+            raise PlanValidationError(f"unknown variable value kind: {expected_raw!r}") from exc
+        return Variable(raw["name"], expected)
+
+    try:
+        kind = ValueKind(term_kind)
+    except (TypeError, ValueError) as exc:
+        raise PlanValidationError(f"unknown plan term kind: {term_kind!r}") from exc
+    raw = _require_keys(value, {"kind", "value", "datatype", "language"}, "constant term")
+    for field in ("datatype", "language"):
+        if raw[field] is not None and not isinstance(raw[field], str):
+            raise PlanValidationError(f"constant {field} must be a string or null")
+    return BindingValue(
+        value=raw["value"],
+        kind=kind,
+        datatype=raw["datatype"],
+        language=raw["language"],
+    )
+
+
+def _node_from_dict(value: object) -> PlanNode:
+    if not isinstance(value, Mapping):
+        raise PlanValidationError("plan node must be an object")
+    node_kind = value.get("node")
+    if node_kind == "relation":
+        raw = _require_keys(
+            value,
+            {"node", "left", "relation_id", "right", "direction"},
+            "relation node",
+        )
+        if not isinstance(raw["direction"], str):
+            raise PlanValidationError("relation direction must be a string")
+        try:
+            direction = Direction(raw["direction"])
+        except ValueError as exc:
+            raise PlanValidationError(f"unknown relation direction: {raw['direction']!r}") from exc
+        return RelationAtom(
+            left=_term_from_dict(raw["left"]),
+            relation_id=raw["relation_id"],
+            right=_term_from_dict(raw["right"]),
+            direction=direction,
+        )
+    if node_kind == "and":
+        raw = _require_keys(value, {"node", "left", "right"}, "AND node")
+        return And(_node_from_dict(raw["left"]), _node_from_dict(raw["right"]))
+    if node_kind == "or":
+        raw = _require_keys(value, {"node", "arms"}, "OR node")
+        if not isinstance(raw["arms"], list):
+            raise PlanValidationError("OR arms must be an array")
+        return Or(tuple(_node_from_dict(arm) for arm in raw["arms"]))
+    raise PlanValidationError(f"unknown plan node kind: {node_kind!r}")
+
+
 @dataclass(frozen=True, slots=True)
 class RelationalPlan:
     root: PlanNode
@@ -174,6 +267,51 @@ class RelationalPlan:
             "root": node_to_dict(self.root),
             "answer": _term_dict(self.answer),
         }
+
+    @classmethod
+    def from_dict(cls, value: object) -> "RelationalPlan":
+        """Validate and reconstruct a plan encoded with the v1 JSON schema."""
+        raw = _require_keys(value, {"schema", "root", "answer"}, "relational plan")
+        if raw["schema"] != "relational-plan.v1":
+            raise PlanValidationError(f"unsupported plan schema: {raw['schema']!r}")
+        try:
+            answer = _term_from_dict(raw["answer"])
+            if not isinstance(answer, Variable):
+                raise PlanValidationError("plan answer must be a variable term")
+            return cls(root=_node_from_dict(raw["root"]), answer=answer)
+        except PlanValidationError:
+            raise
+        except (TypeError, ValueError) as exc:
+            raise PlanValidationError(str(exc)) from exc
+
+    @classmethod
+    def from_json(cls, value: str) -> "RelationalPlan":
+        """Parse strict JSON, rejecting duplicate keys and non-finite numbers."""
+        if not isinstance(value, str):
+            raise PlanValidationError("plan JSON must be a string")
+
+        def unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
+            result: dict[str, object] = {}
+            for key, item in pairs:
+                if key in result:
+                    raise PlanValidationError(f"duplicate JSON key: {key!r}")
+                result[key] = item
+            return result
+
+        def reject_constant(constant: str) -> object:
+            raise PlanValidationError(f"non-finite JSON number is not allowed: {constant}")
+
+        try:
+            decoded = json.loads(
+                value,
+                object_pairs_hook=unique_object,
+                parse_constant=reject_constant,
+            )
+        except PlanValidationError:
+            raise
+        except (json.JSONDecodeError, TypeError) as exc:
+            raise PlanValidationError(f"invalid plan JSON: {exc}") from exc
+        return cls.from_dict(decoded)
 
     @property
     def canonical_json(self) -> str:

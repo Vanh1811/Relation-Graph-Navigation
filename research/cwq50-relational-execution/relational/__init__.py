@@ -8,10 +8,19 @@ from .executor import (
     QueryAdapter,
     RelationalExecutor,
 )
-from .plan import And, Direction, Or, PlanValidationError, RelationAtom, RelationalPlan, Variable
+from .memory_adapter import AtomStatistics, InMemoryGraphAdapter, Triple
+from .plan import And, Direction, Or, PlanValidationError, RelationAtom, RelationalPlan, Variable, relation_atom_key
+from .planner import (
+    FrequencyEstimateEvidence,
+    JoinCandidateEvidence,
+    JoinOrderDecision,
+    JoinSelectionStepEvidence,
+    optimize_conjunction,
+)
 
 __all__ = [
     "And",
+    "AtomStatistics",
     "AnswerEvidence",
     "BindingRow",
     "BindingValue",
@@ -19,6 +28,11 @@ __all__ = [
     "Direction",
     "ExecutionContractError",
     "ExecutionResult",
+    "FrequencyEstimateEvidence",
+    "JoinCandidateEvidence",
+    "InMemoryGraphAdapter",
+    "JoinOrderDecision",
+    "JoinSelectionStepEvidence",
     "Or",
     "PlanValidationError",
     "QueryAdapter",
@@ -28,4 +42,7 @@ __all__ = [
     "RelationalPlan",
     "ValueKind",
     "Variable",
+    "Triple",
+    "optimize_conjunction",
+    "relation_atom_key",
 ]
