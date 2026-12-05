@@ -80,6 +80,24 @@ Open `/web/cor-feedback-sweep.html` for gain, neutral, tie, and deliberately bia
 
 Open `/web/cor-four-constraint-feedback.html` to see two adaptive decisions over four terminal constraints, including gain/neutral/tie overlaps, a deliberately wrong second estimate, and a five-call fail-closed control. In the gain fixture, iterative feedback reduces terminal rows **112→72** versus path-conditioned ordering, with the same six transport calls and answer/provenance digests. It adds two local statistics passes; neutral and tie profiles save no rows. The page verifies all eleven path/terminal trace pairs against the summary's SHA-256. This is synthetic architecture evidence, not CWQ accuracy or endpoint-cost evidence. See `reports/COR_FOUR_CONSTRAINT_FEEDBACK.md` for results, limits, and test evidence.
 
+The [seeded overlap robustness report](reports/COR_FEEDBACK_OVERLAP_ROBUSTNESS.md) runs the actual offline CoR path on **60** fixed-margin four-filter fixtures. Exact iterative feedback saved rows in **18**, tied in **42**, and regressed in none; the gain frequency varies sharply by constructed overlap regime. Each run uses six calls and preserves answer/provenance digests, while iterative estimation adds two local graph passes. The report links reproducible summary data and representative complete traces; it does not claim a CWQ gain or model real-graph overlap probabilities.
+
+Reproduce the seeded robustness summary and representative full traces from `research/cwq50-relational-execution` using fresh output paths:
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=.:../.. \
+  python3 -m diagnostics.offline_cor_feedback_overlap_robustness \
+  --output /private/tmp/cor-overlap-repro/summary.json \
+  --trace-output /private/tmp/cor-overlap-repro/traces.json
+cmp /private/tmp/cor-overlap-repro/summary.json web/cor-feedback-overlap-robustness.v1.json
+gzip -dc web/cor-feedback-overlap-robustness-traces.v1.json.gz \
+  > /private/tmp/cor-overlap-repro/committed-traces.json
+cmp /private/tmp/cor-overlap-repro/traces.json \
+  /private/tmp/cor-overlap-repro/committed-traces.json
+```
+
+The generator refuses to overwrite existing output files.
+
 Reproduce the four-constraint summary and full traces from `research/cwq50-relational-execution` using fresh output paths:
 
 ```sh

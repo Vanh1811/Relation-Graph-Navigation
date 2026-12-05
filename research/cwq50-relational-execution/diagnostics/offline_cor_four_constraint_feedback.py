@@ -84,16 +84,29 @@ def _member_sets(profile: str) -> dict[str, set[int]]:
 def _fixture(profile: str) -> tuple[
     tuple[Triple, ...], tuple[RelationAtom, ...], dict[str, str], dict[str, set[int]],
 ]:
-    members = _member_sets(profile)
+    return _fixture_with_members(profile, _member_sets(profile))
+
+
+def _fixture_with_members(
+    profile: str,
+    member_sets: dict[str, set[int]],
+) -> tuple[
+    tuple[Triple, ...], tuple[RelationAtom, ...], dict[str, str], dict[str, set[int]],
+]:
+    members = {relation_id: set(values) for relation_id, values in member_sets.items()}
     expected_global_counts = {
         "rel.department": 50,
         "rel.nationality": 60,
         "rel.region": 70,
         "rel.profession": 100,
     }
+    if set(members) != set(expected_global_counts):
+        raise AssertionError(f"{profile} has an invalid relation set")
     for relation_id, expected in expected_global_counts.items():
         if len(members[relation_id]) != expected:
             raise AssertionError(f"{profile}/{relation_id} has an invalid global match count")
+        if any(type(index) is not int or not 0 <= index < PATH_CANDIDATES for index in members[relation_id]):
+            raise AssertionError(f"{profile}/{relation_id} contains an invalid path candidate index")
 
     target_values = {
         "rel.department": "m.research",
@@ -172,11 +185,14 @@ def _run_one(
     strategy: str,
     *,
     attempt_limit: int = COMPLETE_CALL_CAP,
+    member_sets: dict[str, set[int]] | None = None,
 ) -> tuple[dict[str, Any], list[list[dict[str, Any]]]]:
     supported = {"static", "path_conditioned", "iterative_feedback", "biased_feedback"}
-    if profile not in PATTERNS or strategy not in supported:
+    if (profile not in PATTERNS and member_sets is None) or strategy not in supported:
         raise ValueError("unsupported profile or four-constraint strategy")
-    triples, constraints, names, members = _fixture(profile)
+    triples, constraints, names, members = (
+        _fixture(profile) if member_sets is None else _fixture_with_members(profile, member_sets)
+    )
     raw_graph = InMemoryGraphAdapter(triples)
     counting_graph = _CountingStatisticsGraph(raw_graph)
     backend = _SyntheticSparqlBackend(snapshot_sha256=raw_graph.snapshot_sha256)
