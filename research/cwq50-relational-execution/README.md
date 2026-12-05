@@ -72,6 +72,17 @@ Open `/web/cor-chunk-stress.html` for the above-bound end-to-end comparison. Wit
 
 Open `/web/cor-chunk-sensitivity.html` for the **15-point candidate/decoy sweep** through the same CoR loop. It varies 128–512 path candidates around the 256-row VALUES boundary and 0, 128, or 512 decoy rows per terminal predicate, with a fixed five-call cap. All 15 pairs expose every path candidate to reasoning and preserve answer IDs, answer-row multiplicity, path-lineage shape, and validated path/constraint traces. With zero decoys, chunking removes no local rows and above-bound sets add one or two calls. With 512 decoys per predicate, local returned rows fall by **60.99–86.20%**, depending on candidate count. These synthetic results locate a fixture tradeoff; they do not establish endpoint cost or benchmark gains.
 
+Open `/web/cor-planner-order.html` to see the existing join planner change the actual CoR terminal-constraint order when the adapter supplies exact synthetic statistics. Across 128–512 path candidates, the planner returns **36–143 fewer local terminal rows** than source-order chunking while preserving answer IDs, multiplicity, lineage, and completeness. At 384 and 512 candidates it also removes one physical mock call (5→4). Under a four-call cap at 512 candidates, source order is denied before its last chunk and emits no answer; statistics order completes and returns the same 256 answers as the five-call reference. The full 512-candidate path and terminal trace loads on demand. The statistics come from the complete synthetic fixture; the current live SPARQL adapter does not supply these estimates, so this is evidence of conditional planner behavior, not a live endpoint gain.
+
+Reproduce both planner records from `research/cwq50-relational-execution` with new output paths:
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=.:../.. \
+  python3 -m diagnostics.offline_cor_planner_ablation \
+  --output /private/tmp/cor-planner-order.v1.json \
+  --trace-output /private/tmp/cor-planner-order-traces.v1.json
+```
+
 Reproduce the sweep from `research/cwq50-relational-execution` with a new output path (the generator refuses to overwrite):
 
 ```sh
@@ -106,6 +117,10 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=research/cwq50-relational-execution \
 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=research/cwq50-relational-execution \
   python3 -m unittest discover -s research/cwq50-relational-execution/tests -p 'test_cor_chunk_stress.py' -q
 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=research/cwq50-relational-execution \
+  python3 -m unittest discover -s research/cwq50-relational-execution/tests -p 'test_cor_chunk_sensitivity.py' -q
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=research/cwq50-relational-execution \
+  python3 -m unittest discover -s research/cwq50-relational-execution/tests -p 'test_cor_planner_ablation.py' -q
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=research/cwq50-relational-execution \
   python3 -m unittest discover -s research/cwq50-relational-execution/tests -p 'test_trace_contract.py' -q
 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=research/cwq50-relational-execution \
   python3 -m unittest discover -s research/cwq50-relational-execution/tests -p 'test_request_budget.py' -q
@@ -123,6 +138,10 @@ node --check research/cwq50-relational-execution/web/cor-budget.mjs
 node --test research/cwq50-relational-execution/web/cor_budget_smoke_test.mjs
 node --check research/cwq50-relational-execution/web/cor-chunk-stress.mjs
 node --test research/cwq50-relational-execution/web/cor_chunk_stress_smoke_test.mjs
+node --check research/cwq50-relational-execution/web/cor-chunk-sensitivity.mjs
+node --test research/cwq50-relational-execution/web/cor_chunk_sensitivity_smoke_test.mjs
+node --check research/cwq50-relational-execution/web/cor-planner-order.mjs
+node --test research/cwq50-relational-execution/web/cor_planner_order_smoke_test.mjs
 ```
 
 The integration harness imports the repository's actual `CoRAgent` class and runs its DFS answer loop. It replaces relation discovery, relation pruning, and model reasoning with deterministic fixture services; the configured `entity_search` adapter compiles the path and terminal constraints through the relational package. The CoR prefix stores typed path rows, and the terminal constraint-only plan joins against that seed. If the optional OpenAI or SPARQL client package is absent, import-only stubs fail if constructed. Tests also forbid socket connections. This verifies offline control flow and adapter contracts, not live backend integration.

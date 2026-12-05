@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>CoR statistics-guided constraint ordering</title>
+    <link rel="stylesheet" href="./relational-demo.css">
+  </head>
+  <body>
+    <header class="demo-header">
+      <a class="back-link" href="./cor-chunk-sensitivity.html">← Candidate/decoy sensitivity</a>
+      <p class="eyebrow">Offline planning ablation · actual CoR answer loop</p>
+      <h1>Order selective constraints first</h1>
+      <p class="lede">Compare unbound execution, source-order VALUES, and the existing join planner supplied with exact statistics from the synthetic graph.</p>
+    </header>
+
+    <main class="demo-shell">
+      <section class="boundary" aria-labelledby="boundary-title">
+        <div class="boundary-mark" aria-hidden="true">SYNTHETIC</div>
+        <div>
+          <h2 id="boundary-title">Fixture-derived statistics only</h2>
+          <p>The planner adapter sees the complete local fixture to provide exact relation counts and typed frequencies. It changes constraint order only; the real CoR loop and budgeted SPARQL JSON adapter execute each plan. No dataset cohort, model, or endpoint is used.</p>
+        </div>
+      </section>
+
+      <p id="planner-status" class="status" role="status">Loading planner ablation…</p>
+      <div id="planner-error" class="error" role="alert" hidden></div>
+
+      <section aria-labelledby="results-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Same five-call cap · exact answers and lineage</p>
+            <h2 id="results-title">Planner effect across candidate sizes</h2>
+          </div>
+          <span class="scope-pill">128–512 candidates · 0/512 decoys</span>
+        </div>
+        <div id="planner-summary" class="comparison-card"></div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Path candidates</th>
+                <th>Decoys per predicate</th>
+                <th>Unbound rows</th>
+                <th>Source-order rows</th>
+                <th>Statistics-order rows</th>
+                <th>Calls unbound / source / statistics</th>
+                <th>Rows saved by planner</th>
+                <th>Calls saved</th>
+                <th>Answers</th>
+              </tr>
+            </thead>
+            <tbody id="planner-results"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section aria-labelledby="budget-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Tight shared budget · fail-closed control</p>
+            <h2 id="budget-title">Can the plan finish in four calls?</h2>
+          </div>
+          <span class="scope-pill">512 candidates · 512 decoys</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Plan</th>
+                <th>Constraint order</th>
+                <th>Call cap</th>
+                <th>Dispatches</th>
+                <th>Denied before dispatch</th>
+                <th>Answers</th>
+                <th>Terminal action</th>
+              </tr>
+            </thead>
+            <tbody id="budget-results"></tbody>
+          </table>
+        </div>
+        <p>The source-order run denies its fifth planned call and emits no answer. Statistics order completes in four calls and matches the five-call reference answers.</p>
+      </section>
+
+      <section aria-labelledby="trace-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Full execution evidence</p>
+            <h2 id="trace-title">Inspect the 512-candidate plan</h2>
+          </div>
+          <span class="scope-pill">Path and terminal traces</span>
+        </div>
+        <p>The trace includes the four-call statistics-backed planner decision, typed returned rows, request hashes, and provenance. It is fetched only when requested.</p>
+        <button id="load-planner-trace" type="button">Load full planner trace</button>
+        <div id="planner-trace" class="scenario-grid" hidden></div>
+      </section>
+    </main>
+
+    <footer class="demo-footer">
+      <span>Reproduce with diagnostics/offline_cor_planner_ablation.py</span>
+      <span>Fixture statistics do not imply live endpoint performance</span>
+    </footer>
+    <script type="module" src="./cor-planner-order.mjs"></script>
+  </body>
+</html>

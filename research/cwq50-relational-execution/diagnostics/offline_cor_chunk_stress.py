@@ -47,6 +47,17 @@ class CoRChunkStressRun:
     attempt_limit: int
 
 
+class _FixtureStatisticsSparqlAdapter(RelationalSparqlAdapter):
+    """Add exact in-fixture planner statistics to the SPARQL mock adapter."""
+
+    def __init__(self, backend, *, statistics_graph: InMemoryGraphAdapter, **options):
+        super().__init__(backend, **options)
+        self._statistics_graph = statistics_graph
+
+    def statistics_for(self, atom: RelationAtom):
+        return self._statistics_graph.statistics_for(atom)
+
+
 def _fixture(
     *,
     candidate_count: int = PATH_CANDIDATE_COUNT,
@@ -107,6 +118,7 @@ def build_cor_chunk_stress_run(
     run_id: str,
     candidate_count: int = PATH_CANDIDATE_COUNT,
     decoy_count_per_predicate: int = DECOY_COUNT_PER_PREDICATE,
+    use_fixture_statistics: bool = False,
 ) -> CoRChunkStressRun:
     """Run one CoRAgent answer with a shared cap and a deterministic large graph."""
     if type(binding_pushdown) is not bool:
@@ -115,6 +127,8 @@ def build_cor_chunk_stress_run(
         raise ValueError("attempt_limit must be a nonnegative integer")
     if not isinstance(run_id, str) or not run_id.strip():
         raise ValueError("run_id must be non-empty")
+    if type(use_fixture_statistics) is not bool:
+        raise ValueError("use_fixture_statistics must be a boolean")
 
     triples, constraints, names = _fixture(
         candidate_count=candidate_count,
@@ -130,17 +144,22 @@ def build_cor_chunk_stress_run(
         wall_seconds=120,
         clock=lambda: 0,
     )
-    backend = _SyntheticSparqlBackend(
-        snapshot_sha256=InMemoryGraphAdapter(triples).snapshot_sha256,
-    )
+    statistics_graph = InMemoryGraphAdapter(triples)
+    backend = _SyntheticSparqlBackend(snapshot_sha256=statistics_graph.snapshot_sha256)
     raw_transport = _SyntheticSparqlJsonTransport(triples)
     transport = OfflineBudgetedQueryExecutor(raw_transport, budget, CASE_METHOD)
-    adapter = RelationalSparqlAdapter(
+    adapter_type = _FixtureStatisticsSparqlAdapter if use_fixture_statistics else RelationalSparqlAdapter
+    adapter_options = {
+        "query_executor": transport,
+        "row_limit": GRAPH_ROW_LIMIT,
+        "max_values_rows": VALUES_ROW_LIMIT,
+        "max_values_chunks": VALUES_CHUNK_LIMIT,
+    }
+    if use_fixture_statistics:
+        adapter_options["statistics_graph"] = statistics_graph
+    adapter = adapter_type(
         backend,
-        query_executor=transport,
-        row_limit=GRAPH_ROW_LIMIT,
-        max_values_rows=VALUES_ROW_LIMIT,
-        max_values_chunks=VALUES_CHUNK_LIMIT,
+        **adapter_options,
     )
     agent = OfflineConstrainedCoRAgent(
         adapter=adapter,

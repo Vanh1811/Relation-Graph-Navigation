@@ -1,0 +1,1347 @@
+{
+  "budget_control": {
+    "attempt_limit": 4,
+    "candidate_count": 512,
+    "decoy_rows_per_predicate": 512,
+    "source_order": {
+      "all_answer_rows_retain_path_lineage": true,
+      "all_requests_completed": false,
+      "answer_count": 0,
+      "answer_ids_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "answer_multiplicity_sha256": "b0c836710c239b0a69e9fdbbd6001eae3d4e4036f363fd07199c7b84d6702c68",
+      "answer_row_count": 256,
+      "attempt_limit": 4,
+      "binding_pushdown": true,
+      "constraint_state": "failed",
+      "denied_before_dispatch": 1,
+      "direct_fallback_calls": 0,
+      "estimated_rows_by_relation": {
+        "rel.nationality": null,
+        "rel.profession": null
+      },
+      "lineage_row_count": 256,
+      "lineage_shape_sha256": "a68ceab3fb6161d784c10b2ccf50c323cc08140eaab3cf592c0e9a017d4fe64a",
+      "path_candidate_count": 512,
+      "planner_hint_source": "none",
+      "planner_relation_order": [
+        "rel.nationality",
+        "rel.profession"
+      ],
+      "reasoner_candidate_count": 512,
+      "reserved_sparql_attempts": 4,
+      "scenario_id": "synthetic-cor-planner-c512-d512-chunked-source-order-cap4",
+      "terminal_action": "INCOMPLETE_EXECUTION",
+      "terminal_returned_rows": 655,
+      "trace_event_counts": [
+        8,
+        14
+      ],
+      "trace_validation_error_count": 0,
+      "transport_dispatches": 4,
+      "use_fixture_statistics": false
+    },
+    "source_order_final_attempt": {
+      "attempt_no": 5,
+      "failure_reason": "Run limit reached for sparql_attempts",
+      "outcome": "denied_before_dispatch",
+      "query_sha256": "4d2f7bc3f9e0c10550c41b6c216ec11ee2545cb2910e9504f9f2ba8b17a9aa6d",
+      "request_id": "offline-sparql-0005",
+      "reservation_made": false,
+      "service": "sparql"
+    },
+    "statistics_answers_match_five_call_reference": true,
+    "statistics_order": {
+      "all_answer_rows_retain_path_lineage": true,
+      "all_requests_completed": true,
+      "answer_count": 256,
+      "answer_ids_sha256": "807d637565fdb657911a62dc869ebe17bebe702cdea8b06746c5ef55bc444b1c",
+      "answer_multiplicity_sha256": "b0c836710c239b0a69e9fdbbd6001eae3d4e4036f363fd07199c7b84d6702c68",
+      "answer_row_count": 256,
+      "attempt_limit": 4,
+      "binding_pushdown": true,
+      "constraint_state": "complete",
+      "denied_before_dispatch": 0,
+      "direct_fallback_calls": 0,
+      "estimated_rows_by_relation": {
+        "rel.nationality": null,
+        "rel.profession": null
+      },
+      "lineage_row_count": 256,
+      "lineage_shape_sha256": "a68ceab3fb6161d784c10b2ccf50c323cc08140eaab3cf592c0e9a017d4fe64a",
+      "path_candidate_count": 512,
+      "planner_hint_source": "_FixtureStatisticsSparqlAdapter.statistics_for",
+      "planner_relation_order": [
+        "rel.profession",
+        "rel.nationality"
+      ],
+      "reasoner_candidate_count": 512,
+      "reserved_sparql_attempts": 4,
+      "scenario_id": "synthetic-cor-planner-c512-d512-chunked-statistics-order-cap4",
+      "terminal_action": "Stop",
+      "terminal_returned_rows": 512,
+      "trace_event_counts": [
+        8,
+        13
+      ],
+      "trace_validation_error_count": 0,
+      "transport_dispatches": 4,
+      "use_fixture_statistics": true
+    }
+  },
+  "dataset_scope": "synthetic_only; no CWQ, Fresh50, gold labels, or holdouts",
+  "external_requests": {
+    "graph": 0,
+    "openai": 0,
+    "sparql": 0
+  },
+  "fixture": {
+    "candidate_counts": [
+      128,
+      256,
+      257,
+      384,
+      512
+    ],
+    "decoy_rows_per_predicate": [
+      0,
+      512
+    ],
+    "shared_request_cap": 5,
+    "source_constraint_order": [
+      "rel.nationality",
+      "rel.profession"
+    ],
+    "statistics_selected_order": [
+      "rel.profession",
+      "rel.nationality"
+    ],
+    "statistics_source": "exact counts/frequencies from the same synthetic fixture triples",
+    "values_chunk_limit": 2,
+    "values_row_limit": 256
+  },
+  "grid": [
+    {
+      "candidate_count": 128,
+      "chunked_source_order": {
+        "all_answer_rows_retain_path_lineage": true,
+        "all_requests_completed": true,
+        "answer_count": 64,
+        "answer_ids_sha256": "d1bd41b1a3049d8a29d826b154bb527c5a4dbfddc329e38ec0b84c5595354af1",
+        "answer_multiplicity_sha256": "338bf0464af3fce932f8492a59300ac9fec510e53f39e2c7bc34553e1e82fd08",
+        "answer_row_count": 64,
+        "attempt_limit": 5,
+        "binding_pushdown": true,
+        "constraint_state": "complete",
+        "denied_before_dispatch": 0,
+        "direct_fallback_calls": 0,
+        "estimated_rows_by_relation": {
+          "rel.nationality": null,
+          "rel.profession": null
+        },
+        "lineage_row_count": 64,
+        "lineage_shape_sha256": "484d8045e5deba0d91913f84884ef556d90be556b218471ad65da7cf8b04c4b4",
+        "path_candidate_count": 128,
+        "planner_hint_source": "none",
+        "planner_relation_order": [
+          "rel.nationality",
+          "rel.profession"
+        ],
+        "reasoner_candidate_count": 128,
+        "reserved_sparql_attempts": 3,
+        "scenario_id": "synthetic-cor-planner-c128-d0-chunked-source-order",
+        "terminal_action": "Stop",
+        "terminal_returned_rows": 164,
+        "trace_event_counts": [
+          8,
+          12
+        ],
+        "trace_validation_error_count": 0,
+        "transport_dispatches": 3,
+        "use_fixture_statistics": false
+      },
+      "chunked_statistics_order": {
+        "all_answer_rows_retain_path_lineage": true,
+        "all_requests_completed": true,
+        "answer_count": 64,
+        "answer_ids_sha256": "d1bd41b1a3049d8a29d826b154bb527c5a4dbfddc329e38ec0b84c5595354af1",
+        "answer_multiplicity_sha256": "338bf0464af3fce932f8492a59300ac9fec510e53f39e2c7bc34553e1e82fd08",
+        "answer_row_count": 64,
+        "attempt_limit": 5,
+        "binding_pushdown": true,
+        "constraint_state": "complete",
+        "denied_before_dispatch": 0,
+        "direct_fallback_calls": 0,
+        "estimated_rows_by_relation": {
+          "rel.nationality": null,
+          "rel.profession": null
+        },
+        "lineage_row_count": 64,
+        "lineage_shape_sha256": "484d8045e5deba0d91913f84884ef556d90be556b218471ad65da7cf8b04c4b4",
+        "path_candidate_count": 128,
+        "planner_hint_source": "_FixtureStatisticsSparqlAdapter.statistics_for",
+        "planner_relation_order": [
+          "rel.profession",
+          "rel.nationality"
+        ],
+        "reasoner_candidate_count": 128,
+        "reserved_sparql_attempts": 3,
+        "scenario_id": "synthetic-cor-planner-c128-d0-chunked-statistics-order",
+        "terminal_action": "Stop",
+        "terminal_returned_rows": 128,
+        "trace_event_counts": [
+          8,
+          12
+        ],
+        "trace_validation_error_count": 0,
+        "transport_dispatches": 3,
+        "use_fixture_statistics": true
+      },
+      "comparison": {
+        "same_answer_ids": true,
+        "same_answer_row_multiplicity": true,
+        "same_lineage_shape": true,
+        "statistics_order_calls_saved_vs_source_order": 0,
+        "statistics_order_rows_saved_vs_source_order": 36
+      },
+      "decoy_rows_per_predicate": 0,
+      "unbound_reference": {
+        "all_answer_rows_retain_path_lineage": true,
+        "all_requests_completed": true,
+        "answer_count": 64,
+        "answer_ids_sha256": "d1bd41b1a3049d8a29d826b154bb527c5a4dbfddc329e38ec0b84c5595354af1",
+        "answer_multiplicity_sha256": "338bf0464af3fce932f8492a59300ac9fec510e53f39e2c7bc34553e1e82fd08",
+        "answer_row_count": 64,
+        "attempt_limit": 5,
+        "binding_pushdown": false,
+        "constraint_state": "complete",
+        "denied_before_dispatch": 0,
+        "direct_fallback_calls": 0,
+        "estimated_rows_by_relation": {
+          "rel.nationality": null,
+          "rel.profession": null
+        },
+        "lineage_row_count": 64,
+        "lineage_shape_sha256": "484d8045e5deba0d91913f84884ef556d90be556b218471ad65da7cf8b04c4b4",
+        "path_candidate_count": 128,
+        "planner_hint_source": "none",
+        "planner_relation_order": [
+          "rel.nationality",
+          "rel.profession"
+        ],
+        "reasoner_candidate_count": 128,
+        "reserved_sparql_attempts": 3,
+        "scenario_id": "synthetic-cor-planner-c128-d0-unbound",
+        "terminal_action": "Stop",
+        "terminal_returned_rows": 164,
+        "trace_event_counts": [
+          8,
+          12
+        ],
+        "trace_validation_error_count": 0,
+        "transport_dispatches": 3,
+        "use_fixture_statistics": false
+      }
+    },
+    {
+      "candidate_count": 128,
+      "chunked_source_order": {
+        "all_answer_rows_retain_path_lineage": true,
+        "all_requests_completed": true,
+        "answer_count": 64,
+        "answer_ids_sha256": "d1bd41b1a3049d8a29d826b154bb527c5a4dbfddc329e38ec0b84c5595354af1",
+        "answer_multiplicity_sha256": "338bf0464af3fce932f8492a59300ac9fec510e53f39e2c7bc34553e1e82fd08",
+        "answer_row_count": 64,
+        "attempt_limit": 5,
+        "binding_pushdown": true,
+        "constraint_state": "complete",
+        "denied_before_dispatch": 0,
+        "direct_fallback_calls": 0,
+        "estimated_rows_by_relation": {
+          "rel.nationality": null,
+          "rel.profession": null
+        },
+        "lineage_row_count": 64,
+        "lineage_shape_sha256": "484d8045e5deba0d91913f84884ef556d90be556b218471ad65da7cf8b04c4b4",
+        "path_candidate_count": 128,
+        "planner_hint_source": "none",
+        "planner_relation_order": [
+          "rel.nationality",
+          "rel.profession"
+        ],
+        "reasoner_candidate_count": 128,
+        "reserved_sparql_attempts": 3,
+        "scenario_id": "synthetic-cor-planner-c128-d512-chunked-source-order",
+        "terminal_action": "Stop",
+        "terminal_returned_rows": 164,
+        "trace_event_counts": [
+          8,
+          12
+        ],
+        "trace_validation_error_count": 0,
+        "transport_dispatches": 3,
+        "use_fixture_statistics": false
+      },
+      "chunked_statistics_order": {
+        "all_answer_rows_retain_path_lineage": true,
+        "all_requests_completed": true,
+        "answer_count": 64,
+        "answer_ids_sha256": "d1bd41b1a3049d8a29d826b154bb527c5a4dbfddc329e38ec0b84c5595354af1",
+        "answer_multiplicity_sha256": "338bf0464af3fce932f8492a59300ac9fec510e53f39e2c7bc34553e1e82fd08",
+        "answer_row_count": 64,
+        "attempt_limit": 5,
+        "binding_pushdown": true,
+        "constraint_state": "complete",
+        "denied_before_dispatch": 0,
+        "direct_fallback_calls": 0,
+        "estimated_rows_by_relation": {
+          "rel.nationality": null,
+          "rel.profession": null
+        },
+        "lineage_row_count": 64,
+        "lineage_shape_sha256": "484d8045e5deba0d91913f84884ef556d90be556b218471ad65da7cf8b04c4b4",
+        "path_candidate_count": 128,
+        "planner_hint_source": "_FixtureStatisticsSparqlAdapter.statistics_for",
+        "planner_relation_order": [
+          "rel.profession",
+          "rel.nationality"
+        ],
+        "reasoner_candidate_count": 128,
+        "reserved_sparql_attempts": 3,
+        "scenario_id": "synthetic-cor-planner-c128-d512-chunked-statistics-order",
+        "terminal_action": "Stop",
+        "terminal_returned_rows": 128,
+        "trace_event_counts": [
+          8,
+          12
+        ],
+        "trace_validation_error_count": 0,
+        "transport_dispatches": 3,
+        "use_fixture_statistics": true
+      },
+      "comparison": {
+        "same_answer_ids": true,
+        "same_answer_row_multiplicity": true,
+        "same_lineage_shape": true,
+        "statistics_order_calls_saved_vs_source_order": 0,
+        "statistics_order_rows_saved_vs_source_order": 36
+      },
+      "decoy_rows_per_predicate": 512,
+      "unbound_reference": {
+        "all_answer_rows_retain_path_lineage": true,
+        "all_requests_completed": true,
+        "answer_count": 64,
+        "answer_ids_sha256": "d1bd41b1a3049d8a29d826b154bb527c5a4dbfddc329e38ec0b84c5595354af1",
+        "answer_multiplicity_sha256": "338bf0464af3fce932f8492a59300ac9fec510e53f39e2c7bc34553e1e82fd08",
+        "answer_row_count": 64,
+        "attempt_limit": 5,
+        "binding_pushdown": false,
+        "constraint_state": "complete",
+        "denied_before_dispatch": 0,
+        "direct_fallback_calls": 0,
+        "estimated_rows_by_relation": {
+          "rel.nationality": null,
+          "rel.profession": null
+        },
+        "lineage_row_count": 64,
+        "lineage_shape_sha256": "484d8045e5deba0d91913f84884ef556d90be556b218471ad65da7cf8b04c4b4",
+        "path_candidate_count": 128,
+        "planner_hint_source": "none",
+        "planner_relation_order": [
+          "rel.nationality",
+          "rel.profession"
+        ],
+        "reasoner_candidate_count": 128,
+        "reserved_sparql_attempts": 3,
+        "scenario_id": "synthetic-cor-planner-c128-d512-unbound",
+        "terminal_action": "Stop",
+        "terminal_returned_rows": 1188,
+        "trace_event_counts": [
+          8,
+          12
+        ],
+        "trace_validation_error_count": 0,
+        "transport_dispatches": 3,
+        "use_fixture_statistics": false
+      }
+    },
+    {
+      "candidate_count": 256,
+      "chunked_source_order": {
+        "all_answer_rows_retain_path_lineage": true,
+        "all_requests_completed": true,
+        "answer_count": 128,
+        "answer_ids_sha256": "b27dc098102e52b1a3fadb65673d71e39a202125c093dce007754f40024b8ba7",
+        "answer_multiplicity_sha256": "515df26908cc6075ecebec4ea6214c3ebeea3c66c5aa203e7119c69499aced0d",
+        "answer_row_count": 128,
+        "attempt_limit": 5,
+        "binding_pushdown": true,
+        "constraint_state": "complete",
+        "denied_before_dispatch": 0,
+        "direct_fallback_calls": 0,
+        "estimated_rows_by_relation": {
+          "rel.nationality": null,
+          "rel.profession": null
+        },
+        "lineage_row_count": 128,
+        "lineage_shape_sha256": "b224b8885830a154440c3ec1d0bd1d05895fd841eedeb613c3459a55a38f6815",
+        "path_candidate_count": 256,
+        "planner_hint_source": "none",
+        "planner_relation_order": [
+          "rel.nationality",
+          "rel.profession"
+        ],
+        "reasoner_candidate_count": 256,
+        "reserved_sparql_attempts": 3,
+        "scenario_id": "synthetic-cor-planner-c256-d0-chunked-source-order",
+        "terminal_action": "Stop",
+        "terminal_returned_rows": 328,
+        "trace_event_counts": [
+          8,
+          12
+        ],
+        "trace_validation_error_count": 0,
+        "transport_dispatches": 3,
+        "use_fixture_statistics": false
+      },
+      "chunked_statistics_order": {
+        "all_answer_rows_retain_path_lineage": true,
+        "all_requests_completed": true,
+        "answer_count": 128,
+        "answer_ids_sha256": "b27dc098102e52b1a3fadb65673d71e39a202125c093dce007754f40024b8ba7",
+        "answer_multiplicity_sha256": "515df26908cc6075ecebec4ea6214c3ebeea3c66c5aa203e7119c69499aced0d",
+        "answer_row_count": 128,
+        "attempt_limit": 5,
+        "binding_pushdown": true,
+        "constraint_state": "complete",
+        "denied_before_dispatch": 0,
+        "direct_fallback_calls": 0,
+        "estimated_rows_by_relation": {
+          "rel.nationality": null,
+          "rel.profession": null
+        },
+        "lineage_row_count": 128,
+        "lineage_shape_sha256": "b224b8885830a154440c3ec1d0bd1d05895fd841eedeb613c3459a55a38f6815",
+        "path_candidate_count": 256,
+        "planner_hint_source": "_FixtureStatisticsSparqlAdapter.statistics_for",
+        "planner_relation_order": [
+          "rel.profession",
+          "rel.nationality"
+        ],
+        "reasoner_candidate_count": 256,
+        "reserved_sparql_attempts": 3,
+        "scenario_id": "synthetic-cor-planner-c256-d0-chunked-statistics-order",
+        "terminal_action": "Stop",
+        "terminal_returned_rows": 256,
+        "trace_event_counts": [
+          8,
+          12
+        ],
+        "trace_validation_error_count": 0,
+        "transport_dispatches": 3,
+        "use_fixture_statistics": true
+      },
+      "comparison": {
+        "same_answer_ids": true,
+        "same_answer_row_multiplicity": true,
+        "same_lineage_shape": true,
+        "statistics_order_calls_saved_vs_source_order": 0,
+        "statistics_order_rows_saved_vs_source_order": 72
+      },
+      "decoy_rows_per_predicate": 0,
+      "unbound_reference": {
+        "all_answer_rows_retain_path_lineage": true,
+        "all_requests_completed": true,
+        "answer_count": 128,
+        "answer_ids_sha256": "b27dc098102e52b1a3fadb65673d71e39a202125c093dce007754f40024b8ba7",
+        "answer_multiplicity_sha256": "515df26908cc6075ecebec4ea6214c3ebeea3c66c5aa203e7119c69499aced0d",
+        "answer_row_count": 128,
+        "attempt_limit": 5,
+        "binding_pushdown": false,
+        "constraint_state": "complete",
+        "denied_before_dispatch": 0,
+        "direct_fallback_calls": 0,
+        "estimated_rows_by_relation": {
+          "rel.nationality": null,
+          "rel.profession": null
+        },
+        "lineage_row_count": 128,
+        "lineage_shape_sha256": "b224b8885830a154440c3ec1d0bd1d05895fd841eedeb613c3459a55a38f6815",
+        "path_candidate_count": 256,
+        "planner_hint_source": "none",
+        "planner_relation_order": [
+          "rel.nationality",
+          "rel.profession"
+        ],
+        "reasoner_candidate_count": 256,
+        "reserved_sparql_attempts": 3,
+        "scenario_id": "synthetic-cor-planner-c256-d0-unbound",
+        "terminal_action": "Stop",
+        "terminal_returned_rows": 328,
+        "trace_event_counts": [
+          8,
+          12
+        ],
+        "trace_validation_error_count": 0,
+        "transport_dispatches": 3,
+        "use_fixture_statistics": false
+      }
+    },
+    {
+      "candidate_count": 256,
+      "chunked_source_order": {
+        "all_answer_rows_retain_path_lineage": true,
+        "all_requests_completed": true,
+        "answer_count": 128,
+        "answer_ids_sha256": "b27dc098102e52b1a3fadb65673d71e39a202125c093dce007754f40024b8ba7",
+        "answer_multiplicity_sha256": "515df26908cc6075ecebec4ea6214c3ebeea3c66c5aa203e7119c69499aced0d",
+        "answer_row_count": 128,
+        "attempt_limit": 5,
+        "binding_pushdown": true,
+        "constraint_state": "complete",
+        "denied_before_dispatch": 0,
+        "direct_fallback_calls": 0,
+        "estimated_rows_by_relation": {
+          "rel.nationality": null,
+          "rel.profession": null
+        },
+        "lineage_row_count": 128,
+        "lineage_shape_sha256": "b224b8885830a154440c3ec1d0bd1d05895fd841eedeb613c3459a55a38f6815",
+        "path_candidate_count": 256,
+        "planner_hint_source": "none",
+        "planner_relation_order": [
+          "rel.nationality",
+          "rel.profession"
+        ],
+        "reasoner_candidate_count": 256,
+        "reserved_sparql_attempts": 3,
+        "scenario_id": "synthetic-cor-planner-c256-d512-chunked-source-order",
+        "terminal_action": "Stop",
+        "terminal_returned_rows": 328,
+        "trace_event_counts": [
+          8,
+          12
+        ],
+        "trace_validation_error_count": 0,
+        "transport_dispatches": 3,
+        "use_fixture_statistics": false
+      },
+      "chunked_statistics_order": {
+        "all_answer_rows_retain_path_lineage": true,
+        "all_requests_completed": true,
+        "answer_count": 128,
+        "answer_ids_sha256": "b27dc098102e52b1a3fadb65673d71e39a202125c093dce007754f40024b8ba7",
+        "answer_multiplicity_sha256": "515df26908cc6075ecebec4ea6214c3ebeea3c66c5aa203e7119c69499aced0d",
+        "answer_row_count": 128,
+        "attempt_limit": 5,
+        "binding_pushdown": true,
+        "constraint_state": "complete",
+        "denied_before_dispatch": 0,
+        "direct_fallback_calls": 0,
+        "estimated_rows_by_relation": {
+          "rel.nationality": null,
+          "rel.profession": null
+        },
+        "lineage_row_count": 128,
+        "lineage_shape_sha256": "b224b8885830a154440c3ec1d0bd1d05895fd841eedeb613c3459a55a38f6815",
+        "path_candidate_count": 256,
+        "planner_hint_source": "_FixtureStatisticsSparqlAdapter.statistics_for",
+        "planner_relation_order": [
+          "rel.profession",
+          "rel.nationality"
+        ],
+        "reasoner_candidate_count": 256,
+        "reserved_sparql_attempts": 3,
+        "scenario_id": "synthetic-cor-planner-c256-d512-chunked-statistics-order",
+        "terminal_action": "Stop",
+        "terminal_returned_rows": 256,
+        "trace_event_counts": [
+          8,
+          12
+        ],
+        "trace_validation_error_count": 0,
+        "transport_dispatches": 3,
+        "use_fixture_statistics": true
+      },
+      "comparison": {
+        "same_answer_ids": true,
+        "same_answer_row_multiplicity": true,
+        "same_lineage_shape": true,
+        "statistics_order_calls_saved_vs_source_order": 0,
+        "statistics_order_rows_saved_vs_source_order": 72
+      },
+      "decoy_rows_per_predicate": 512,
+      "unbound_reference": {
+        "all_answer_rows_retain_path_lineage": true,
+        "all_requests_completed": true,
+        "answer_count": 128,
+        "answer_ids_sha256": "b27dc098102e52b1a3fadb65673d71e39a202125c093dce007754f40024b8ba7",
+        "answer_multiplicity_sha256": "515df26908cc6075ecebec4ea6214c3ebeea3c66c5aa203e7119c69499aced0d",
+        "answer_row_count": 128,
+        "attempt_limit": 5,
+        "binding_pushdown": false,
+        "constraint_state": "complete",
+        "denied_before_dispatch": 0,
+        "direct_fallback_calls": 0,
+        "estimated_rows_by_relation": {
+          "rel.nationality": null,
+          "rel.profession": null
+        },
+        "lineage_row_count": 128,
+        "lineage_shape_sha256": "b224b8885830a154440c3ec1d0bd1d05895fd841eedeb613c3459a55a38f6815",
+        "path_candidate_count": 256,
+        "planner_hint_source": "none",
+        "planner_relation_order": [
+          "rel.nationality",
+          "rel.profession"
+        ],
+        "reasoner_candidate_count": 256,
+        "reserved_sparql_attempts": 3,
+        "scenario_id": "synthetic-cor-planner-c256-d512-unbound",
+        "terminal_action": "Stop",
+        "terminal_returned_rows": 1352,
+        "trace_event_counts": [
+          8,
+          12
+        ],
+        "trace_validation_error_count": 0,
+        "transport_dispatches": 3,
+        "use_fixture_statistics": false
+      }
+    },
+    {
+      "candidate_count": 257,
+      "chunked_source_order": {
+        "all_answer_rows_retain_path_lineage": true,
+        "all_requests_completed": true,
+        "answer_count": 128,
+        "answer_ids_sha256": "b27dc098102e52b1a3fadb65673d71e39a202125c093dce007754f40024b8ba7",
+        "answer_multiplicity_sha256": "515df26908cc6075ecebec4ea6214c3ebeea3c66c5aa203e7119c69499aced0d",
+        "answer_row_count": 128,
+        "attempt_limit": 5,
+        "binding_pushdown": true,
+        "constraint_state": "complete",
+        "denied_before_dispatch": 0,
+        "direct_fallback_calls": 0,
+        "estimated_rows_by_relation": {
+          "rel.nationality": null,
+          "rel.profession": null
+        },
+        "lineage_row_count": 128,
+        "lineage_shape_sha256": "b224b8885830a154440c3ec1d0bd1d05895fd841eedeb613c3459a55a38f6815",
+        "path_candidate_count": 257,
+        "planner_hint_source": "none",
+        "planner_relation_order": [
+          "rel.nationality",
+          "rel.profession"
+        ],
+        "reasoner_candidate_count": 257,
+        "reserved_sparql_attempts": 4,
+        "scenario_id": "synthetic-cor-planner-c257-d0-chunked-source-order",
+        "terminal_action": "Stop",
+        "terminal_returned_rows": 328,
+        "trace_event_counts": [
+          8,
+          13
+        ],
+        "trace_validation_error_count": 0,
+        "transport_dispatches": 4,
+        "use_fixture_statistics": false
+      },
+      "chunked_statistics_order": {
+        "all_answer_rows_retain_path_lineage": true,
+        "all_requests_completed": true,
+        "answer_count": 128,
+        "answer_ids_sha256": "b27dc098102e52b1a3fadb65673d71e39a202125c093dce007754f40024b8ba7",
+        "answer_multiplicity_sha256": "515df26908cc6075ecebec4ea6214c3ebeea3c66c5aa203e7119c69499aced0d",
+        "answer_row_count": 128,
+        "attempt_limit": 5,
+        "binding_pushdown": true,
+        "constraint_state": "complete",
+        "denied_before_dispatch": 0,
+        "direct_fallback_calls": 0,
+        "estimated_rows_by_relation": {
+          "rel.nationality": null,
+          "rel.profession": null
+        },
+        "lineage_row_count": 128,
+        "lineage_shape_sha256": "b224b8885830a154440c3ec1d0bd1d05895fd841eedeb613c3459a55a38f6815",
+        "path_candidate_count": 257,
+        "planner_hint_source": "_FixtureStatisticsSparqlAdapter.statistics_for",
+        "planner_relation_order": [
+          "rel.profession",
+          "rel.nationality"
+        ],
+        "reasoner_candidate_count": 257,
+        "reserved_sparql_attempts": 4,
+        "scenario_id": "synthetic-cor-planner-c257-d0-chunked-statistics-order",
+        "terminal_action": "Stop",
+        "terminal_returned_rows": 256,
+        "trace_event_counts": [
+          8,
+          13
+        ],
+        "trace_validation_error_count": 0,
+        "transport_dispatches": 4,
+        "use_fixture_statistics": true
+      },
+      "comparison": {
+        "same_answer_ids": true,
+        "same_answer_row_multiplicity": true,
+        "same_lineage_shape": true,
+        "statistics_order_calls_saved_vs_source_order": 0,
+        "statistics_order_rows_saved_vs_source_order": 72
+      },
+      "decoy_rows_per_predicate": 0,
+      "unbound_reference": {
+        "all_answer_rows_retain_path_lineage": true,
+        "all_requests_completed": true,
+        "answer_count": 128,
+        "answer_ids_sha256": "b27dc098102e52b1a3fadb65673d71e39a202125c093dce007754f40024b8ba7",
+        "answer_multiplicity_sha256": "515df26908cc6075ecebec4ea6214c3ebeea3c66c5aa203e7119c69499aced0d",
+        "answer_row_count": 128,
+        "attempt_limit": 5,
+        "binding_pushdown": false,
+        "constraint_state": "complete",
+        "denied_before_dispatch": 0,
+        "direct_fallback_calls": 0,
+        "estimated_rows_by_relation": {
+          "rel.nationality": null,
+          "rel.profession": null
+        },
+        "lineage_row_count": 128,
+        "lineage_shape_sha256": "b224b8885830a154440c3ec1d0bd1d05895fd841eedeb613c3459a55a38f6815",
+        "path_candidate_count": 257,
+        "planner_hint_source": "none",
+        "planner_relation_order": [
+          "rel.nationality",
+          "rel.profession"
+        ],
+        "reasoner_candidate_count": 257,
+        "reserved_sparql_attempts": 3,
+        "scenario_id": "synthetic-cor-planner-c257-d0-unbound",
+        "terminal_action": "Stop",
+        "terminal_returned_rows": 328,
+        "trace_event_counts": [
+          8,
+          12
+        ],
+        "trace_validation_error_count": 0,
+        "transport_dispatches": 3,
+        "use_fixture_statistics": false
+      }
+    },
+    {
+      "candidate_count": 257,
+      "chunked_source_order": {
+        "all_answer_rows_retain_path_lineage": true,
+        "all_requests_completed": true,
+        "answer_count": 128,
+        "answer_ids_sha256": "b27dc098102e52b1a3fadb65673d71e39a202125c093dce007754f40024b8ba7",
+        "answer_multiplicity_sha256": "515df26908cc6075ecebec4ea6214c3ebeea3c66c5aa203e7119c69499aced0d",
+        "answer_row_count": 128,
+        "attempt_limit": 5,
+        "binding_pushdown": true,
+        "constraint_state": "complete",
+        "denied_before_dispatch": 0,
+        "direct_fallback_calls": 0,
+        "estimated_rows_by_relation": {
+          "rel.nationality": null,
+          "rel.profession": null
+        },
+        "lineage_row_count": 128,
+        "lineage_shape_sha256": "b224b8885830a154440c3ec1d0bd1d05895fd841eedeb613c3459a55a38f6815",
+        "path_candidate_count": 257,
+        "planner_hint_source": "none",
+        "planner_relation_order": [
+          "rel.nationality",
+          "rel.profession"
+        ],
+        "reasoner_candidate_count": 257,
+        "reserved_sparql_attempts": 4,
+        "scenario_id": "synthetic-cor-planner-c257-d512-chunked-source-order",
+        "terminal_action": "Stop",
+        "terminal_returned_rows": 328,
+        "trace_event_counts": [
+          8,
+          13
+        ],
+        "trace_validation_error_count": 0,
+        "transport_dispatches": 4,
+        "use_fixture_statistics": false
+      },
+      "chunked_statistics_order": {
+        "all_answer_rows_retain_path_lineage": true,
+        "all_requests_completed": true,
+        "answer_count": 128,
+        "answer_ids_sha256": "b27dc098102e52b1a3fadb65673d71e39a202125c093dce007754f40024b8ba7",
+        "answer_multiplicity_sha256": "515df26908cc6075ecebec4ea6214c3ebeea3c66c5aa203e7119c69499aced0d",
+        "answer_row_count": 128,
+        "attempt_limit": 5,
+        "binding_pushdown": true,
+        "constraint_state": "complete",
+        "denied_before_dispatch": 0,
+        "direct_fallback_calls": 0,
+        "estimated_rows_by_relation": {
+          "rel.nationality": null,
+          "rel.profession": null
+        },
+        "lineage_row_count": 128,
+        "lineage_shape_sha256": "b224b8885830a154440c3ec1d0bd1d05895fd841eedeb613c3459a55a38f6815",
+        "path_candidate_count": 257,
+        "planner_hint_source": "_FixtureStatisticsSparqlAdapter.statistics_for",
+        "planner_relation_order": [
+          "rel.profession",
+          "rel.nationality"
+        ],
+        "reasoner_candidate_count": 257,
+        "reserved_sparql_attempts": 4,
+        "scenario_id": "synthetic-cor-planner-c257-d512-chunked-statistics-order",
+        "terminal_action": "Stop",
+        "terminal_returned_rows": 256,
+        "trace_event_counts": [
+          8,
+          13
+        ],
+        "trace_validation_error_count": 0,
+        "transport_dispatches": 4,
+        "use_fixture_statistics": true
+      },
+      "comparison": {
+        "same_answer_ids": true,
+        "same_answer_row_multiplicity": true,
+        "same_lineage_shape": true,
+        "statistics_order_calls_saved_vs_source_order": 0,
+        "statistics_order_rows_saved_vs_source_order": 72
+      },
+      "decoy_rows_per_predicate": 512,
+      "unbound_reference": {
+        "all_answer_rows_retain_path_lineage": true,
+        "all_requests_completed": true,
+        "answer_count": 128,
+        "answer_ids_sha256": "b27dc098102e52b1a3fadb65673d71e39a202125c093dce007754f40024b8ba7",
+        "answer_multiplicity_sha256": "515df26908cc6075ecebec4ea6214c3ebeea3c66c5aa203e7119c69499aced0d",
+        "answer_row_count": 128,
+        "attempt_limit": 5,
+        "binding_pushdown": false,
+        "constraint_state": "complete",
+        "denied_before_dispatch": 0,
+        "direct_fallback_calls": 0,
+        "estimated_rows_by_relation": {
+          "rel.nationality": null,
+          "rel.profession": null
+        },
+        "lineage_row_count": 128,
+        "lineage_shape_sha256": "b224b8885830a154440c3ec1d0bd1d05895fd841eedeb613c3459a55a38f6815",
+        "path_candidate_count": 257,
+        "planner_hint_source": "none",
+        "planner_relation_order": [
+          "rel.nationality",
+          "rel.profession"
+        ],
+        "reasoner_candidate_count": 257,
+        "reserved_sparql_attempts": 3,
+        "scenario_id": "synthetic-cor-planner-c257-d512-unbound",
+        "terminal_action": "Stop",
+        "terminal_returned_rows": 1352,
+        "trace_event_counts": [
+          8,
+          12
+        ],
+        "trace_validation_error_count": 0,
+        "transport_dispatches": 3,
+        "use_fixture_statistics": false
+      }
+    },
+    {
+      "candidate_count": 384,
+      "chunked_source_order": {
+        "all_answer_rows_retain_path_lineage": true,
+        "all_requests_completed": true,
+        "answer_count": 192,
+        "answer_ids_sha256": "16688508e09828e81939446ed86372bb0d6bca19776a43b7510288e669dd9301",
+        "answer_multiplicity_sha256": "b597e41af2c535000664341d7636863331b06768aff7f3e0aff94d4d0533f083",
+        "answer_row_count": 192,
+        "attempt_limit": 5,
+        "binding_pushdown": true,
+        "constraint_state": "complete",
+        "denied_before_dispatch": 0,
+        "direct_fallback_calls": 0,
+        "estimated_rows_by_relation": {
+          "rel.nationality": null,
+          "rel.profession": null
+        },
+        "lineage_row_count": 192,
+        "lineage_shape_sha256": "d6dc76f07637b838ba7c13260020dcbcdb766d63ffd0dfa378249f3fbadca321",
+        "path_candidate_count": 384,
+        "planner_hint_source": "none",
+        "planner_relation_order": [
+          "rel.nationality",
+          "rel.profession"
+        ],
+        "reasoner_candidate_count": 384,
+        "reserved_sparql_attempts": 5,
+        "scenario_id": "synthetic-cor-planner-c384-d0-chunked-source-order",
+        "terminal_action": "Stop",
+        "terminal_returned_rows": 491,
+        "trace_event_counts": [
+          8,
+          14
+        ],
+        "trace_validation_error_count": 0,
+        "transport_dispatches": 5,
+        "use_fixture_statistics": false
+      },
+      "chunked_statistics_order": {
+        "all_answer_rows_retain_path_lineage": true,
+        "all_requests_completed": true,
+        "answer_count": 192,
+        "answer_ids_sha256": "16688508e09828e81939446ed86372bb0d6bca19776a43b7510288e669dd9301",
+        "answer_multiplicity_sha256": "b597e41af2c535000664341d7636863331b06768aff7f3e0aff94d4d0533f083",
+        "answer_row_count": 192,
+        "attempt_limit": 5,
+        "binding_pushdown": true,
+        "constraint_state": "complete",
+        "denied_before_dispatch": 0,
+        "direct_fallback_calls": 0,
+        "estimated_rows_by_relation": {
+          "rel.nationality": null,
+          "rel.profession": null
+        },
+        "lineage_row_count": 192,
+        "lineage_shape_sha256": "d6dc76f07637b838ba7c13260020dcbcdb766d63ffd0dfa378249f3fbadca321",
+        "path_candidate_count": 384,
+        "planner_hint_source": "_FixtureStatisticsSparqlAdapter.statistics_for",
+        "planner_relation_order": [
+          "rel.profession",
+          "rel.nationality"
+        ],
+        "reasoner_candidate_count": 384,
+        "reserved_sparql_attempts": 4,
+        "scenario_id": "synthetic-cor-planner-c384-d0-chunked-statistics-order",
+        "terminal_action": "Stop",
+        "terminal_returned_rows": 384,
+        "trace_event_counts": [
+          8,
+          13
+        ],
+        "trace_validation_error_count": 0,
+        "transport_dispatches": 4,
+        "use_fixture_statistics": true
+      },
+      "comparison": {
+        "same_answer_ids": true,
+        "same_answer_row_multiplicity": true,
+        "same_lineage_shape": true,
+        "statistics_order_calls_saved_vs_source_order": 1,
+        "statistics_order_rows_saved_vs_source_order": 107
+      },
+      "decoy_rows_per_predicate": 0,
+      "unbound_reference": {
+        "all_answer_rows_retain_path_lineage": true,
+        "all_requests_completed": true,
+        "answer_count": 192,
+        "answer_ids_sha256": "16688508e09828e81939446ed86372bb0d6bca19776a43b7510288e669dd9301",
+        "answer_multiplicity_sha256": "b597e41af2c535000664341d7636863331b06768aff7f3e0aff94d4d0533f083",
+        "answer_row_count": 192,
+        "attempt_limit": 5,
+        "binding_pushdown": false,
+        "constraint_state": "complete",
+        "denied_before_dispatch": 0,
+        "direct_fallback_calls": 0,
+        "estimated_rows_by_relation": {
+          "rel.nationality": null,
+          "rel.profession": null
+        },
+        "lineage_row_count": 192,
+        "lineage_shape_sha256": "d6dc76f07637b838ba7c13260020dcbcdb766d63ffd0dfa378249f3fbadca321",
+        "path_candidate_count": 384,
+        "planner_hint_source": "none",
+        "planner_relation_order": [
+          "rel.nationality",
+          "rel.profession"
+        ],
+        "reasoner_candidate_count": 384,
+        "reserved_sparql_attempts": 3,
+        "scenario_id": "synthetic-cor-planner-c384-d0-unbound",
+        "terminal_action": "Stop",
+        "terminal_returned_rows": 491,
+        "trace_event_counts": [
+          8,
+          12
+        ],
+        "trace_validation_error_count": 0,
+        "transport_dispatches": 3,
+        "use_fixture_statistics": false
+      }
+    },
+    {
+      "candidate_count": 384,
+      "chunked_source_order": {
+        "all_answer_rows_retain_path_lineage": true,
+        "all_requests_completed": true,
+        "answer_count": 192,
+        "answer_ids_sha256": "16688508e09828e81939446ed86372bb0d6bca19776a43b7510288e669dd9301",
+        "answer_multiplicity_sha256": "b597e41af2c535000664341d7636863331b06768aff7f3e0aff94d4d0533f083",
+        "answer_row_count": 192,
+        "attempt_limit": 5,
+        "binding_pushdown": true,
+        "constraint_state": "complete",
+        "denied_before_dispatch": 0,
+        "direct_fallback_calls": 0,
+        "estimated_rows_by_relation": {
+          "rel.nationality": null,
+          "rel.profession": null
+        },
+        "lineage_row_count": 192,
+        "lineage_shape_sha256": "d6dc76f07637b838ba7c13260020dcbcdb766d63ffd0dfa378249f3fbadca321",
+        "path_candidate_count": 384,
+        "planner_hint_source": "none",
+        "planner_relation_order": [
+          "rel.nationality",
+          "rel.profession"
+        ],
+        "reasoner_candidate_count": 384,
+        "reserved_sparql_attempts": 5,
+        "scenario_id": "synthetic-cor-planner-c384-d512-chunked-source-order",
+        "terminal_action": "Stop",
+        "terminal_returned_rows": 491,
+        "trace_event_counts": [
+          8,
+          14
+        ],
+        "trace_validation_error_count": 0,
+        "transport_dispatches": 5,
+        "use_fixture_statistics": false
+      },
+      "chunked_statistics_order": {
+        "all_answer_rows_retain_path_lineage": true,
+        "all_requests_completed": true,
+        "answer_count": 192,
+        "answer_ids_sha256": "16688508e09828e81939446ed86372bb0d6bca19776a43b7510288e669dd9301",
+        "answer_multiplicity_sha256": "b597e41af2c535000664341d7636863331b06768aff7f3e0aff94d4d0533f083",
+        "answer_row_count": 192,
+        "attempt_limit": 5,
+        "binding_pushdown": true,
+        "constraint_state": "complete",
+        "denied_before_dispatch": 0,
+        "direct_fallback_calls": 0,
+        "estimated_rows_by_relation": {
+          "rel.nationality": null,
+          "rel.profession": null
+        },
+        "lineage_row_count": 192,
+        "lineage_shape_sha256": "d6dc76f07637b838ba7c13260020dcbcdb766d63ffd0dfa378249f3fbadca321",
+        "path_candidate_count": 384,
+        "planner_hint_source": "_FixtureStatisticsSparqlAdapter.statistics_for",
+        "planner_relation_order": [
+          "rel.profession",
+          "rel.nationality"
+        ],
+        "reasoner_candidate_count": 384,
+        "reserved_sparql_attempts": 4,
+        "scenario_id": "synthetic-cor-planner-c384-d512-chunked-statistics-order",
+        "terminal_action": "Stop",
+        "terminal_returned_rows": 384,
+        "trace_event_counts": [
+          8,
+          13
+        ],
+        "trace_validation_error_count": 0,
+        "transport_dispatches": 4,
+        "use_fixture_statistics": true
+      },
+      "comparison": {
+        "same_answer_ids": true,
+        "same_answer_row_multiplicity": true,
+        "same_lineage_shape": true,
+        "statistics_order_calls_saved_vs_source_order": 1,
+        "statistics_order_rows_saved_vs_source_order": 107
+      },
+      "decoy_rows_per_predicate": 512,
+      "unbound_reference": {
+        "all_answer_rows_retain_path_lineage": true,
+        "all_requests_completed": true,
+        "answer_count": 192,
+        "answer_ids_sha256": "16688508e09828e81939446ed86372bb0d6bca19776a43b7510288e669dd9301",
+        "answer_multiplicity_sha256": "b597e41af2c535000664341d7636863331b06768aff7f3e0aff94d4d0533f083",
+        "answer_row_count": 192,
+        "attempt_limit": 5,
+        "binding_pushdown": false,
+        "constraint_state": "complete",
+        "denied_before_dispatch": 0,
+        "direct_fallback_calls": 0,
+        "estimated_rows_by_relation": {
+          "rel.nationality": null,
+          "rel.profession": null
+        },
+        "lineage_row_count": 192,
+        "lineage_shape_sha256": "d6dc76f07637b838ba7c13260020dcbcdb766d63ffd0dfa378249f3fbadca321",
+        "path_candidate_count": 384,
+        "planner_hint_source": "none",
+        "planner_relation_order": [
+          "rel.nationality",
+          "rel.profession"
+        ],
+        "reasoner_candidate_count": 384,
+        "reserved_sparql_attempts": 3,
+        "scenario_id": "synthetic-cor-planner-c384-d512-unbound",
+        "terminal_action": "Stop",
+        "terminal_returned_rows": 1515,
+        "trace_event_counts": [
+          8,
+          12
+        ],
+        "trace_validation_error_count": 0,
+        "transport_dispatches": 3,
+        "use_fixture_statistics": false
+      }
+    },
+    {
+      "candidate_count": 512,
+      "chunked_source_order": {
+        "all_answer_rows_retain_path_lineage": true,
+        "all_requests_completed": true,
+        "answer_count": 256,
+        "answer_ids_sha256": "807d637565fdb657911a62dc869ebe17bebe702cdea8b06746c5ef55bc444b1c",
+        "answer_multiplicity_sha256": "b0c836710c239b0a69e9fdbbd6001eae3d4e4036f363fd07199c7b84d6702c68",
+        "answer_row_count": 256,
+        "attempt_limit": 5,
+        "binding_pushdown": true,
+        "constraint_state": "complete",
+        "denied_before_dispatch": 0,
+        "direct_fallback_calls": 0,
+        "estimated_rows_by_relation": {
+          "rel.nationality": null,
+          "rel.profession": null
+        },
+        "lineage_row_count": 256,
+        "lineage_shape_sha256": "a68ceab3fb6161d784c10b2ccf50c323cc08140eaab3cf592c0e9a017d4fe64a",
+        "path_candidate_count": 512,
+        "planner_hint_source": "none",
+        "planner_relation_order": [
+          "rel.nationality",
+          "rel.profession"
+        ],
+        "reasoner_candidate_count": 512,
+        "reserved_sparql_attempts": 5,
+        "scenario_id": "synthetic-cor-planner-c512-d0-chunked-source-order",
+        "terminal_action": "Stop",
+        "terminal_returned_rows": 655,
+        "trace_event_counts": [
+          8,
+          14
+        ],
+        "trace_validation_error_count": 0,
+        "transport_dispatches": 5,
+        "use_fixture_statistics": false
+      },
+      "chunked_statistics_order": {
+        "all_answer_rows_retain_path_lineage": true,
+        "all_requests_completed": true,
+        "answer_count": 256,
+        "answer_ids_sha256": "807d637565fdb657911a62dc869ebe17bebe702cdea8b06746c5ef55bc444b1c",
+        "answer_multiplicity_sha256": "b0c836710c239b0a69e9fdbbd6001eae3d4e4036f363fd07199c7b84d6702c68",
+        "answer_row_count": 256,
+        "attempt_limit": 5,
+        "binding_pushdown": true,
+        "constraint_state": "complete",
+        "denied_before_dispatch": 0,
+        "direct_fallback_calls": 0,
+        "estimated_rows_by_relation": {
+          "rel.nationality": null,
+          "rel.profession": null
+        },
+        "lineage_row_count": 256,
+        "lineage_shape_sha256": "a68ceab3fb6161d784c10b2ccf50c323cc08140eaab3cf592c0e9a017d4fe64a",
+        "path_candidate_count": 512,
+        "planner_hint_source": "_FixtureStatisticsSparqlAdapter.statistics_for",
+        "planner_relation_order": [
+          "rel.profession",
+          "rel.nationality"
+        ],
+        "reasoner_candidate_count": 512,
+        "reserved_sparql_attempts": 4,
+        "scenario_id": "synthetic-cor-planner-c512-d0-chunked-statistics-order",
+        "terminal_action": "Stop",
+        "terminal_returned_rows": 512,
+        "trace_event_counts": [
+          8,
+          13
+        ],
+        "trace_validation_error_count": 0,
+        "transport_dispatches": 4,
+        "use_fixture_statistics": true
+      },
+      "comparison": {
+        "same_answer_ids": true,
+        "same_answer_row_multiplicity": true,
+        "same_lineage_shape": true,
+        "statistics_order_calls_saved_vs_source_order": 1,
+        "statistics_order_rows_saved_vs_source_order": 143
+      },
+      "decoy_rows_per_predicate": 0,
+      "unbound_reference": {
+        "all_answer_rows_retain_path_lineage": true,
+        "all_requests_completed": true,
+        "answer_count": 256,
+        "answer_ids_sha256": "807d637565fdb657911a62dc869ebe17bebe702cdea8b06746c5ef55bc444b1c",
+        "answer_multiplicity_sha256": "b0c836710c239b0a69e9fdbbd6001eae3d4e4036f363fd07199c7b84d6702c68",
+        "answer_row_count": 256,
+        "attempt_limit": 5,
+        "binding_pushdown": false,
+        "constraint_state": "complete",
+        "denied_before_dispatch": 0,
+        "direct_fallback_calls": 0,
+        "estimated_rows_by_relation": {
+          "rel.nationality": null,
+          "rel.profession": null
+        },
+        "lineage_row_count": 256,
+        "lineage_shape_sha256": "a68ceab3fb6161d784c10b2ccf50c323cc08140eaab3cf592c0e9a017d4fe64a",
+        "path_candidate_count": 512,
+        "planner_hint_source": "none",
+        "planner_relation_order": [
+          "rel.nationality",
+          "rel.profession"
+        ],
+        "reasoner_candidate_count": 512,
+        "reserved_sparql_attempts": 3,
+        "scenario_id": "synthetic-cor-planner-c512-d0-unbound",
+        "terminal_action": "Stop",
+        "terminal_returned_rows": 655,
+        "trace_event_counts": [
+          8,
+          12
+        ],
+        "trace_validation_error_count": 0,
+        "transport_dispatches": 3,
+        "use_fixture_statistics": false
+      }
+    },
+    {
+      "candidate_count": 512,
+      "chunked_source_order": {
+        "all_answer_rows_retain_path_lineage": true,
+        "all_requests_completed": true,
+        "answer_count": 256,
+        "answer_ids_sha256": "807d637565fdb657911a62dc869ebe17bebe702cdea8b06746c5ef55bc444b1c",
+        "answer_multiplicity_sha256": "b0c836710c239b0a69e9fdbbd6001eae3d4e4036f363fd07199c7b84d6702c68",
+        "answer_row_count": 256,
+        "attempt_limit": 5,
+        "binding_pushdown": true,
+        "constraint_state": "complete",
+        "denied_before_dispatch": 0,
+        "direct_fallback_calls": 0,
+        "estimated_rows_by_relation": {
+          "rel.nationality": null,
+          "rel.profession": null
+        },
+        "lineage_row_count": 256,
+        "lineage_shape_sha256": "a68ceab3fb6161d784c10b2ccf50c323cc08140eaab3cf592c0e9a017d4fe64a",
+        "path_candidate_count": 512,
+        "planner_hint_source": "none",
+        "planner_relation_order": [
+          "rel.nationality",
+          "rel.profession"
+        ],
+        "reasoner_candidate_count": 512,
+        "reserved_sparql_attempts": 5,
+        "scenario_id": "synthetic-cor-planner-c512-d512-chunked-source-order",
+        "terminal_action": "Stop",
+        "terminal_returned_rows": 655,
+        "trace_event_counts": [
+          8,
+          14
+        ],
+        "trace_validation_error_count": 0,
+        "transport_dispatches": 5,
+        "use_fixture_statistics": false
+      },
+      "chunked_statistics_order": {
+        "all_answer_rows_retain_path_lineage": true,
+        "all_requests_completed": true,
+        "answer_count": 256,
+        "answer_ids_sha256": "807d637565fdb657911a62dc869ebe17bebe702cdea8b06746c5ef55bc444b1c",
+        "answer_multiplicity_sha256": "b0c836710c239b0a69e9fdbbd6001eae3d4e4036f363fd07199c7b84d6702c68",
+        "answer_row_count": 256,
+        "attempt_limit": 5,
+        "binding_pushdown": true,
+        "constraint_state": "complete",
+        "denied_before_dispatch": 0,
+        "direct_fallback_calls": 0,
+        "estimated_rows_by_relation": {
+          "rel.nationality": null,
+          "rel.profession": null
+        },
+        "lineage_row_count": 256,
+        "lineage_shape_sha256": "a68ceab3fb6161d784c10b2ccf50c323cc08140eaab3cf592c0e9a017d4fe64a",
+        "path_candidate_count": 512,
+        "planner_hint_source": "_FixtureStatisticsSparqlAdapter.statistics_for",
+        "planner_relation_order": [
+          "rel.profession",
+          "rel.nationality"
+        ],
+        "reasoner_candidate_count": 512,
+        "reserved_sparql_attempts": 4,
+        "scenario_id": "synthetic-cor-planner-c512-d512-chunked-statistics-order",
+        "terminal_action": "Stop",
+        "terminal_returned_rows": 512,
+        "trace_event_counts": [
+          8,
+          13
+        ],
+        "trace_validation_error_count": 0,
+        "transport_dispatches": 4,
+        "use_fixture_statistics": true
+      },
+      "comparison": {
+        "same_answer_ids": true,
+        "same_answer_row_multiplicity": true,
+        "same_lineage_shape": true,
+        "statistics_order_calls_saved_vs_source_order": 1,
+        "statistics_order_rows_saved_vs_source_order": 143
+      },
+      "decoy_rows_per_predicate": 512,
+      "unbound_reference": {
+        "all_answer_rows_retain_path_lineage": true,
+        "all_requests_completed": true,
+        "answer_count": 256,
+        "answer_ids_sha256": "807d637565fdb657911a62dc869ebe17bebe702cdea8b06746c5ef55bc444b1c",
+        "answer_multiplicity_sha256": "b0c836710c239b0a69e9fdbbd6001eae3d4e4036f363fd07199c7b84d6702c68",
+        "answer_row_count": 256,
+        "attempt_limit": 5,
+        "binding_pushdown": false,
+        "constraint_state": "complete",
+        "denied_before_dispatch": 0,
+        "direct_fallback_calls": 0,
+        "estimated_rows_by_relation": {
+          "rel.nationality": null,
+          "rel.profession": null
+        },
+        "lineage_row_count": 256,
+        "lineage_shape_sha256": "a68ceab3fb6161d784c10b2ccf50c323cc08140eaab3cf592c0e9a017d4fe64a",
+        "path_candidate_count": 512,
+        "planner_hint_source": "none",
+        "planner_relation_order": [
+          "rel.nationality",
+          "rel.profession"
+        ],
+        "reasoner_candidate_count": 512,
+        "reserved_sparql_attempts": 3,
+        "scenario_id": "synthetic-cor-planner-c512-d512-unbound",
+        "terminal_action": "Stop",
+        "terminal_returned_rows": 1679,
+        "trace_event_counts": [
+          8,
+          12
+        ],
+        "trace_validation_error_count": 0,
+        "transport_dispatches": 3,
+        "use_fixture_statistics": false
+      }
+    }
+  ],
+  "measurement": "Returned JSON rows and dispatches from an in-process mock transport. The exact-statistics adapter sees the entire synthetic fixture and is not a live endpoint estimator.",
+  "schema": "cor-relational-planner-order-ablation.v1",
+  "trace_artifact": "cor-planner-order-traces.v1.json"
+}
