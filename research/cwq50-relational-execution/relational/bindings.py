@@ -130,6 +130,7 @@ class QueryResponse:
     row_limit: int | None = None
     failure_code: str | None = None
     subquery_evidence: tuple[Mapping[str, object], ...] = ()
+    dispatch_evidence: Mapping[str, object] | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.state, CompletenessState):
@@ -193,3 +194,15 @@ class QueryResponse:
                 raise TypeError("subquery evidence values must be JSON primitive values")
             frozen_evidence.append(MappingProxyType(dict(evidence)))
         object.__setattr__(self, "subquery_evidence", tuple(frozen_evidence))
+
+        if self.dispatch_evidence is not None:
+            if not isinstance(self.dispatch_evidence, Mapping):
+                raise TypeError("dispatch_evidence must be a mapping")
+            if any(not isinstance(key, str) or not key for key in self.dispatch_evidence):
+                raise ValueError("dispatch evidence keys must be non-empty strings")
+            if any(
+                value is not None and type(value) not in {str, int, bool}
+                for value in self.dispatch_evidence.values()
+            ):
+                raise TypeError("dispatch evidence values must be JSON primitive values")
+            object.__setattr__(self, "dispatch_evidence", MappingProxyType(dict(self.dispatch_evidence)))

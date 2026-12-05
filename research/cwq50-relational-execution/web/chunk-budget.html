@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>Run-level budget for chunked SPARQL</title>
+    <link rel="stylesheet" href="./relational-demo.css">
+  </head>
+  <body>
+    <header class="demo-header">
+      <a class="back-link" href="./index.html">← CWQ-50 research workspace</a>
+      <a class="back-link" href="./values-pushdown.html">→ Typed VALUES comparison</a>
+      <p class="eyebrow">Offline architecture control</p>
+      <h1>Run-level budget for chunked SPARQL</h1>
+      <p class="lede">A shared request ledger reserves every physical chunk before the injected transport is called. A denied chunk stops the plan and suppresses answers.</p>
+    </header>
+
+    <main class="demo-shell">
+      <section class="boundary" aria-labelledby="boundary-title">
+        <div class="boundary-mark" aria-hidden="true">SYNTHETIC</div>
+        <div>
+          <h2 id="boundary-title">Local fixture only</h2>
+          <p>The same five candidate rows run under three request caps. No graph, model, SPARQL endpoint, CWQ, Fresh50, gold labels, or holdouts are accessed.</p>
+        </div>
+      </section>
+
+      <p id="budget-status" class="status" role="status">Loading request-budget evidence…</p>
+      <div id="budget-error" class="error" role="alert" hidden></div>
+
+      <section aria-labelledby="results-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Dispatch behavior and answer gate</p>
+            <h2 id="results-title">Request caps on the same three-chunk plan</h2>
+          </div>
+          <span class="scope-pill">Two-row batches · five typed values</span>
+        </div>
+        <div id="budget-summary" class="comparison-card"></div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>SPARQL attempt cap</th>
+                <th>Reserved</th>
+                <th>Transport dispatches</th>
+                <th>Denied before dispatch</th>
+                <th>Terminal state</th>
+                <th>Emitted IDs</th>
+              </tr>
+            </thead>
+            <tbody id="budget-results"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section aria-labelledby="trace-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Validated trace and per-call reservations</p>
+            <h2 id="trace-title">Inspect each budget outcome</h2>
+          </div>
+          <span class="scope-pill">Query hashes correlate child and request events</span>
+        </div>
+        <div id="budget-details" class="scenario-grid"></div>
+      </section>
+    </main>
+
+    <footer class="demo-footer">
+      <span>Reproduce with diagnostics/offline_chunk_budget.py</span>
+      <span>Fixture calls are not live request or cost measurements</span>
+    </footer>
+    <script type="module" src="./chunk-budget.mjs"></script>
+  </body>
+</html>

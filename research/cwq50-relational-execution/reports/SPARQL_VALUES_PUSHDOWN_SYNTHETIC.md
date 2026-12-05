@@ -101,10 +101,38 @@ The focused chunking suite passes **4/4 tests**. With batching enabled, the rela
 
 The extra call may or may not be worthwhile on a real endpoint; this fixture measures returned rows only. Endpoint scans, latency, and billing remain unknown. Because total cost is not established, chunking stays explicitly disabled by default.
 
+### Run-level request budget across physical chunks
+
+The existing `RequestBudget` now gates each invocation of the injected relational SPARQL transport. A budget refusal raises a typed pre-dispatch denial; the adapter records the denied child query and reason, and the executor counts it as attempted but not executed. An incomplete left side of a conjunction now skips the right side rather than issuing an unbound query whose result cannot make the conjunction complete.
+
+| Attempt cap | Reserved attempts | Fixture transport calls | Denied before send | Terminal state | Emitted IDs |
+| ---: | ---: | ---: | ---: | --- | ---: |
+| 0 | 0 | 0 | 1 | failed | 0 |
+| 2 | 2 | 2 | 1 | failed | 0 |
+| 4 | 4 | 4 | 0 | complete | 5 |
+
+At cap 2, one request retrieves the path candidates and one completes the first of three terminal chunks. The second chunk is denied before the fixture transport; the third is never attempted. The terminal trace reports three planned chunks, two attempted, one dispatched, and no emitted answers. Its denial query hash matches the `denied_before_dispatch` request-attempt event. At cap 4, all three terminal chunks run and the five typed answer IDs are retained. The cap-0 control also shows that an initial failure skips subsequent conjunction work.
+
+Reproduce the scenario record and controls with:
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=.:../.. \
+  python3 -m diagnostics.offline_chunk_budget \
+  --output /private/tmp/chunk-budget.v1.json
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=.:../.. \
+  python3 -m unittest tests.test_chunked_request_budget tests.test_chunked_values_pushdown -q
+node --check web/chunk-budget.mjs
+node --test web/chunk_budget_smoke_test.mjs
+```
+
+The browser page `/web/chunk-budget.html` renders all three scenarios and their complete validated traces. The focused Python checks pass **8/8**; the budget and adapter/trace compatibility checks pass **40/40**, and executor/composite/CoR checks pass **50/50**. Browser smoke tests pass **5/5**. These suites overlap.
+
+This is an architectural budget-gating test over a deterministic local transport. The wrapper is explicitly offline-only: the relational `QueryExecutor` callable does not carry a timeout, retry, or redirect contract, so this experiment does not establish that a live backend is safely bounded.
+
 ## Evidence boundary and next step
 
 **Observed:** In this fixed synthetic graph, typed binding propagation returns fewer SPARQL JSON rows with answer, path-candidate, query-lineage, and completeness parity. The executor retains an unbound fallback when a values table exceeds its configured size.
 
 **Not established:** The mock transport scans the local fixture and does not measure endpoint-side index use or triple scans. This does not demonstrate Freebase/SPARQL compatibility, remote row-transfer cost, latency, request billing, CWQ/Fresh50 accuracy, or a benchmark gain. The frozen CWQ-50 cohort and Fresh50 archive were not used. No OpenAI, graph, or live SPARQL request was made.
 
-**Next authorized work:** Exercise an injected run-level request-budget wrapper across chunked calls. Verify reservations occur per physical batch, denials happen before dispatch, denied batches are visible as such in the trace, and no answer escapes. Keep chunking opt-in and traffic offline.
+**Next authorized work:** Route the same per-physical-call budget through the actual offline `CoRAgent.answer` path with terminal typed constraints and chunked `VALUES`. Verify a denial prevents answer emission and direct-generation fallback, while a sufficient budget returns the same approved URI IDs as the existing unlimited mock run. Keep all services mocked and chunking opt-in.

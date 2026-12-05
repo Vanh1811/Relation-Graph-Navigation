@@ -96,6 +96,7 @@ def append_execution_events(result: ExecutionResult, trace: TraceRecorder) -> No
                     }
                 ],
                 request_outcome=_query_outcome(source_state),
+                dispatch_evidence=event.get("dispatch_evidence"),
                 returned_row_count=event["returned_row_count"],
                 captured_row_count=event["captured_row_count"],
                 returned_rows=event["returned_rows"],
@@ -133,6 +134,7 @@ def append_execution_events(result: ExecutionResult, trace: TraceRecorder) -> No
                         branch: trace_state(CompletenessState(state))
                         for branch, state in child_states.items()
                     },
+                    "skipped_branch_reasons": event["completeness"].get("skipped_branch_reasons", {}),
                 },
             )
         elif event_type == "terminal_selection":

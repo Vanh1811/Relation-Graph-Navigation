@@ -8,6 +8,7 @@ offline runs should inject ``query_executor`` so no endpoint is contacted.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
+import hashlib
 import json
 import re
 from typing import Any, Protocol
@@ -53,6 +54,16 @@ class SparqlRenderingError(ValueError):
 
 class SparqlResultError(ValueError):
     """The endpoint returned a malformed or unsupported SPARQL JSON binding."""
+
+
+class SparqlDispatchDenied(RuntimeError):
+    """An injected request gate denied a query before transport dispatch."""
+
+    def __init__(self, reason: str) -> None:
+        if not isinstance(reason, str) or not reason.strip() or len(reason) > 256:
+            raise ValueError("dispatch denial reason must be a non-empty string of at most 256 characters")
+        self.reason = reason.strip()
+        super().__init__(self.reason)
 
 
 def _validate_iri(value: str) -> str:
@@ -282,6 +293,7 @@ class RelationalSparqlAdapter:
             captured_rows.extend(response.rows)
             subquery_evidence.append({
                 "query_id": subquery_id,
+                "query_sha256": call.get("query_sha256"),
                 "batch_index": batch_index,
                 "planned_batch_count": batch_count,
                 "input_unique_rows": len(batch),
@@ -289,6 +301,9 @@ class RelationalSparqlAdapter:
                 "returned_row_count": response.reported_row_count,
                 "captured_row_count": len(response.rows),
                 "failure_code": response.failure_code,
+                "dispatch_outcome": call.get("dispatch_outcome", "not_dispatched"),
+                "transport_executed": call.get("transport_executed") == "true",
+                "dispatch_denial_reason": call.get("dispatch_denial_reason"),
             })
             if response.state != CompletenessState.COMPLETE:
                 unique_partial = self._unique_rows(captured_rows)
@@ -331,6 +346,8 @@ class RelationalSparqlAdapter:
             "query_id": query_id,
             "relation_id": atom.relation_id,
             "direction": atom.direction.value,
+            "transport_executed": "false",
+            "dispatch_outcome": "not_dispatched",
         }
         self.calls.append(call)
         try:
@@ -365,13 +382,29 @@ class RelationalSparqlAdapter:
                 )
             else:
                 sparql = self.render_query(atom)
+            query_sha256 = hashlib.sha256(sparql.encode("utf-8")).hexdigest()
+            call["query_sha256"] = query_sha256
             call["transport_executed"] = "true"
+            call["dispatch_outcome"] = "transport_invoked"
         except Exception as exc:
             call["transport_executed"] = "false"
             return QueryResponse(state=CompletenessState.FAILED, failure_code=self._failure_code(exc))
 
         try:
             metadata = self._query_executor(sparql)
+        except SparqlDispatchDenied as exc:
+            call["transport_executed"] = "false"
+            call["dispatch_outcome"] = "denied_before_dispatch"
+            call["dispatch_denial_reason"] = exc.reason
+            return QueryResponse(
+                state=CompletenessState.FAILED,
+                failure_code="REQUEST_BUDGET_DENIED",
+                dispatch_evidence={
+                    "outcome": "denied_before_dispatch",
+                    "reason": exc.reason,
+                    "query_sha256": call["query_sha256"],
+                },
+            )
         except TimeoutError:
             return QueryResponse(state=CompletenessState.TIMEOUT, failure_code="TIMEOUT")
         except Exception as exc:

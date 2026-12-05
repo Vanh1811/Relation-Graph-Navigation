@@ -135,7 +135,7 @@ class BindingPushdownTests(unittest.TestCase):
         self.assertFalse(terminal_query["binding_pushdown"]["applied"])
         self.assertEqual(terminal_query["binding_pushdown"]["reason"], "values_row_limit_exceeded")
 
-    def test_incomplete_left_relation_never_feeds_bound_values(self):
+    def test_incomplete_left_relation_skips_remaining_conjunction_queries(self):
         adapter = BoundAwareAdapter()
         original_query = adapter.query
 
@@ -153,10 +153,16 @@ class BindingPushdownTests(unittest.TestCase):
 
         self.assertEqual(result.state, CompletenessState.TRUNCATED)
         self.assertEqual(result.emitted_answers, ())
-        self.assertEqual(adapter.calls[-1], ("rel.approved", "unbound"))
-        terminal_query = [event for event in result.events if event["event_type"] == "query_completed"][1]
-        self.assertFalse(terminal_query["binding_pushdown"]["applied"])
-        self.assertEqual(terminal_query["binding_pushdown"]["reason"], "no_complete_binding_input")
+        self.assertEqual(adapter.calls, [("rel.candidate", "unbound")])
+        query_events = [event for event in result.events if event["event_type"] == "query_completed"]
+        self.assertEqual([event["relation_id"] for event in query_events], ["rel.candidate"])
+        merge = next(event for event in result.events if event["event_type"] == "branch_merge")
+        self.assertEqual(merge["completeness"]["state"], "truncated")
+        self.assertIn("missing", merge["completeness"]["child_states"].values())
+        self.assertEqual(
+            list(merge["completeness"]["skipped_branch_reasons"].values()),
+            ["incomplete_left_input"],
+        )
 
 
 if __name__ == "__main__":

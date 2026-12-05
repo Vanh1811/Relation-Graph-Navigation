@@ -74,6 +74,7 @@ class _NodeResult:
     branch_id: str
     state: CompletenessState
     rows: tuple[BindingRow, ...]
+    skipped_due_to_incomplete_input: bool = False
 
 
 def _canonical(value: object) -> bytes:
@@ -302,13 +303,20 @@ class RelationalExecutor:
             shared_variables = tuple(sorted(
                 set(variables_in(node.left)) & set(variables_in(node.right))
             ))
-            right_input_rows = left.rows if left.state == CompletenessState.COMPLETE else None
-            right = self._execute_node(
-                node.right,
-                f"{path}.R",
-                input_rows=right_input_rows,
-                input_variable_names=shared_variables if right_input_rows is not None else (),
-            )
+            if left.state != CompletenessState.COMPLETE:
+                right = _NodeResult(
+                    branch_id=self._stable_id("b", f"{path}.R", "skipped_incomplete_left"),
+                    state=CompletenessState.MISSING,
+                    rows=(),
+                    skipped_due_to_incomplete_input=True,
+                )
+            else:
+                right = self._execute_node(
+                    node.right,
+                    f"{path}.R",
+                    input_rows=left.rows,
+                    input_variable_names=shared_variables,
+                )
             return self._execute_and(node, path, branch_id, left, right)
         if isinstance(node, Or):
             arms = [
@@ -432,7 +440,11 @@ class RelationalExecutor:
             raise ExecutionContractError("query adapter must return QueryResponse or None")
         if response.subquery_evidence:
             pushdown_evidence["subqueries"] = [dict(item) for item in response.subquery_evidence]
-            pushdown_evidence["executed_chunk_count"] = len(response.subquery_evidence)
+            pushdown_evidence["attempted_chunk_count"] = len(response.subquery_evidence)
+            pushdown_evidence["executed_chunk_count"] = sum(
+                item.get("transport_executed") is True
+                for item in response.subquery_evidence
+            )
 
         rows: list[BindingRow] = []
         row_occurrences: dict[
@@ -500,6 +512,11 @@ class RelationalExecutor:
                     "row_set_sha256": row_digest,
                     "digest_scope": "returned_rows" if response.state == CompletenessState.COMPLETE else "captured_rows",
                 },
+                **(
+                    {"dispatch_evidence": dict(response.dispatch_evidence)}
+                    if response.dispatch_evidence is not None
+                    else {}
+                ),
             }
         )
         return _NodeResult(branch_id=branch_id, state=response.state, rows=tuple(rows))
@@ -623,7 +640,11 @@ class RelationalExecutor:
             "matched_pairs": output_pairs,
         }
 
-        state = _merge_state((left.state, right.state))
+        state = (
+            left.state
+            if right.skipped_due_to_incomplete_input
+            else _merge_state((left.state, right.state))
+        )
         self._events.append(
             {
                 "event_type": "branch_merge",
@@ -646,6 +667,11 @@ class RelationalExecutor:
                     "state": state.value,
                     "truncated": state == CompletenessState.TRUNCATED,
                     "child_states": {left.branch_id: left.state.value, right.branch_id: right.state.value},
+                    **(
+                        {"skipped_branch_reasons": {right.branch_id: "incomplete_left_input"}}
+                        if right.skipped_due_to_incomplete_input
+                        else {}
+                    ),
                 },
             }
         )
