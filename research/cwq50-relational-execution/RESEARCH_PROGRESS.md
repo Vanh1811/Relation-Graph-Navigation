@@ -1,5 +1,15 @@
 # Research Progress
 
+## 2026-12-05 — Fake-backend relational executor prototype
+
+- **Objective and hypothesis:** Build the next authorized offline milestone: a typed relational executor that can preserve full binding rows, execute deterministic AND/OR merges, and refuse to emit answers when any contributing operation is incomplete.
+- **Actual change:** Added `relational/bindings.py`, `relational/plan.py`, `relational/executor.py`, and package exports, with 17 focused fixtures in `tests/test_relational_executor.py`. Documented the prototype and its boundaries in the phase README. The executor accepts an injected query adapter only; it does not construct SPARQL or make network/model calls.
+- **Contract covered:** Typed URI/literal values; canonical plan hashes with direction; exact atom-variable row schemas; complete/truncated/partial/timeout/failed/missing/unknown states; cap-aware completeness checks; deterministic query/row/branch/merge IDs; natural joins using full typed value identity; OR union with duplicate lineage; observed versus emitted answers; and zero terminal emissions when the root is incomplete.
+- **Tests and integrity:** Complete phase suite passed **41/41** with `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=snapshots/iter41_checkpoint_a/source:. python3 -m unittest discover -s tests -q`. The suite includes 24 prior phase fixtures and 17 executor fixtures. Existing simulated provider-failure fixtures print expected error logs but the suite exits successfully. `git diff --check` reported no whitespace errors in tracked changes at review time.
+- **Measured outcome:** No score, prediction, graph result, or Fresh50/CWQ-50 cohort artifact changed. No live model, endpoint, or Freebase access occurred. This establishes only that the synthetic executor contract works against fake responses; it does not show accuracy improvement.
+- **Limits and uncertainty:** The executor is not wired into CoR/TGAR and does not yet emit the full `cwq50.trace.v1` envelope or establish production query completeness. Its adapter must be backed by explicit source-side completeness evidence before real graph integration. CWQ-50 remains exposed development data. The research branch still has unrelated ancestry from target `main`; it is not PR-ready.
+- **Decision and next action:** **GO** for isolated executor contract fixtures; **HOLD** method integration and all live evaluation. The following integration milestone should adapt one method behind the fake adapter, prove row-level binding and merge parity, and emit the full trace contract before any separately authorized live run. This prototype is pushed only to the authorized research branch; no `main` ref or cohort data was changed.
+
 ## 2026-12-05 — Local state handoff and sync preparation
 
 - **Objective and hypothesis:** Establish an evidence-backed state for the new CWQ-50 relational-execution phase. The main engineering hypothesis is that a typed, binding-preserving executor is the next useful offline milestone because current results and legacy traces do not preserve complete shared-variable rows through branch merges.
