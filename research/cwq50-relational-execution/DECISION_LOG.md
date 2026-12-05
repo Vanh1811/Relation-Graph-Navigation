@@ -97,3 +97,12 @@
 - **Evidence:** Commit `f91bbb7ed285615acea51a5836798973805ea3c0` ([GitHub](https://github.com/Vanh1811/Relation-Graph-Navigation/commit/f91bbb7ed285615acea51a5836798973805ea3c0)). Python groups passed **47**, **89**, and **62** tests; browser smoke suites passed **5**, **5**, **8**, and **6**. All three generated traces validate and the checked-in scenario record reproduces byte-for-byte.
 - **Limits / next:** No real CoR budget integration, endpoint call, remote cost, or benchmark accuracy is established. Next run the same request gate through the actual offline CoR reasoning path and verify that denial prevents both answer output and direct-generation fallback.
 - **Restrictions:** Keep CWQ-50 unchanged, Fresh50 separate, and holdouts sealed; no live OpenAI/SPARQL. None were used.
+
+## 2026-12-06 — Apply the shared request budget through CoR
+
+- **Commit:** `a27712e93e729a1432a9c1ddafb0b34297f7f28a` ([GitHub](https://github.com/Vanh1811/Relation-Graph-Navigation/commit/a27712e93e729a1432a9c1ddafb0b34297f7f28a)).
+- **Hypothesis and decision:** The actual CoRAgent path can share one reservation budget across prefix retrieval and chunked terminal predicates. Carry injected attempt outcomes into per-execution trace/accounting; reject partial constraint results.
+- **Files:** CoR budget integration, adapter accounting, offline runner/tests, synthetic demo/records, and README/report updates (full allowlist in `RESEARCH_PROGRESS.md`).
+- **Observed result:** Cap 2 dispatches two calls, denies the next chunk before transport, preserves all three reasoning candidates, and emits no answer or direct fallback. Cap 6 completes all six path/constraint calls and preserves the unlimited fixture answer `m.alice`. No regression appeared in the combined **137-test** Python suite or **29-test** browser suite; generated records reproduce byte-for-byte. Exact commands and outcomes are in `RESEARCH_PROGRESS.md`.
+- **Missing evidence:** Synthetic only; no frozen cohort, endpoint, remote cost, latency, or accuracy result. No external requests were made.
+- **Next / blockers:** Test above-bound candidate sets through actual CoR, comparing chunked and unbound execution with answer/provenance parity. Offline work is unblocked; frozen CWQ-50 replay still needs frozen-only inputs/predictions. Live requests remain approval-gated.
