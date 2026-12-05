@@ -115,3 +115,12 @@
 - **Observed result:** At cap 5, the unbound reference returns 1,352 local terminal rows in 3 calls; chunking returns 328 in 4 calls (**75.74% fewer rows**, one more call). Both return the same 128 answers from 257 path candidates. At cap 3, denial before transport suppresses all answers and direct fallback. The full trace validates; the summary loads separately.
 - **Tests:** Combined executor/CoR suite **141/141** and browser smoke suite **35/35** passed. Exact commands and byte-reproduction checks are in `RESEARCH_PROGRESS.md`.
 - **Missing evidence / next / blockers:** Synthetic only; no accuracy or remote cost claim. Sweep candidate counts around the 256 boundary and decoy selectivity under a fixed budget. Offline work is unblocked; frozen CWQ-50 predictions are still missing, and live requests remain gated.
+
+## 2026-12-06 — Measure chunking sensitivity across candidate and decoy counts
+
+- **Decision:** Keep chunked `VALUES` opt-in and evaluate its local tradeoff against both candidate volume and unrelated terminal matches. Preserve the five-call cap, complete-answer gate, and path-lineage checks.
+- **Observed:** Across 15 synthetic parameter pairs (128–512 path candidates; 0/128/512 decoys per terminal predicate), all answer IDs, multiplicities, and lineage shapes match. Zero-decoy above-bound cases add one or two local calls without reducing rows; 512 decoys per predicate reduce local returned rows by 60.99–86.20%. All 30 CoR strategy runs and 60 execution traces complete and validate.
+- **Evidence:** Commit `3fd07c54fec3bc30c9b76247784ef97fc918659b` ([GitHub](https://github.com/Vanh1811/Relation-Graph-Navigation/commit/3fd07c54fec3bc30c9b76247784ef97fc918659b)); the combined Python suite passed **146/146**, and browser smoke tests passed **40/40**. Exact commands, reproduction hashes, files, and limitations are in `RESEARCH_PROGRESS.md` and `reports/COR_RELATIONAL_CHUNK_SENSITIVITY.md`.
+- **Missing evidence:** No endpoint scan/cost, live compatibility, CWQ accuracy, or benchmark gain is established. No cohort or holdout was used.
+- **Next:** Inspect offline-replay manifests/cohort metadata and filenames only for documented frozen-CWQ inputs/predictions; keep sealed holdouts unopened. Proceed to offline replay only if frozen-only evidence is present.
+- **Blockers:** Frozen-cohort evaluation depends on finding frozen-only inputs and predictions. Live OpenAI/SPARQL and holdout access remain separately approval-gated.
