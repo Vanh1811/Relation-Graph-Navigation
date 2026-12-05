@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 import json
 from pathlib import Path
@@ -22,7 +22,7 @@ from diagnostics.offline_cor_integration import (
     _uri,
 )
 from diagnostics.request_budget import RequestBudget, Usage
-from relational.bindings import ValueKind
+from relational.bindings import BindingValue, ValueKind
 from relational.memory_adapter import AtomStatistics, InMemoryGraphAdapter, Triple
 from relational.plan import RelationAtom, Variable
 from relational.sparql_adapter import RelationalSparqlAdapter
@@ -68,6 +68,68 @@ class _FixtureStatisticsSparqlAdapter(RelationalSparqlAdapter):
         if override is not None:
             return override
         return self._statistics_graph.statistics_for(atom)
+
+    def statistics_for_bound(
+        self,
+        atom: RelationAtom,
+        *,
+        binding_rows: Sequence[Mapping[str, BindingValue]],
+        binding_variables: Sequence[str],
+    ) -> AtomStatistics:
+        """Count exact fixture matches for the observed typed binding set."""
+        if not isinstance(atom, RelationAtom):
+            raise TypeError("atom must be a RelationAtom")
+        if isinstance(binding_rows, (str, bytes)) or not isinstance(binding_rows, Sequence):
+            raise TypeError("binding_rows must be a sequence of typed mappings")
+        if isinstance(binding_variables, (str, bytes)) or not isinstance(binding_variables, Sequence):
+            raise TypeError("binding_variables must be a sequence of names")
+        names = tuple(binding_variables)
+        atom_variable_names = {
+            term.name for term in (atom.left, atom.right) if isinstance(term, Variable)
+        }
+        if not names or len(set(names)) != len(names) or not set(names) <= atom_variable_names:
+            raise ValueError("binding_variables must be distinct variables bound by the atom")
+
+        unique_bindings: dict[
+            tuple[tuple[str, tuple[str, str, str | None, str | None]], ...],
+            dict[str, BindingValue],
+        ] = {}
+        for row in binding_rows:
+            if not isinstance(row, Mapping):
+                raise TypeError("each binding row must be a mapping")
+            values = {name: row.get(name) for name in names}
+            if any(not isinstance(value, BindingValue) for value in values.values()):
+                raise ValueError("each binding row must contain every typed binding variable")
+            key = tuple((name, values[name].identity_key) for name in names)
+            unique_bindings.setdefault(key, values)
+
+        row_count = 0
+        matched_values: dict[str, set[tuple[str, str, str | None, str | None]]] = {
+            name: set() for name in names
+        }
+        for values in unique_bindings.values():
+            def bind(term):
+                if isinstance(term, Variable) and term.name in values:
+                    return values[term.name]
+                return term
+
+            bounded_atom = RelationAtom(
+                bind(atom.left),
+                atom.relation_id,
+                bind(atom.right),
+                atom.direction,
+            )
+            matched_count = self._statistics_graph.statistics_for(bounded_atom).row_count
+            row_count += matched_count
+            if matched_count:
+                for name in names:
+                    matched_values[name].add(values[name].identity_key)
+        return AtomStatistics(
+            row_count=row_count,
+            distinct_values_by_variable={
+                name: len(values) for name, values in matched_values.items()
+            },
+        )
 
 
 def _fixture(
@@ -132,6 +194,7 @@ def build_cor_chunk_stress_run(
     decoy_count_per_predicate: int = DECOY_COUNT_PER_PREDICATE,
     use_fixture_statistics: bool = False,
     misleading_fixture_statistics: bool = False,
+    use_bound_statistics: bool = False,
 ) -> CoRChunkStressRun:
     """Run one CoRAgent answer with a shared cap and a deterministic large graph."""
     if type(binding_pushdown) is not bool:
@@ -144,8 +207,12 @@ def build_cor_chunk_stress_run(
         raise ValueError("use_fixture_statistics must be a boolean")
     if type(misleading_fixture_statistics) is not bool:
         raise ValueError("misleading_fixture_statistics must be a boolean")
+    if type(use_bound_statistics) is not bool:
+        raise ValueError("use_bound_statistics must be a boolean")
     if misleading_fixture_statistics and not use_fixture_statistics:
         raise ValueError("misleading_fixture_statistics requires use_fixture_statistics")
+    if use_bound_statistics and not use_fixture_statistics:
+        raise ValueError("use_bound_statistics requires use_fixture_statistics")
 
     triples, constraints, names = _fixture(
         candidate_count=candidate_count,
@@ -200,6 +267,7 @@ def build_cor_chunk_stress_run(
         run_id=run_id,
         depth=1,
         binding_pushdown=binding_pushdown,
+        use_bound_statistics=use_bound_statistics,
     )
     with patch.object(
         socket,

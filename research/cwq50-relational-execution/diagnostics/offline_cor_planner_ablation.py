@@ -49,6 +49,7 @@ def _run_one(
     use_fixture_statistics: bool,
     strategy_name: str,
     misleading_fixture_statistics: bool = False,
+    use_bound_statistics: bool = False,
     attempt_limit: int = REQUEST_CAP,
     require_complete: bool = True,
 ) -> dict[str, Any]:
@@ -61,6 +62,7 @@ def _run_one(
         decoy_count_per_predicate=decoys,
         use_fixture_statistics=use_fixture_statistics,
         misleading_fixture_statistics=misleading_fixture_statistics,
+        use_bound_statistics=use_bound_statistics,
     )
     scenario = _scenario(run_id, stress)
     execution = stress.run.execution
@@ -144,7 +146,7 @@ def _run_one(
         raise AssertionError(f"budget-exhausted run did not fail closed for {run_id}")
     expected_order = (
         STATISTICS_ORDER
-        if use_fixture_statistics and not misleading_fixture_statistics
+        if use_bound_statistics or (use_fixture_statistics and not misleading_fixture_statistics)
         else SOURCE_ORDER
     )
     if summary["planner_relation_order"] != expected_order:

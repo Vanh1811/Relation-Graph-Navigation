@@ -31,6 +31,23 @@ class CoRStatisticsRobustnessTests(unittest.TestCase):
         self.assertEqual(stale["direct_fallback_calls"], 0)
         self.assertEqual(stale["trace_validation_error_count"], 0)
 
+    def test_path_bound_feedback_recovers_from_stale_global_statistics_under_cap(self):
+        exact = self.scenarios["exact_cap4"]
+        stale = self.scenarios["stale_cap4"]
+        recovered = self.scenarios["path_bound_statistics_cap4"]
+        self.assertTrue(recovered["misleading_fixture_statistics"])
+        self.assertTrue(recovered["use_bound_statistics"])
+        self.assertEqual(recovered["planner_relation_order"], ["rel.profession", "rel.nationality"])
+        self.assertIn("statistics_for_bound", recovered["planner_hint_source"])
+        self.assertEqual(recovered["transport_dispatches"], 4)
+        self.assertEqual(recovered["terminal_returned_rows"], exact["terminal_returned_rows"])
+        self.assertEqual(recovered["answer_count"], 256)
+        self.assertEqual(recovered["constraint_state"], "complete")
+        self.assertEqual(recovered["denied_before_dispatch"], 0)
+        self.assertEqual(stale["answer_count"], 0)
+        for field in ("answer_ids_sha256", "answer_multiplicity_sha256", "lineage_shape_sha256"):
+            self.assertEqual(recovered[field], exact[field])
+
     def test_stale_order_fails_closed_when_exact_order_fits_the_same_cap(self):
         exact = self.scenarios["exact_cap4"]
         stale = self.scenarios["stale_cap4"]
@@ -47,9 +64,13 @@ class CoRStatisticsRobustnessTests(unittest.TestCase):
         self.assertEqual(stale["trace_validation_error_count"], 0)
 
     def test_cap_traces_prove_completed_and_denied_attempt_accounting(self):
-        self.assertEqual(set(self.traces), {"exact_fixture_cap4", "misleading_predicate_swapped_cap4"})
+        self.assertEqual(
+            set(self.traces),
+            {"exact_fixture_cap4", "misleading_predicate_swapped_cap4", "path_bound_fixture_cap4"},
+        )
         exact = self.traces["exact_fixture_cap4"]
         stale = self.traces["misleading_predicate_swapped_cap4"]
+        recovered = self.traces["path_bound_fixture_cap4"]
         self.assertEqual(exact["trace_validation_errors"], [[], []])
         self.assertEqual(stale["trace_validation_errors"], [[], []])
         self.assertEqual(len(exact["request_attempts"]), 4)
@@ -58,6 +79,15 @@ class CoRStatisticsRobustnessTests(unittest.TestCase):
         self.assertTrue(all(item["outcome"] == "completed" for item in stale["request_attempts"][:4]))
         self.assertEqual(stale["request_attempts"][-1]["outcome"], "denied_before_dispatch")
         self.assertFalse(stale["request_attempts"][-1]["reservation_made"])
+        self.assertEqual(recovered["trace_validation_errors"], [[], []])
+        self.assertEqual(len(recovered["request_attempts"]), 4)
+        self.assertTrue(all(item["outcome"] == "completed" for item in recovered["request_attempts"]))
+        plan_event = next(
+            event
+            for event in recovered["execution_traces"][1]
+            if event["event_type"] == "plan_decision"
+        )
+        self.assertIn("statistics_for_bound", plan_event["hint_source"])
 
     def test_evidence_scope_and_comparison_flags_are_synthetic_and_offline(self):
         self.assertEqual(
@@ -75,6 +105,15 @@ class CoRStatisticsRobustnessTests(unittest.TestCase):
                 attempt_limit=1,
                 run_id="invalid-misleading-statistics-profile",
                 misleading_fixture_statistics=True,
+            )
+
+    def test_path_bound_statistics_profile_requires_fixture_adapter(self):
+        with self.assertRaisesRegex(ValueError, "use_bound_statistics requires use_fixture_statistics"):
+            build_cor_chunk_stress_run(
+                binding_pushdown=True,
+                attempt_limit=4,
+                run_id="invalid-path-bound-statistics-profile",
+                use_bound_statistics=True,
             )
 
 

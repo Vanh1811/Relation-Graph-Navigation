@@ -13,7 +13,7 @@ from chain_of_relations.schema import Entity, Relation
 from diagnostics.trace_contract import TraceContractError, TraceRecorder
 from relational.bindings import BindingValue, CompletenessState, ValueKind
 from relational.executor import ExecutionResult, QueryAdapter, RelationalExecutor
-from relational.memory_adapter import InMemoryGraphAdapter
+from relational.memory_adapter import AtomStatistics, InMemoryGraphAdapter
 from relational.plan import (
     And,
     Direction,
@@ -197,16 +197,21 @@ def execute_cor_constraints(
     run_id: str = "synthetic-cor-run-001",
     path_seed: CoRPathSeed | None = None,
     binding_pushdown: bool = True,
+    use_bound_statistics: bool = False,
 ) -> CoRRelationalExecution:
     """Execute a CoR path and its answer constraints, with a complete trace.
 
     Any adapter satisfying the typed query contract can execute the plan. Exact
     fixture statistics are used when the adapter provides ``statistics_for``;
     otherwise the planner receives no selectivity hints. Seed reuse requires
-    the adapter to expose a stable SHA-256 snapshot token.
+    the adapter to expose a stable SHA-256 snapshot token. The opt-in
+    ``use_bound_statistics`` path asks a capable adapter to estimate each
+    constraint against the already observed complete CoR path bindings.
     """
     if not isinstance(run_id, str) or not run_id.strip():
         raise ValueError("run_id must be a non-empty string")
+    if type(use_bound_statistics) is not bool:
+        raise ValueError("use_bound_statistics must be a boolean")
 
     checked_constraints = tuple(answer_constraints)
     source_plan = compile_cor_path(topic_entity, relation_chain)
@@ -246,8 +251,38 @@ def execute_cor_constraints(
     frequency_estimates = {}
     statistics_for = getattr(adapter, "statistics_for", None)
     hint_source = "none"
-    if callable(statistics_for):
+    statistics_for_bound = getattr(adapter, "statistics_for_bound", None)
+    bound_statistics_used = False
+    bound_statistics_skipped = False
+    if use_bound_statistics and checked_constraints:
+        observed_path_result = path_seed.path_result if path_seed is not None else path_result
+        if observed_path_result is None or observed_path_result.state != CompletenessState.COMPLETE:
+            bound_statistics_skipped = True
+        else:
+            if not callable(statistics_for_bound):
+                raise CoRIntegrationError("adapter does not provide statistics_for_bound")
+            hint_source = f"{type(adapter).__name__}.statistics_for_bound"
+            binding_rows = tuple(row.bindings for row in observed_path_result.rows)
+            for atom in _flatten_atoms(planning_plan.root):
+                atom_key = relation_atom_key(atom)
+                stats = statistics_for_bound(
+                    atom,
+                    binding_rows=binding_rows,
+                    binding_variables=(ANSWER_VARIABLE.name,),
+                )
+                if not isinstance(stats, AtomStatistics):
+                    raise CoRIntegrationError("statistics_for_bound must return AtomStatistics")
+                row_estimates[atom_key] = stats.row_count
+                distinct_estimates[atom_key] = dict(stats.distinct_values_by_variable)
+                frequency_estimates[atom_key] = {
+                    variable: dict(counts)
+                    for variable, counts in stats.value_frequencies_by_variable.items()
+                }
+            bound_statistics_used = True
+    if not bound_statistics_used and callable(statistics_for):
         hint_source = f"{type(adapter).__name__}.statistics_for"
+        if bound_statistics_skipped:
+            hint_source += " (bound statistics skipped for incomplete path)"
         for atom in _flatten_atoms(planning_plan.root):
             atom_key = relation_atom_key(atom)
             stats = statistics_for(atom)
@@ -257,6 +292,8 @@ def execute_cor_constraints(
                 variable: dict(counts)
                 for variable, counts in stats.value_frequencies_by_variable.items()
             }
+    elif bound_statistics_skipped:
+        hint_source = "bound_statistics_skipped_for_incomplete_path"
 
     decision = optimize_conjunction(
         planning_plan,
