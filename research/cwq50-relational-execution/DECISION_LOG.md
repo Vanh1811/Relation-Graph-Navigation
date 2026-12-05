@@ -42,3 +42,10 @@
 - **Decision:** Accept the path-seed integration for continued offline adapter work. Require typed result and lineage parity to remain part of adapter-level tests; do not infer production completeness from the in-memory fixture.
 - **Evidence:** Commit `6742b8fd803e79ea03a16d144f964c02c994319e` ([GitHub](https://github.com/Vanh1811/Relation-Graph-Navigation/commit/6742b8fd803e79ea03a16d144f964c02c994319e)); 46 relational tests, 51 executor/adapter/CoR tests, 40 planner/trace/budget tests, 14 demo tests, and browser checks (8 CoR, 6 relational) passed. No cohort or live endpoint was used.
 - **Next:** Inspect the existing `KGBackend` contract and implement an injected-mock `QueryAdapter` with deterministic query rendering, typed result parsing, and conservative cap/timeout completeness. No network request is authorized by this decision.
+
+## 2026-12-06 — Add the typed SPARQL atom adapter
+
+- **Observed:** The existing `KGBackend.execute_sparql_with_meta` returns rows and status/timeout metadata but no exact total-row count or graph snapshot token. The typed executor can still validate query rendering, typed SPARQL JSON parsing, and cap/error suppression through an injected transport.
+- **Decision:** Add `RelationalSparqlAdapter` as an atom-level adapter with deterministic `SELECT DISTINCT`, one-row lookahead, strict typed parsing, and fail-closed transport states. Do not treat mock results as endpoint evidence or use path seeds across a backend without a snapshot token.
+- **Evidence:** Commit `c44af18869297a12a0d9729f863d562238a50363` ([GitHub](https://github.com/Vanh1811/Relation-Graph-Navigation/commit/c44af18869297a12a0d9729f863d562238a50363)); 14 adapter tests and 65 combined executor/adapter/CoR tests passed. The synthetic two-atom plan emits only `m.alice` from `m.alice`/`m.bob` path candidates and preserves both query IDs. The capped fixture emits no answer.
+- **Next:** Run the existing CoR answer loop through a fixed mock KGBackend transport and explicitly enforce snapshot-token requirements for path-seed reuse. No live endpoint call is authorized by this decision.
