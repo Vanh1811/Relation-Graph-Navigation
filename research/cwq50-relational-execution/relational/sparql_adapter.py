@@ -37,6 +37,8 @@ DEFAULT_PREFIXES: Mapping[str, str] = {
     "xsd": "http://www.w3.org/2001/XMLSchema#",
 }
 DEFAULT_MAX_VALUES_ROWS = 256
+DEFAULT_MAX_VALUES_CHUNKS = 1
+MAX_VALUES_CHUNKS = 16
 
 _PREFIX_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_-]*\Z")
 _LOCAL_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*\Z")
@@ -86,6 +88,7 @@ class RelationalSparqlAdapter:
         *,
         row_limit: int = 1000,
         max_values_rows: int = DEFAULT_MAX_VALUES_ROWS,
+        max_values_chunks: int = DEFAULT_MAX_VALUES_CHUNKS,
         query_executor: QueryExecutor | None = None,
         prefixes: Mapping[str, str] | None = None,
     ) -> None:
@@ -97,12 +100,19 @@ class RelationalSparqlAdapter:
             or max_values_rows < 1
         ):
             raise ValueError("max_values_rows must be a positive integer")
+        if (
+            not isinstance(max_values_chunks, int)
+            or isinstance(max_values_chunks, bool)
+            or not 1 <= max_values_chunks <= MAX_VALUES_CHUNKS
+        ):
+            raise ValueError(f"max_values_chunks must be between 1 and {MAX_VALUES_CHUNKS}")
         if backend is None:
             raise TypeError("backend is required")
 
         self.backend = backend
         self.row_limit = row_limit
         self.max_values_rows = max_values_rows
+        self.max_values_chunks = max_values_chunks
         self.execution_source = (
             "injected_sparql_json_transport"
             if query_executor is not None
@@ -206,12 +216,102 @@ class RelationalSparqlAdapter:
         binding_variables: Sequence[str],
         query_id: str,
     ) -> QueryResponse:
-        """Run an atom constrained by a bounded typed SPARQL VALUES table."""
-        return self._query(
+        """Run an atom against one or a bounded number of typed VALUES tables."""
+        if not isinstance(atom, RelationAtom):
+            raise TypeError("atom must be a RelationAtom")
+        if not isinstance(query_id, str) or not query_id.strip():
+            raise ValueError("query_id must be non-empty")
+        try:
+            normalized_variables, normalized_rows = self._normalize_binding_rows(
+                atom,
+                binding_rows,
+                binding_variables,
+            )
+        except Exception:
+            return self._query(
+                atom,
+                query_id=query_id,
+                binding_rows=binding_rows,
+                binding_variables=binding_variables,
+            )
+
+        if (
+            len(normalized_rows) <= self.max_values_rows
+            or len(normalized_rows) > self.max_values_rows * self.max_values_chunks
+        ):
+            return self._query(
+                atom,
+                query_id=query_id,
+                binding_rows=normalized_rows,
+                binding_variables=normalized_variables,
+            )
+
+        return self._query_bound_in_batches(
             atom,
             query_id=query_id,
-            binding_rows=binding_rows,
-            binding_variables=binding_variables,
+            binding_rows=normalized_rows,
+            binding_variables=normalized_variables,
+        )
+
+    def _query_bound_in_batches(
+        self,
+        atom: RelationAtom,
+        *,
+        binding_rows: Sequence[Mapping[str, BindingValue]],
+        binding_variables: Sequence[str],
+        query_id: str,
+    ) -> QueryResponse:
+        batch_count = (len(binding_rows) + self.max_values_rows - 1) // self.max_values_rows
+        captured_rows: list[Mapping[str, BindingValue]] = []
+        subquery_evidence: list[dict[str, object]] = []
+
+        for batch_index, offset in enumerate(range(0, len(binding_rows), self.max_values_rows), start=1):
+            batch = binding_rows[offset : offset + self.max_values_rows]
+            subquery_id = f"{query_id}-batch-{batch_index:03d}"
+            response = self._query(
+                atom,
+                query_id=subquery_id,
+                binding_rows=batch,
+                binding_variables=binding_variables,
+            )
+            call = self.calls[-1]
+            call["parent_query_id"] = query_id
+            call["batch_index"] = str(batch_index)
+            call["batch_count"] = str(batch_count)
+            call["input_unique_rows"] = str(len(batch))
+            captured_rows.extend(response.rows)
+            subquery_evidence.append({
+                "query_id": subquery_id,
+                "batch_index": batch_index,
+                "planned_batch_count": batch_count,
+                "input_unique_rows": len(batch),
+                "state": response.state.value,
+                "returned_row_count": response.reported_row_count,
+                "captured_row_count": len(response.rows),
+                "failure_code": response.failure_code,
+            })
+            if response.state != CompletenessState.COMPLETE:
+                unique_partial = self._unique_rows(captured_rows)
+                return QueryResponse(
+                    rows=tuple(unique_partial[: self.row_limit]),
+                    state=response.state,
+                    row_limit=self.row_limit,
+                    failure_code=response.failure_code,
+                    subquery_evidence=tuple(subquery_evidence),
+                )
+
+        unique_rows = self._unique_rows(captured_rows)
+        state = (
+            CompletenessState.TRUNCATED
+            if len(unique_rows) > self.row_limit
+            else CompletenessState.COMPLETE
+        )
+        return QueryResponse(
+            rows=tuple(unique_rows[: self.row_limit]),
+            state=state,
+            reported_row_count=len(unique_rows),
+            row_limit=self.row_limit,
+            subquery_evidence=tuple(subquery_evidence),
         )
 
     def _query(

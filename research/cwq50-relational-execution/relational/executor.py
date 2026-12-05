@@ -371,21 +371,44 @@ class RelationalExecutor:
             bound_rows = _unique_typed_binding_rows(input_rows, pushdown_variables)
             pushdown_evidence["unique_binding_count"] = len(bound_rows)
             max_values_rows = getattr(self.adapter, "max_values_rows", 256)
+            max_values_chunks = getattr(self.adapter, "max_values_chunks", 1)
             if (
                 not isinstance(max_values_rows, int)
                 or isinstance(max_values_rows, bool)
                 or max_values_rows < 1
+                or not isinstance(max_values_chunks, int)
+                or isinstance(max_values_chunks, bool)
+                or max_values_chunks < 1
             ):
                 pushdown_evidence["reason"] = "invalid_adapter_values_row_limit"
-            elif len(bound_rows) > max_values_rows:
-                pushdown_evidence["reason"] = "values_row_limit_exceeded"
+            elif len(bound_rows) > max_values_rows * max_values_chunks:
+                pushdown_evidence["reason"] = (
+                    "values_batch_limit_exceeded"
+                    if max_values_chunks > 1
+                    else "values_row_limit_exceeded"
+                )
                 pushdown_evidence["max_values_rows"] = max_values_rows
+                pushdown_evidence["max_values_chunks"] = max_values_chunks
             else:
+                planned_chunk_count = (
+                    (len(bound_rows) + max_values_rows - 1) // max_values_rows
+                    if bound_rows
+                    else 0
+                )
                 use_bound_query = True
                 pushdown_evidence.update({
                     "applied": True,
-                    "strategy": "typed_values" if bound_rows else "empty_binding_short_circuit",
+                    "strategy": (
+                        "empty_binding_short_circuit"
+                        if not bound_rows
+                        else "typed_values_chunked"
+                        if planned_chunk_count > 1
+                        else "typed_values"
+                    ),
                     "reason": None,
+                    "max_values_rows": max_values_rows,
+                    "max_values_chunks": max_values_chunks,
+                    "planned_chunk_count": planned_chunk_count,
                 })
 
         try:
@@ -407,6 +430,9 @@ class RelationalExecutor:
             response = QueryResponse(state=CompletenessState.MISSING)
         if not isinstance(response, QueryResponse):
             raise ExecutionContractError("query adapter must return QueryResponse or None")
+        if response.subquery_evidence:
+            pushdown_evidence["subqueries"] = [dict(item) for item in response.subquery_evidence]
+            pushdown_evidence["executed_chunk_count"] = len(response.subquery_evidence)
 
         rows: list[BindingRow] = []
         row_occurrences: dict[

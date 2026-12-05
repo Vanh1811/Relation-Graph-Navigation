@@ -3168,6 +3168,9 @@
           {
             "applied": true,
             "input_row_count": 1,
+            "max_values_chunks": 1,
+            "max_values_rows": 256,
+            "planned_chunk_count": 1,
             "reason": null,
             "strategy": "typed_values",
             "unique_binding_count": 1,
@@ -3644,6 +3647,9 @@
                 "binding_pushdown": {
                   "applied": true,
                   "input_row_count": 1,
+                  "max_values_chunks": 1,
+                  "max_values_rows": 256,
+                  "planned_chunk_count": 1,
                   "reason": null,
                   "strategy": "typed_values",
                   "unique_binding_count": 1,
@@ -4700,6 +4706,9 @@
             "binding_pushdown": {
               "applied": true,
               "input_row_count": 3,
+              "max_values_chunks": 1,
+              "max_values_rows": 256,
+              "planned_chunk_count": 1,
               "reason": null,
               "strategy": "typed_values",
               "unique_binding_count": 3,
@@ -4821,6 +4830,9 @@
             "binding_pushdown": {
               "applied": true,
               "input_row_count": 2,
+              "max_values_chunks": 1,
+              "max_values_rows": 256,
+              "planned_chunk_count": 1,
               "reason": null,
               "strategy": "typed_values",
               "unique_binding_count": 2,
@@ -6200,6 +6212,9 @@
                 "binding_pushdown": {
                   "applied": true,
                   "input_row_count": 2,
+                  "max_values_chunks": 1,
+                  "max_values_rows": 256,
+                  "planned_chunk_count": 1,
                   "reason": null,
                   "strategy": "typed_values",
                   "unique_binding_count": 2,
@@ -7288,6 +7303,9 @@
                 "binding_pushdown": {
                   "applied": true,
                   "input_row_count": 2,
+                  "max_values_chunks": 1,
+                  "max_values_rows": 256,
+                  "planned_chunk_count": 1,
                   "reason": null,
                   "strategy": "typed_values",
                   "unique_binding_count": 2,
@@ -7666,6 +7684,9 @@
                 "binding_pushdown": {
                   "applied": true,
                   "input_row_count": 2,
+                  "max_values_chunks": 1,
+                  "max_values_rows": 256,
+                  "planned_chunk_count": 1,
                   "reason": null,
                   "strategy": "typed_values",
                   "unique_binding_count": 2,
@@ -8505,6 +8526,9 @@
                 "binding_pushdown": {
                   "applied": true,
                   "input_row_count": 2,
+                  "max_values_chunks": 1,
+                  "max_values_rows": 256,
+                  "planned_chunk_count": 1,
                   "reason": null,
                   "strategy": "typed_values",
                   "unique_binding_count": 2,
@@ -8592,6 +8616,9 @@
                 "binding_pushdown": {
                   "applied": true,
                   "input_row_count": 1,
+                  "max_values_chunks": 1,
+                  "max_values_rows": 256,
+                  "planned_chunk_count": 1,
                   "reason": null,
                   "strategy": "typed_values",
                   "unique_binding_count": 1,
@@ -9970,6 +9997,9 @@
                 "binding_pushdown": {
                   "applied": true,
                   "input_row_count": 2,
+                  "max_values_chunks": 1,
+                  "max_values_rows": 256,
+                  "planned_chunk_count": 1,
                   "reason": null,
                   "strategy": "typed_values",
                   "unique_binding_count": 2,
@@ -10762,6 +10792,9 @@
                 "binding_pushdown": {
                   "applied": true,
                   "input_row_count": 2,
+                  "max_values_chunks": 1,
+                  "max_values_rows": 256,
+                  "planned_chunk_count": 1,
                   "reason": null,
                   "strategy": "typed_values",
                   "unique_binding_count": 2,
@@ -10849,6 +10882,9 @@
                 "binding_pushdown": {
                   "applied": true,
                   "input_row_count": 1,
+                  "max_values_chunks": 1,
+                  "max_values_rows": 256,
+                  "planned_chunk_count": 1,
                   "reason": null,
                   "strategy": "typed_values",
                   "unique_binding_count": 1,

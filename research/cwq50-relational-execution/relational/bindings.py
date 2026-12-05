@@ -129,6 +129,7 @@ class QueryResponse:
     reported_row_count: int | None = None
     row_limit: int | None = None
     failure_code: str | None = None
+    subquery_evidence: tuple[Mapping[str, object], ...] = ()
 
     def __post_init__(self) -> None:
         if not isinstance(self.state, CompletenessState):
@@ -176,3 +177,19 @@ class QueryResponse:
             raise ValueError("missing response cannot contain rows")
         if self.failure_code is not None and not re.fullmatch(r"[A-Z0-9_]{1,64}", self.failure_code):
             raise ValueError("failure_code must be a short uppercase code")
+
+        if isinstance(self.subquery_evidence, (str, bytes, bytearray)):
+            raise TypeError("subquery_evidence must be a sequence of evidence mappings")
+        frozen_evidence: list[Mapping[str, object]] = []
+        for index, evidence in enumerate(self.subquery_evidence):
+            if not isinstance(evidence, Mapping):
+                raise TypeError(f"subquery_evidence[{index}] must be a mapping")
+            if any(not isinstance(key, str) or not key for key in evidence):
+                raise ValueError("subquery evidence keys must be non-empty strings")
+            if any(
+                value is not None and type(value) not in {str, int, bool}
+                for value in evidence.values()
+            ):
+                raise TypeError("subquery evidence values must be JSON primitive values")
+            frozen_evidence.append(MappingProxyType(dict(evidence)))
+        object.__setattr__(self, "subquery_evidence", tuple(frozen_evidence))

@@ -453,6 +453,14 @@ class RelationalSparqlAdapterTests(unittest.TestCase):
         self.assertEqual(oversized.failure_code, "VALUES_LIMIT_EXCEEDED")
         self.assertEqual(transport.queries, [])
 
+    def test_values_batch_limit_is_validated(self):
+        with self.assertRaisesRegex(ValueError, "max_values_chunks"):
+            RelationalSparqlAdapter(
+                self.backend,
+                query_executor=QueueTransport({"status": "ok", "rows": []}),
+                max_values_chunks=17,
+            )
+
     def test_bound_values_reject_undeclared_variables_and_wrong_expected_kind(self):
         transport = QueueTransport({"status": "ok", "rows": []})
         adapter = RelationalSparqlAdapter(self.backend, query_executor=transport)

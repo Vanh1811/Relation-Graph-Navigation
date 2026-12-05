@@ -2066,6 +2066,9 @@
             "binding_pushdown": {
               "applied": true,
               "input_row_count": 16,
+              "max_values_chunks": 1,
+              "max_values_rows": 256,
+              "planned_chunk_count": 1,
               "reason": null,
               "strategy": "typed_values",
               "unique_binding_count": 4,
@@ -3442,6 +3445,9 @@
             "binding_pushdown": {
               "applied": true,
               "input_row_count": 16,
+              "max_values_chunks": 1,
+              "max_values_rows": 256,
+              "planned_chunk_count": 1,
               "reason": null,
               "strategy": "typed_values",
               "unique_binding_count": 16,
@@ -14515,6 +14521,9 @@
             "binding_pushdown": {
               "applied": true,
               "input_row_count": 64,
+              "max_values_chunks": 1,
+              "max_values_rows": 256,
+              "planned_chunk_count": 1,
               "reason": null,
               "strategy": "typed_values",
               "unique_binding_count": 64,
