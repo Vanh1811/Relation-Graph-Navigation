@@ -74,7 +74,25 @@ Open `/web/cor-chunk-sensitivity.html` for the **15-point candidate/decoy sweep*
 
 Open `/web/cor-planner-order.html` to see the existing join planner change the actual CoR terminal-constraint order when the adapter supplies exact synthetic statistics. Across 128–512 path candidates, the planner returns **36–143 fewer local terminal rows** than source-order chunking while preserving answer IDs, multiplicity, lineage, and completeness. At 384 and 512 candidates it also removes one physical mock call (5→4). Under a four-call cap at 512 candidates, source order is denied before its last chunk and emits no answer; statistics order completes and returns the same 256 answers as the five-call reference. The full 512-candidate path and terminal trace loads on demand. The statistics come from the complete synthetic fixture; the current live SPARQL adapter does not supply these estimates, so this is evidence of conditional planner behavior, not a live endpoint gain.
 
-Open `/web/cor-iterative-feedback.html` to compare static, predicate-mismatched, one-shot path-conditioned, and iterative-feedback planning on the same 512 candidates and three constraints. All complete orders use five calls and preserve the same answer ID, multiplicity, and lineage shape. Replanning after the first observed join returns **52** local terminal rows versus **96** for the one-shot path-conditioned order (**45.83% fewer**) without extra dispatches. A four-call control is denied before the final request and returns no answer. Full validated path and constraint traces load on demand. The fixture estimator scans local synthetic data; scan work, endpoint cost, latency, and CWQ accuracy are not measured.
+Open `/web/cor-iterative-feedback.html` to compare static, predicate-mismatched, one-shot path-conditioned, and iterative-feedback planning on the same 512 candidates and three constraints. All complete orders use five calls and preserve the same answer ID, multiplicity, and lineage shape. Replanning after the first observed join returns **52** local terminal rows versus **96** for the one-shot path-conditioned order (**45.83% fewer**) without extra dispatches. A four-call control is denied before the final request and returns no answer. Full validated path and constraint traces load on demand. The [overlap sweep](reports/COR_FEEDBACK_OVERLAP_SWEEP.md) measures estimator passes and shows that gains depend on correlation; iterative feedback remains opt-in.
+
+Open `/web/cor-feedback-sweep.html` for gain, neutral, tie, and deliberately biased feedback cases. With 512 candidates and a five-call cap, exact iterative feedback saves **44** local terminal rows in the gain pattern and saves none in the neutral/tie patterns. The batched estimator adds one 2,048-triple local graph pass to each iterative run; a single remaining constraint skips a needless estimate. The page verifies the SHA-256 of the complete compressed trace archive. These figures are synthetic local work, not endpoint cost or benchmark accuracy.
+
+Reproduce the overlap sweep and full traces from `research/cwq50-relational-execution` using fresh output paths:
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=.:../.. \
+  python3 -m diagnostics.offline_cor_feedback_sweep \
+  --output /private/tmp/cor-feedback-repro/summary.json \
+  --trace-output /private/tmp/cor-feedback-repro/traces.json
+cmp /private/tmp/cor-feedback-repro/summary.json web/cor-feedback-sweep.v1.json
+gzip -dc web/cor-feedback-sweep-traces.v1.json.gz \
+  > /private/tmp/cor-feedback-repro/committed-traces.json
+cmp /private/tmp/cor-feedback-repro/traces.json \
+  /private/tmp/cor-feedback-repro/committed-traces.json
+```
+
+The generator refuses to overwrite existing outputs. See `reports/COR_FEEDBACK_OVERLAP_SWEEP.md` for the method, evidence limits, and next decision.
 
 Reproduce the iterative-feedback summary and full traces with new output paths:
 

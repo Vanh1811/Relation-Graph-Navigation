@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import hashlib
@@ -200,6 +201,51 @@ def _row_set_sha256(rows: Sequence[BindingRow]) -> str:
     return hashlib.sha256(encoded).hexdigest()
 
 
+def _bound_statistics_for_atoms(
+    adapter: QueryAdapter,
+    atoms: Sequence[RelationAtom],
+    *,
+    binding_rows: Sequence[Mapping[str, BindingValue]],
+    binding_variables: Sequence[str],
+) -> dict[str, AtomStatistics]:
+    """Estimate candidate atoms in one batch when the adapter supports it.
+
+    The optional batch hook returns a mapping keyed by ``relation_atom_key``.
+    Adapters without that capability retain the established per-atom hook.
+    """
+    atoms_by_key = {relation_atom_key(atom): atom for atom in atoms}
+    batch_hook = getattr(adapter, "statistics_for_bound_many", None)
+    if callable(batch_hook):
+        result = batch_hook(
+            tuple(atoms_by_key.values()),
+            binding_rows=binding_rows,
+            binding_variables=binding_variables,
+        )
+        if not isinstance(result, Mapping):
+            raise CoRIntegrationError("statistics_for_bound_many must return an atom-keyed mapping")
+        if set(result) != set(atoms_by_key):
+            raise CoRIntegrationError("statistics_for_bound_many returned an incomplete or unknown atom set")
+        statistics_by_atom = dict(result)
+        if any(not isinstance(stats, AtomStatistics) for stats in statistics_by_atom.values()):
+            raise CoRIntegrationError("statistics_for_bound_many values must be AtomStatistics")
+        return statistics_by_atom
+
+    single_hook = getattr(adapter, "statistics_for_bound", None)
+    if not callable(single_hook):
+        raise CoRIntegrationError("adapter does not provide statistics_for_bound")
+    statistics_by_atom = {
+        atom_key: single_hook(
+            atom,
+            binding_rows=binding_rows,
+            binding_variables=binding_variables,
+        )
+        for atom_key, atom in atoms_by_key.items()
+    }
+    if any(not isinstance(stats, AtomStatistics) for stats in statistics_by_atom.values()):
+        raise CoRIntegrationError("statistics_for_bound values must be AtomStatistics")
+    return statistics_by_atom
+
+
 def _execute_iterative_bound_constraints(
     adapter: QueryAdapter,
     constraints: Sequence[RelationAtom],
@@ -208,10 +254,12 @@ def _execute_iterative_bound_constraints(
     initial_state: CompletenessState,
     binding_pushdown: bool,
     run_id: str,
+    initial_bound_statistics: dict[str, AtomStatistics] | None = None,
 ) -> tuple[ExecutionResult, list[dict[str, object]], tuple[str, ...]]:
     """Replan remaining atoms from each completed, observed intermediate join."""
-    statistics_for_bound = getattr(adapter, "statistics_for_bound", None)
-    if not callable(statistics_for_bound):
+    if not any(callable(getattr(adapter, name, None)) for name in (
+        "statistics_for_bound_many", "statistics_for_bound",
+    )):
         raise CoRIntegrationError("adapter does not provide statistics_for_bound")
     if initial_state != CompletenessState.COMPLETE:
         raise CoRIntegrationError("iterative bound planning requires a complete input binding set")
@@ -233,23 +281,51 @@ def _execute_iterative_bound_constraints(
         binding_rows = tuple(row.bindings for row in current_rows)
         estimates: dict[str, int] = {}
         distinct: dict[str, dict[str, int]] = {}
-        for atom in remaining:
-            atom_key = relation_atom_key(atom)
-            statistics = statistics_for_bound(
-                atom,
+        frequencies: dict[str, dict[str, dict[BindingValue, int]]] = {}
+        statistics_by_atom = {
+            atom_key: initial_bound_statistics[atom_key]
+            for atom in remaining
+            if step_index == 0
+            and initial_bound_statistics is not None
+            and (atom_key := relation_atom_key(atom)) in initial_bound_statistics
+        }
+        atoms_to_estimate = [
+            atom for atom in remaining
+            if relation_atom_key(atom) not in statistics_by_atom
+        ]
+        if atoms_to_estimate and len(remaining) > 1:
+            statistics_by_atom.update(_bound_statistics_for_atoms(
+                adapter,
+                atoms_to_estimate,
                 binding_rows=binding_rows,
                 binding_variables=(ANSWER_VARIABLE.name,),
-            )
-            if not isinstance(statistics, AtomStatistics):
-                raise CoRIntegrationError("statistics_for_bound must return AtomStatistics")
-            estimates[atom_key] = statistics.row_count
-            distinct[atom_key] = dict(statistics.distinct_values_by_variable)
+            ))
+        for atom in remaining:
+            atom_key = relation_atom_key(atom)
+            statistics = statistics_by_atom.get(atom_key)
+            if statistics is None:
+                if len(remaining) != 1:
+                    raise CoRIntegrationError("bound statistics are missing for a planner choice")
+                # There is no ranking decision to improve with a single candidate.
+                estimates[atom_key] = 0
+                distinct[atom_key] = {}
+                frequencies[atom_key] = {}
+            else:
+                if not isinstance(statistics, AtomStatistics):
+                    raise CoRIntegrationError("bound statistics values must be AtomStatistics")
+                estimates[atom_key] = statistics.row_count
+                distinct[atom_key] = dict(statistics.distinct_values_by_variable)
+                frequencies[atom_key] = {
+                    variable: dict(counts)
+                    for variable, counts in statistics.value_frequencies_by_variable.items()
+                }
 
         remaining_plan = RelationalPlan(root=_and_all(remaining), answer=ANSWER_VARIABLE)
         decision = optimize_conjunction(
             remaining_plan,
             estimated_rows_by_atom=estimates,
             distinct_counts_by_atom=distinct,
+            value_frequencies_by_atom=frequencies,
         )
         ranked_atoms = _flatten_atoms(decision.plan.root)
         selected_atom = ranked_atoms[0]
@@ -259,7 +335,11 @@ def _execute_iterative_bound_constraints(
                 "atom_key": relation_atom_key(atom),
                 "relation_id": atom.relation_id,
                 "source_plan_index": source_indexes[relation_atom_key(atom)],
-                "bound_match_row_estimate": estimates[relation_atom_key(atom)],
+                "bound_match_row_estimate": (
+                    estimates[relation_atom_key(atom)]
+                    if relation_atom_key(atom) in statistics_by_atom
+                    else None
+                ),
                 "selected": relation_atom_key(atom) == selected_key,
             }
             for atom in sorted(remaining, key=lambda item: source_indexes[relation_atom_key(item)])
@@ -339,7 +419,9 @@ def execute_cor_constraints(
     otherwise the planner receives no selectivity hints. Seed reuse requires
     the adapter to expose a stable SHA-256 snapshot token. The opt-in
     ``use_bound_statistics`` path asks a capable adapter to estimate each
-    constraint against the already observed complete CoR path bindings.
+    constraint against the already observed complete CoR path bindings. An
+    optional ``statistics_for_bound_many`` hook can estimate a whole candidate
+    set in one adapter pass; the per-atom hook remains the fallback.
     ``use_iterative_bound_statistics`` replans remaining atoms from each
     completed join's actual typed rows.
     """
@@ -353,7 +435,9 @@ def execute_cor_constraints(
     checked_constraints = tuple(answer_constraints)
     source_plan = compile_cor_path(topic_entity, relation_chain)
     if use_iterative_bound_statistics and checked_constraints:
-        if not callable(getattr(adapter, "statistics_for_bound", None)):
+        if not any(callable(getattr(adapter, name, None)) for name in (
+            "statistics_for_bound_many", "statistics_for_bound",
+        )):
             raise CoRIntegrationError("adapter does not provide statistics_for_bound")
         constraint_keys = tuple(relation_atom_key(atom) for atom in checked_constraints)
         if len(set(constraint_keys)) != len(constraint_keys):
@@ -392,9 +476,11 @@ def execute_cor_constraints(
     row_estimates: dict[str, int] = {}
     distinct_estimates: dict[str, dict[str, int]] = {}
     frequency_estimates = {}
+    bound_statistics_by_atom: dict[str, AtomStatistics] = {}
     statistics_for = getattr(adapter, "statistics_for", None)
     hint_source = "none"
     statistics_for_bound = getattr(adapter, "statistics_for_bound", None)
+    statistics_for_bound_many = getattr(adapter, "statistics_for_bound_many", None)
     bound_statistics_used = False
     bound_statistics_skipped = False
     if use_bound_statistics and checked_constraints:
@@ -402,19 +488,25 @@ def execute_cor_constraints(
         if observed_path_result is None or observed_path_result.state != CompletenessState.COMPLETE:
             bound_statistics_skipped = True
         else:
-            if not callable(statistics_for_bound):
+            if not callable(statistics_for_bound) and not callable(statistics_for_bound_many):
                 raise CoRIntegrationError("adapter does not provide statistics_for_bound")
-            hint_source = f"{type(adapter).__name__}.statistics_for_bound"
+            hint_method = (
+                "statistics_for_bound_many"
+                if callable(statistics_for_bound_many)
+                else "statistics_for_bound"
+            )
+            hint_source = f"{type(adapter).__name__}.{hint_method}"
             binding_rows = tuple(row.bindings for row in observed_path_result.rows)
-            for atom in _flatten_atoms(planning_plan.root):
+            candidate_atoms = _flatten_atoms(planning_plan.root)
+            bound_statistics_by_atom = _bound_statistics_for_atoms(
+                adapter,
+                candidate_atoms,
+                binding_rows=binding_rows,
+                binding_variables=(ANSWER_VARIABLE.name,),
+            )
+            for atom in candidate_atoms:
                 atom_key = relation_atom_key(atom)
-                stats = statistics_for_bound(
-                    atom,
-                    binding_rows=binding_rows,
-                    binding_variables=(ANSWER_VARIABLE.name,),
-                )
-                if not isinstance(stats, AtomStatistics):
-                    raise CoRIntegrationError("statistics_for_bound must return AtomStatistics")
+                stats = bound_statistics_by_atom[atom_key]
                 row_estimates[atom_key] = stats.row_count
                 distinct_estimates[atom_key] = dict(stats.distinct_values_by_variable)
                 frequency_estimates[atom_key] = {
@@ -480,6 +572,9 @@ def execute_cor_constraints(
                     initial_state=initial_state,
                     binding_pushdown=binding_pushdown,
                     run_id=run_id,
+                    initial_bound_statistics=(
+                        bound_statistics_by_atom if bound_statistics_used else None
+                    ),
                 )
             )
             iterative_replan_used = True
@@ -509,6 +604,9 @@ def execute_cor_constraints(
                     initial_state=path_result.state,
                     binding_pushdown=binding_pushdown,
                     run_id=run_id,
+                    initial_bound_statistics=(
+                        bound_statistics_by_atom if bound_statistics_used else None
+                    ),
                 )
             )
             iterative_replan_used = True

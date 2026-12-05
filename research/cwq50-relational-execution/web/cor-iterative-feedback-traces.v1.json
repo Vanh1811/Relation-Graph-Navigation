@@ -35746,7 +35746,7 @@
               "candidates": [
                 {
                   "atom_key": "002e30552d14ab54a70bd4807c69a8d73715672bdebe552c2dd1943179eab4a5",
-                  "bound_match_row_estimate": 1,
+                  "bound_match_row_estimate": null,
                   "relation_id": "rel.nationality",
                   "selected": true,
                   "source_plan_index": 1
@@ -98297,7 +98297,7 @@
               "candidates": [
                 {
                   "atom_key": "002e30552d14ab54a70bd4807c69a8d73715672bdebe552c2dd1943179eab4a5",
-                  "bound_match_row_estimate": 1,
+                  "bound_match_row_estimate": null,
                   "relation_id": "rel.nationality",
                   "selected": true,
                   "source_plan_index": 1

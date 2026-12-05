@@ -541,12 +541,20 @@ def _validate_adaptive_replans(event: dict[str, Any]) -> None:
                 raise TraceContractError("adaptive replan candidate identity changed from the source conjunction")
             if atom_key not in remaining:
                 raise TraceContractError("adaptive replan reconsidered an already executed atom")
-            if not isinstance(estimate, int) or isinstance(estimate, bool) or estimate < 0:
-                raise TraceContractError("bound match estimates must be non-negative integers")
+            if estimate is None:
+                if len(candidates) != 1:
+                    raise TraceContractError(
+                        "a missing bound estimate is allowed only when one candidate remains"
+                    )
+                # A single candidate cannot be reordered, so no estimator call is needed.
+                ranking.append((0, source_index, atom_key))
+            else:
+                if not isinstance(estimate, int) or isinstance(estimate, bool) or estimate < 0:
+                    raise TraceContractError("bound match estimates must be non-negative integers")
+                ranking.append((estimate, source_index, atom_key))
             if not isinstance(candidate["selected"], bool):
                 raise TraceContractError("adaptive selected flags must be booleans")
             candidate_keys.append(atom_key)
-            ranking.append((estimate, source_index, atom_key))
             if candidate["selected"]:
                 selected_in_candidates.append(candidate)
         expected_keys = sorted(remaining, key=lambda key: source_atoms[key][1])

@@ -24,7 +24,7 @@ All scenarios execute the actual offline `CoRAgent.answer` loop with 512 synthet
 | Iterative feedback | department → profession → nationality | 52 | 5 | Complete |
 | Iterative feedback, cap 4 | department → profession attempted; nationality denied before dispatch | 51 before denial | 4 dispatched, 1 denied | `INCOMPLETE_EXECUTION`, zero answers |
 
-The path-wide match counts are profession 100, nationality 60, and department 50. One-shot planning starts with department; from those 50 observed rows, nationality has 45 matches and profession has 1. Re-estimating at that point changes the next atom to profession. After it returns one row, nationality has one remaining match. The complete run therefore lowers local terminal rows from 96 to 52 (44 fewer, 45.83%) without changing the request count.
+The path-wide match counts are profession 100, nationality 60, and department 50. One-shot planning starts with department; from those 50 observed rows, nationality has 45 matches and profession has 1. Re-estimating at that point changes the next atom to profession. After it returns one row, nationality is the only remaining constraint, so the implementation skips a final estimate that cannot change the order. The complete run therefore lowers local terminal rows from 96 to 52 (44 fewer, 45.83%) without changing the request count.
 
 The cap-four control spends one path request, two department chunks, and one profession request. The final nationality request is denied before reservation/dispatch. The incomplete run exposes no final answer and does not use direct-generation fallback; its path and partial constraint evidence still validates.
 
@@ -48,11 +48,11 @@ Open `/web/cor-iterative-feedback.html` from the served phase directory to compa
 ## Evidence limits
 
 - This is one deliberately structured synthetic conjunction, not an evaluation over CWQ-50 or historical Fresh50.
-- Exact adapter statistics scan the local fixture. That estimator work, production freshness, and the overhead of repeatedly estimating remaining atoms are not measured.
+- Exact adapter statistics scan the local fixture. A later [controlled overlap sweep](COR_FEEDBACK_OVERLAP_SWEEP.md) measures local estimator passes across gain, neutral, tie, and deliberately biased patterns.
 - Returned JSON rows measure local fixture adapter output. They do not measure endpoint-side graph scans, network transfer, latency, or cost.
 - The result does not establish a benchmark accuracy gain. No cohort, gold labels, holdouts, live OpenAI, or SPARQL service were accessed.
 - The current integration uses iterative feedback only when a caller explicitly enables it and a complete path binding set and statistics hook are available.
 
 ## Next work
 
-Measure estimator scan work and stability across a controlled family of synthetic three-constraint correlation patterns, including cases where feedback saves rows, has no effect, or changes call count. Add a bounded-work policy only if those measurements show a safe decision rule. Keep benchmark evaluation blocked until a frozen-CWQ-only input bundle and eligible predictions are present.
+The controlled sweep found a 44-row reduction on one overlap, no row change on two, and a 44-row increase under intentionally incorrect feedback. Batched statistics plus the singleton skip limit iterative planning to one additional synthetic graph pass while keeping the same five transport calls. Iterative feedback remains opt-in; the sweep does not justify a general production work threshold. Next, measure estimator work and freshness for a real adapter only after the approved setup exists. Keep benchmark evaluation blocked until a frozen-CWQ-only input bundle and eligible predictions are present.

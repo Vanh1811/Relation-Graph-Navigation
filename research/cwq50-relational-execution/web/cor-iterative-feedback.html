@@ -20,7 +20,7 @@
         <div class="boundary-mark" aria-hidden="true">SYNTHETIC</div>
         <div>
           <h2 id="scope-title">Same path candidates, same five-call budget</h2>
-          <p>The integrated CoR agent discovers 512 path candidates, then checks profession, nationality, and department through the typed relational executor. Iterative mode re-estimates all remaining atoms from the complete intermediate rows after every join. The fixture statistics hook scans local synthetic data and makes no transport calls.</p>
+          <p>The integrated CoR agent discovers 512 path candidates, then checks profession, nationality, and department through the typed relational executor. Iterative mode re-estimates alternatives from complete intermediate rows and skips an estimator call when only one constraint remains. The fixture statistics hook scans local synthetic data and makes no transport calls.</p>
         </div>
       </section>
 
@@ -62,7 +62,7 @@
           </div>
           <span class="scope-pill">Fail-closed control at cap 4</span>
         </div>
-        <p>The one-shot plan chooses department → nationality → profession from path-wide counts. After the department join returns 50 actual rows, iterative feedback sees one profession match versus 45 nationality matches, and changes the next join.</p>
+        <p>The one-shot plan chooses department → nationality → profession from path-wide counts. After the department join returns 50 actual rows, iterative feedback sees one profession match versus 45 nationality matches, and changes the next join. The final constraint is the only candidate, so no further estimate is requested.</p>
         <button id="load-feedback-traces" type="button">Load complete execution traces</button>
         <div id="feedback-traces" class="scenario-grid" hidden></div>
       </section>

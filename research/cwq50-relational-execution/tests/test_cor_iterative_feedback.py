@@ -53,7 +53,7 @@ class CoRIterativeFeedbackTests(unittest.TestCase):
             [
                 {"rel.profession": 100, "rel.nationality": 60, "rel.department": 50},
                 {"rel.profession": 1, "rel.nationality": 45},
-                {"rel.nationality": 1},
+                {"rel.nationality": None},
             ],
         )
 

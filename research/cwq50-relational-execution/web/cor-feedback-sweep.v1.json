@@ -1,0 +1,1553 @@
+{
+  "comparison": {
+    "all_complete_runs_use_five_calls": true,
+    "all_traces_validate": true,
+    "biased_feedback_can_regress_rows_without_changing_answers": true,
+    "complete_answers_multiplicity_and_lineage_match": true,
+    "exact_feedback_helps_on_gain_pattern": true,
+    "exact_feedback_ties_on_neutral_and_tie_patterns": true,
+    "initial_bound_statistics_are_reused": true,
+    "iterative_feedback_skips_single_candidate_estimation": true,
+    "iterative_feedback_uses_one_additional_batch_pass": true,
+    "no_direct_fallback": true
+  },
+  "dataset_scope": "synthetic_only; no CWQ, Fresh50, gold labels, or holdouts",
+  "external_requests": {
+    "graph": 0,
+    "openai": 0,
+    "sparql": 0
+  },
+  "fixture": {
+    "constraints": [
+      "rel.profession",
+      "rel.nationality",
+      "rel.department"
+    ],
+    "fixed_global_path_matches": {
+      "rel.department": 50,
+      "rel.nationality": 60,
+      "rel.profession": 100
+    },
+    "max_values_chunks": 2,
+    "path_candidates": 512,
+    "request_cap": 5,
+    "scan_work_definition": "A statistics batch is one outer pass over all unique synthetic triples, with each candidate atom checked once per triple. Graph passes and atom-predicate checks are counted separately; estimator triple visits equal graph passes multiplied by this size.",
+    "triple_count": 2048,
+    "values_row_limit": 256
+  },
+  "limitations": [
+    "Graph passes and candidate-atom comparisons measure deterministic local synthetic estimator work, not endpoint cost or elapsed time.",
+    "The regressive feedback case deliberately injects incorrect intermediate estimates; it tests estimator sensitivity, not a naturally occurring endpoint profile.",
+    "No benchmark, frozen CWQ, Fresh50, gold labels, or holdout was used."
+  ],
+  "patterns": {
+    "feedback_gain": {
+      "iterative_atom_predicate_checks": 12288,
+      "iterative_extra_triple_visits": 2048,
+      "iterative_graph_passes": 3,
+      "iterative_rows": 52,
+      "iterative_triple_visits": 6144,
+      "path_conditioned_atom_predicate_checks": 8192,
+      "path_conditioned_graph_passes": 2,
+      "path_conditioned_rows": 96,
+      "path_conditioned_triple_visits": 4096
+    },
+    "feedback_neutral": {
+      "iterative_atom_predicate_checks": 12288,
+      "iterative_extra_triple_visits": 2048,
+      "iterative_graph_passes": 3,
+      "iterative_rows": 52,
+      "iterative_triple_visits": 6144,
+      "path_conditioned_atom_predicate_checks": 8192,
+      "path_conditioned_graph_passes": 2,
+      "path_conditioned_rows": 52,
+      "path_conditioned_triple_visits": 4096
+    },
+    "feedback_tie": {
+      "iterative_atom_predicate_checks": 12288,
+      "iterative_extra_triple_visits": 2048,
+      "iterative_graph_passes": 3,
+      "iterative_rows": 80,
+      "iterative_triple_visits": 6144,
+      "path_conditioned_atom_predicate_checks": 8192,
+      "path_conditioned_graph_passes": 2,
+      "path_conditioned_rows": 80,
+      "path_conditioned_triple_visits": 4096
+    }
+  },
+  "scenarios": {
+    "feedback_gain_iterative_feedback": {
+      "adaptive_replan_by_step": [
+        {
+          "candidates": [
+            {
+              "atom_key": "7a0f1ca294350022d19e165d32a332f043119df5ab3f25d461b6bb39e36883f7",
+              "bound_match_row_estimate": 100,
+              "relation_id": "rel.profession",
+              "selected": false,
+              "source_plan_index": 0
+            },
+            {
+              "atom_key": "002e30552d14ab54a70bd4807c69a8d73715672bdebe552c2dd1943179eab4a5",
+              "bound_match_row_estimate": 60,
+              "relation_id": "rel.nationality",
+              "selected": false,
+              "source_plan_index": 1
+            },
+            {
+              "atom_key": "e7ddf0711fccb1d58398eca531cac9690c1f367b6c4ac0918e50afbad9cc8236",
+              "bound_match_row_estimate": 50,
+              "relation_id": "rel.department",
+              "selected": true,
+              "source_plan_index": 2
+            }
+          ],
+          "input_row_count": 512,
+          "input_rows_sha256": "3e4668627d01a59143e757cab7aaa30226e049bcfc998ae1913b9130151b9c68",
+          "output_row_count": 50,
+          "output_rows_sha256": "4403792807092767c5824c2031b35c4ca4cb79f230a6d4f0997df200ba33d172",
+          "selected_atom_key": "e7ddf0711fccb1d58398eca531cac9690c1f367b6c4ac0918e50afbad9cc8236",
+          "selected_relation_id": "rel.department",
+          "state": "complete",
+          "step_index": 0
+        },
+        {
+          "candidates": [
+            {
+              "atom_key": "7a0f1ca294350022d19e165d32a332f043119df5ab3f25d461b6bb39e36883f7",
+              "bound_match_row_estimate": 1,
+              "relation_id": "rel.profession",
+              "selected": true,
+              "source_plan_index": 0
+            },
+            {
+              "atom_key": "002e30552d14ab54a70bd4807c69a8d73715672bdebe552c2dd1943179eab4a5",
+              "bound_match_row_estimate": 45,
+              "relation_id": "rel.nationality",
+              "selected": false,
+              "source_plan_index": 1
+            }
+          ],
+          "input_row_count": 50,
+          "input_rows_sha256": "4403792807092767c5824c2031b35c4ca4cb79f230a6d4f0997df200ba33d172",
+          "output_row_count": 1,
+          "output_rows_sha256": "9652356713c9dc75c3f1ef44eab8227839ac7a72705382136bb90bb962ec0327",
+          "selected_atom_key": "7a0f1ca294350022d19e165d32a332f043119df5ab3f25d461b6bb39e36883f7",
+          "selected_relation_id": "rel.profession",
+          "state": "complete",
+          "step_index": 1
+        },
+        {
+          "candidates": [
+            {
+              "atom_key": "002e30552d14ab54a70bd4807c69a8d73715672bdebe552c2dd1943179eab4a5",
+              "bound_match_row_estimate": null,
+              "relation_id": "rel.nationality",
+              "selected": true,
+              "source_plan_index": 1
+            }
+          ],
+          "input_row_count": 1,
+          "input_rows_sha256": "9652356713c9dc75c3f1ef44eab8227839ac7a72705382136bb90bb962ec0327",
+          "output_row_count": 1,
+          "output_rows_sha256": "2be7ff1a5a24bfaa05d68d1d625b8020bd8dde48512f8a36f601d2f1508d0720",
+          "selected_atom_key": "002e30552d14ab54a70bd4807c69a8d73715672bdebe552c2dd1943179eab4a5",
+          "selected_relation_id": "rel.nationality",
+          "state": "complete",
+          "step_index": 2
+        }
+      ],
+      "answer_count": 1,
+      "answer_ids_sha256": "0fbd196b8f4d3dccdbce00ed5fed0f4d02a7b16e50e1f9402bd48a7d76e6e7d6",
+      "answer_lineage": [
+        {
+          "answer_id": "m.seed0000",
+          "source_path_row_ids": [
+            "r-3856f55342a5d88888c05a20"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        }
+      ],
+      "answer_multiplicity": {
+        "m.seed0000": 1
+      },
+      "answer_multiplicity_sha256": "00c90bb3e59578c00003c46674362ccdaa613e98a2d4b7d5e46ffdcaac7f145c",
+      "attempt_limit": 5,
+      "denied_before_dispatch": 0,
+      "direct_fallback_calls": 0,
+      "estimator_atom_predicate_checks": 12288,
+      "estimator_batches": [
+        {
+          "candidate_atom_count": 3,
+          "graph_pass_count": 1,
+          "relation_ids": [
+            "rel.profession",
+            "rel.nationality",
+            "rel.department"
+          ],
+          "unique_binding_tuple_count": 512
+        },
+        {
+          "candidate_atom_count": 2,
+          "graph_pass_count": 1,
+          "relation_ids": [
+            "rel.profession",
+            "rel.nationality"
+          ],
+          "unique_binding_tuple_count": 50
+        }
+      ],
+      "estimator_graph_passes": 3,
+      "estimator_single_atom_relation_ids": [
+        "rel.employer"
+      ],
+      "estimator_triple_visits": 6144,
+      "executed_relation_order": [
+        "rel.department",
+        "rel.profession",
+        "rel.nationality"
+      ],
+      "external_requests": {
+        "graph": 0,
+        "openai": 0,
+        "sparql": 0
+      },
+      "fixture_triple_count": 2048,
+      "lineage_shape_sha256": "fc446bccdf49bb00e12d1265e8f2111ff846473458025ca35399fe2296bacf14",
+      "overlap_counts": {
+        "nationality_in_department": 45,
+        "profession_in_department": 1
+      },
+      "pattern": "feedback_gain",
+      "planner_relation_order": [
+        "rel.department",
+        "rel.nationality",
+        "rel.profession"
+      ],
+      "reserved_sparql_attempts": 5,
+      "scenario_id": "feedback_gain_iterative_feedback",
+      "strategy": "iterative_feedback",
+      "terminal_returned_rows": 52,
+      "terminal_returned_rows_by_relation": {
+        "rel.department": 50,
+        "rel.nationality": 1,
+        "rel.profession": 1
+      },
+      "trace_event_count": 24,
+      "trace_events_sha256": "29539f144062230ca7b0f9dc4b7d81554a2ca1b754fc2a58a6dc6d68f73013cc",
+      "trace_validation_errors": [
+        [],
+        []
+      ],
+      "transport_dispatches": 5
+    },
+    "feedback_gain_path_conditioned": {
+      "adaptive_replan_by_step": [],
+      "answer_count": 1,
+      "answer_ids_sha256": "0fbd196b8f4d3dccdbce00ed5fed0f4d02a7b16e50e1f9402bd48a7d76e6e7d6",
+      "answer_lineage": [
+        {
+          "answer_id": "m.seed0000",
+          "source_path_row_ids": [
+            "r-39c5d5b28dbe19e320fc60a5"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        }
+      ],
+      "answer_multiplicity": {
+        "m.seed0000": 1
+      },
+      "answer_multiplicity_sha256": "00c90bb3e59578c00003c46674362ccdaa613e98a2d4b7d5e46ffdcaac7f145c",
+      "attempt_limit": 5,
+      "denied_before_dispatch": 0,
+      "direct_fallback_calls": 0,
+      "estimator_atom_predicate_checks": 8192,
+      "estimator_batches": [
+        {
+          "candidate_atom_count": 3,
+          "graph_pass_count": 1,
+          "relation_ids": [
+            "rel.profession",
+            "rel.nationality",
+            "rel.department"
+          ],
+          "unique_binding_tuple_count": 512
+        }
+      ],
+      "estimator_graph_passes": 2,
+      "estimator_single_atom_relation_ids": [
+        "rel.employer"
+      ],
+      "estimator_triple_visits": 4096,
+      "executed_relation_order": [
+        "rel.department",
+        "rel.nationality",
+        "rel.profession"
+      ],
+      "external_requests": {
+        "graph": 0,
+        "openai": 0,
+        "sparql": 0
+      },
+      "fixture_triple_count": 2048,
+      "lineage_shape_sha256": "fc446bccdf49bb00e12d1265e8f2111ff846473458025ca35399fe2296bacf14",
+      "overlap_counts": {
+        "nationality_in_department": 45,
+        "profession_in_department": 1
+      },
+      "pattern": "feedback_gain",
+      "planner_relation_order": [
+        "rel.department",
+        "rel.nationality",
+        "rel.profession"
+      ],
+      "reserved_sparql_attempts": 5,
+      "scenario_id": "feedback_gain_path_conditioned",
+      "strategy": "path_conditioned",
+      "terminal_returned_rows": 96,
+      "terminal_returned_rows_by_relation": {
+        "rel.department": 50,
+        "rel.nationality": 45,
+        "rel.profession": 1
+      },
+      "trace_event_count": 24,
+      "trace_events_sha256": "daad018fe02cd955ad5e5ee9a50d0fc815e4222e6a063993045bf4673e26b1b9",
+      "trace_validation_errors": [
+        [],
+        []
+      ],
+      "transport_dispatches": 5
+    },
+    "feedback_gain_static": {
+      "adaptive_replan_by_step": [],
+      "answer_count": 1,
+      "answer_ids_sha256": "0fbd196b8f4d3dccdbce00ed5fed0f4d02a7b16e50e1f9402bd48a7d76e6e7d6",
+      "answer_lineage": [
+        {
+          "answer_id": "m.seed0000",
+          "source_path_row_ids": [
+            "r-de4bf312a285643a45aee6e4"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        }
+      ],
+      "answer_multiplicity": {
+        "m.seed0000": 1
+      },
+      "answer_multiplicity_sha256": "00c90bb3e59578c00003c46674362ccdaa613e98a2d4b7d5e46ffdcaac7f145c",
+      "attempt_limit": 5,
+      "denied_before_dispatch": 0,
+      "direct_fallback_calls": 0,
+      "estimator_atom_predicate_checks": 0,
+      "estimator_batches": [],
+      "estimator_graph_passes": 0,
+      "estimator_single_atom_relation_ids": [],
+      "estimator_triple_visits": 0,
+      "executed_relation_order": [
+        "rel.profession",
+        "rel.nationality",
+        "rel.department"
+      ],
+      "external_requests": {
+        "graph": 0,
+        "openai": 0,
+        "sparql": 0
+      },
+      "fixture_triple_count": 2048,
+      "lineage_shape_sha256": "fc446bccdf49bb00e12d1265e8f2111ff846473458025ca35399fe2296bacf14",
+      "overlap_counts": {
+        "nationality_in_department": 45,
+        "profession_in_department": 1
+      },
+      "pattern": "feedback_gain",
+      "planner_relation_order": [
+        "rel.profession",
+        "rel.nationality",
+        "rel.department"
+      ],
+      "reserved_sparql_attempts": 5,
+      "scenario_id": "feedback_gain_static",
+      "strategy": "static",
+      "terminal_returned_rows": 102,
+      "terminal_returned_rows_by_relation": {
+        "rel.department": 1,
+        "rel.nationality": 1,
+        "rel.profession": 100
+      },
+      "trace_event_count": 24,
+      "trace_events_sha256": "899f82b09aa6fe98ee2e5b574b1f2d631b42772331d8db02f00f4b87ddd9182b",
+      "trace_validation_errors": [
+        [],
+        []
+      ],
+      "transport_dispatches": 5
+    },
+    "feedback_neutral_biased_feedback": {
+      "adaptive_replan_by_step": [
+        {
+          "candidates": [
+            {
+              "atom_key": "7a0f1ca294350022d19e165d32a332f043119df5ab3f25d461b6bb39e36883f7",
+              "bound_match_row_estimate": 100,
+              "relation_id": "rel.profession",
+              "selected": false,
+              "source_plan_index": 0
+            },
+            {
+              "atom_key": "002e30552d14ab54a70bd4807c69a8d73715672bdebe552c2dd1943179eab4a5",
+              "bound_match_row_estimate": 60,
+              "relation_id": "rel.nationality",
+              "selected": false,
+              "source_plan_index": 1
+            },
+            {
+              "atom_key": "e7ddf0711fccb1d58398eca531cac9690c1f367b6c4ac0918e50afbad9cc8236",
+              "bound_match_row_estimate": 50,
+              "relation_id": "rel.department",
+              "selected": true,
+              "source_plan_index": 2
+            }
+          ],
+          "input_row_count": 512,
+          "input_rows_sha256": "c0069e1c9302f29a6c408889b0a170b304a161eef85a6e3f89cd360d7e2a7019",
+          "output_row_count": 50,
+          "output_rows_sha256": "819dc303863ba34e71a35eb99dce1cc324497758fc2b782e82cae09ebcf72c57",
+          "selected_atom_key": "e7ddf0711fccb1d58398eca531cac9690c1f367b6c4ac0918e50afbad9cc8236",
+          "selected_relation_id": "rel.department",
+          "state": "complete",
+          "step_index": 0
+        },
+        {
+          "candidates": [
+            {
+              "atom_key": "7a0f1ca294350022d19e165d32a332f043119df5ab3f25d461b6bb39e36883f7",
+              "bound_match_row_estimate": 1,
+              "relation_id": "rel.profession",
+              "selected": true,
+              "source_plan_index": 0
+            },
+            {
+              "atom_key": "002e30552d14ab54a70bd4807c69a8d73715672bdebe552c2dd1943179eab4a5",
+              "bound_match_row_estimate": 45,
+              "relation_id": "rel.nationality",
+              "selected": false,
+              "source_plan_index": 1
+            }
+          ],
+          "input_row_count": 50,
+          "input_rows_sha256": "819dc303863ba34e71a35eb99dce1cc324497758fc2b782e82cae09ebcf72c57",
+          "output_row_count": 45,
+          "output_rows_sha256": "98d4f9c7e1cb71c27b576da6ade5aa2160a415597aca35d5c8b5db170f11db3c",
+          "selected_atom_key": "7a0f1ca294350022d19e165d32a332f043119df5ab3f25d461b6bb39e36883f7",
+          "selected_relation_id": "rel.profession",
+          "state": "complete",
+          "step_index": 1
+        },
+        {
+          "candidates": [
+            {
+              "atom_key": "002e30552d14ab54a70bd4807c69a8d73715672bdebe552c2dd1943179eab4a5",
+              "bound_match_row_estimate": null,
+              "relation_id": "rel.nationality",
+              "selected": true,
+              "source_plan_index": 1
+            }
+          ],
+          "input_row_count": 45,
+          "input_rows_sha256": "98d4f9c7e1cb71c27b576da6ade5aa2160a415597aca35d5c8b5db170f11db3c",
+          "output_row_count": 1,
+          "output_rows_sha256": "0d4a45132edaf4a533d70ce4f640c8f661ad8c63a0551211ca1c2a656ce22705",
+          "selected_atom_key": "002e30552d14ab54a70bd4807c69a8d73715672bdebe552c2dd1943179eab4a5",
+          "selected_relation_id": "rel.nationality",
+          "state": "complete",
+          "step_index": 2
+        }
+      ],
+      "answer_count": 1,
+      "answer_ids_sha256": "0fbd196b8f4d3dccdbce00ed5fed0f4d02a7b16e50e1f9402bd48a7d76e6e7d6",
+      "answer_lineage": [
+        {
+          "answer_id": "m.seed0000",
+          "source_path_row_ids": [
+            "r-3a82e93ec7b18ef9e5a05ef0"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        }
+      ],
+      "answer_multiplicity": {
+        "m.seed0000": 1
+      },
+      "answer_multiplicity_sha256": "00c90bb3e59578c00003c46674362ccdaa613e98a2d4b7d5e46ffdcaac7f145c",
+      "attempt_limit": 5,
+      "denied_before_dispatch": 0,
+      "direct_fallback_calls": 0,
+      "estimator_atom_predicate_checks": 12288,
+      "estimator_batches": [
+        {
+          "candidate_atom_count": 3,
+          "graph_pass_count": 1,
+          "relation_ids": [
+            "rel.profession",
+            "rel.nationality",
+            "rel.department"
+          ],
+          "unique_binding_tuple_count": 512
+        },
+        {
+          "candidate_atom_count": 2,
+          "graph_pass_count": 1,
+          "relation_ids": [
+            "rel.profession",
+            "rel.nationality"
+          ],
+          "unique_binding_tuple_count": 50
+        }
+      ],
+      "estimator_graph_passes": 3,
+      "estimator_single_atom_relation_ids": [
+        "rel.employer"
+      ],
+      "estimator_triple_visits": 6144,
+      "executed_relation_order": [
+        "rel.department",
+        "rel.profession",
+        "rel.nationality"
+      ],
+      "external_requests": {
+        "graph": 0,
+        "openai": 0,
+        "sparql": 0
+      },
+      "fixture_triple_count": 2048,
+      "lineage_shape_sha256": "fc446bccdf49bb00e12d1265e8f2111ff846473458025ca35399fe2296bacf14",
+      "overlap_counts": {
+        "nationality_in_department": 1,
+        "profession_in_department": 45
+      },
+      "pattern": "feedback_neutral",
+      "planner_relation_order": [
+        "rel.department",
+        "rel.nationality",
+        "rel.profession"
+      ],
+      "reserved_sparql_attempts": 5,
+      "scenario_id": "feedback_neutral_biased_feedback",
+      "strategy": "biased_feedback",
+      "terminal_returned_rows": 96,
+      "terminal_returned_rows_by_relation": {
+        "rel.department": 50,
+        "rel.nationality": 1,
+        "rel.profession": 45
+      },
+      "trace_event_count": 24,
+      "trace_events_sha256": "f8cde8d01546c75837fefb8eb9b71ac025e3406c1becadf7e4a58634183124c4",
+      "trace_validation_errors": [
+        [],
+        []
+      ],
+      "transport_dispatches": 5
+    },
+    "feedback_neutral_iterative_feedback": {
+      "adaptive_replan_by_step": [
+        {
+          "candidates": [
+            {
+              "atom_key": "7a0f1ca294350022d19e165d32a332f043119df5ab3f25d461b6bb39e36883f7",
+              "bound_match_row_estimate": 100,
+              "relation_id": "rel.profession",
+              "selected": false,
+              "source_plan_index": 0
+            },
+            {
+              "atom_key": "002e30552d14ab54a70bd4807c69a8d73715672bdebe552c2dd1943179eab4a5",
+              "bound_match_row_estimate": 60,
+              "relation_id": "rel.nationality",
+              "selected": false,
+              "source_plan_index": 1
+            },
+            {
+              "atom_key": "e7ddf0711fccb1d58398eca531cac9690c1f367b6c4ac0918e50afbad9cc8236",
+              "bound_match_row_estimate": 50,
+              "relation_id": "rel.department",
+              "selected": true,
+              "source_plan_index": 2
+            }
+          ],
+          "input_row_count": 512,
+          "input_rows_sha256": "5949030a7d399ca570714af0f6185ea73592f4e5f2e7db210d113d3f8be40a0c",
+          "output_row_count": 50,
+          "output_rows_sha256": "615401c6b89925812b1a00592f41a29b8f3b80db3daeb15e0b24ee8f571ee475",
+          "selected_atom_key": "e7ddf0711fccb1d58398eca531cac9690c1f367b6c4ac0918e50afbad9cc8236",
+          "selected_relation_id": "rel.department",
+          "state": "complete",
+          "step_index": 0
+        },
+        {
+          "candidates": [
+            {
+              "atom_key": "7a0f1ca294350022d19e165d32a332f043119df5ab3f25d461b6bb39e36883f7",
+              "bound_match_row_estimate": 45,
+              "relation_id": "rel.profession",
+              "selected": false,
+              "source_plan_index": 0
+            },
+            {
+              "atom_key": "002e30552d14ab54a70bd4807c69a8d73715672bdebe552c2dd1943179eab4a5",
+              "bound_match_row_estimate": 1,
+              "relation_id": "rel.nationality",
+              "selected": true,
+              "source_plan_index": 1
+            }
+          ],
+          "input_row_count": 50,
+          "input_rows_sha256": "615401c6b89925812b1a00592f41a29b8f3b80db3daeb15e0b24ee8f571ee475",
+          "output_row_count": 1,
+          "output_rows_sha256": "0361046ac9fdc4e9a9b313da6b7c32acb43c36a901fc91a904e6f0c3eb63d6c9",
+          "selected_atom_key": "002e30552d14ab54a70bd4807c69a8d73715672bdebe552c2dd1943179eab4a5",
+          "selected_relation_id": "rel.nationality",
+          "state": "complete",
+          "step_index": 1
+        },
+        {
+          "candidates": [
+            {
+              "atom_key": "7a0f1ca294350022d19e165d32a332f043119df5ab3f25d461b6bb39e36883f7",
+              "bound_match_row_estimate": null,
+              "relation_id": "rel.profession",
+              "selected": true,
+              "source_plan_index": 0
+            }
+          ],
+          "input_row_count": 1,
+          "input_rows_sha256": "0361046ac9fdc4e9a9b313da6b7c32acb43c36a901fc91a904e6f0c3eb63d6c9",
+          "output_row_count": 1,
+          "output_rows_sha256": "eb662104f06496f9143ee5aea4669c94b0262f21ffb637a8014b66e36dea1f6a",
+          "selected_atom_key": "7a0f1ca294350022d19e165d32a332f043119df5ab3f25d461b6bb39e36883f7",
+          "selected_relation_id": "rel.profession",
+          "state": "complete",
+          "step_index": 2
+        }
+      ],
+      "answer_count": 1,
+      "answer_ids_sha256": "0fbd196b8f4d3dccdbce00ed5fed0f4d02a7b16e50e1f9402bd48a7d76e6e7d6",
+      "answer_lineage": [
+        {
+          "answer_id": "m.seed0000",
+          "source_path_row_ids": [
+            "r-4539c5b31c77a18ee3259931"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        }
+      ],
+      "answer_multiplicity": {
+        "m.seed0000": 1
+      },
+      "answer_multiplicity_sha256": "00c90bb3e59578c00003c46674362ccdaa613e98a2d4b7d5e46ffdcaac7f145c",
+      "attempt_limit": 5,
+      "denied_before_dispatch": 0,
+      "direct_fallback_calls": 0,
+      "estimator_atom_predicate_checks": 12288,
+      "estimator_batches": [
+        {
+          "candidate_atom_count": 3,
+          "graph_pass_count": 1,
+          "relation_ids": [
+            "rel.profession",
+            "rel.nationality",
+            "rel.department"
+          ],
+          "unique_binding_tuple_count": 512
+        },
+        {
+          "candidate_atom_count": 2,
+          "graph_pass_count": 1,
+          "relation_ids": [
+            "rel.profession",
+            "rel.nationality"
+          ],
+          "unique_binding_tuple_count": 50
+        }
+      ],
+      "estimator_graph_passes": 3,
+      "estimator_single_atom_relation_ids": [
+        "rel.employer"
+      ],
+      "estimator_triple_visits": 6144,
+      "executed_relation_order": [
+        "rel.department",
+        "rel.nationality",
+        "rel.profession"
+      ],
+      "external_requests": {
+        "graph": 0,
+        "openai": 0,
+        "sparql": 0
+      },
+      "fixture_triple_count": 2048,
+      "lineage_shape_sha256": "fc446bccdf49bb00e12d1265e8f2111ff846473458025ca35399fe2296bacf14",
+      "overlap_counts": {
+        "nationality_in_department": 1,
+        "profession_in_department": 45
+      },
+      "pattern": "feedback_neutral",
+      "planner_relation_order": [
+        "rel.department",
+        "rel.nationality",
+        "rel.profession"
+      ],
+      "reserved_sparql_attempts": 5,
+      "scenario_id": "feedback_neutral_iterative_feedback",
+      "strategy": "iterative_feedback",
+      "terminal_returned_rows": 52,
+      "terminal_returned_rows_by_relation": {
+        "rel.department": 50,
+        "rel.nationality": 1,
+        "rel.profession": 1
+      },
+      "trace_event_count": 24,
+      "trace_events_sha256": "f9d1cae7f8271091d79aa9b43bfc7c0634c1bac6fab7cc4ae3910d7a31e94190",
+      "trace_validation_errors": [
+        [],
+        []
+      ],
+      "transport_dispatches": 5
+    },
+    "feedback_neutral_path_conditioned": {
+      "adaptive_replan_by_step": [],
+      "answer_count": 1,
+      "answer_ids_sha256": "0fbd196b8f4d3dccdbce00ed5fed0f4d02a7b16e50e1f9402bd48a7d76e6e7d6",
+      "answer_lineage": [
+        {
+          "answer_id": "m.seed0000",
+          "source_path_row_ids": [
+            "r-be8eb10ccb25dc162cc3854d"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        }
+      ],
+      "answer_multiplicity": {
+        "m.seed0000": 1
+      },
+      "answer_multiplicity_sha256": "00c90bb3e59578c00003c46674362ccdaa613e98a2d4b7d5e46ffdcaac7f145c",
+      "attempt_limit": 5,
+      "denied_before_dispatch": 0,
+      "direct_fallback_calls": 0,
+      "estimator_atom_predicate_checks": 8192,
+      "estimator_batches": [
+        {
+          "candidate_atom_count": 3,
+          "graph_pass_count": 1,
+          "relation_ids": [
+            "rel.profession",
+            "rel.nationality",
+            "rel.department"
+          ],
+          "unique_binding_tuple_count": 512
+        }
+      ],
+      "estimator_graph_passes": 2,
+      "estimator_single_atom_relation_ids": [
+        "rel.employer"
+      ],
+      "estimator_triple_visits": 4096,
+      "executed_relation_order": [
+        "rel.department",
+        "rel.nationality",
+        "rel.profession"
+      ],
+      "external_requests": {
+        "graph": 0,
+        "openai": 0,
+        "sparql": 0
+      },
+      "fixture_triple_count": 2048,
+      "lineage_shape_sha256": "fc446bccdf49bb00e12d1265e8f2111ff846473458025ca35399fe2296bacf14",
+      "overlap_counts": {
+        "nationality_in_department": 1,
+        "profession_in_department": 45
+      },
+      "pattern": "feedback_neutral",
+      "planner_relation_order": [
+        "rel.department",
+        "rel.nationality",
+        "rel.profession"
+      ],
+      "reserved_sparql_attempts": 5,
+      "scenario_id": "feedback_neutral_path_conditioned",
+      "strategy": "path_conditioned",
+      "terminal_returned_rows": 52,
+      "terminal_returned_rows_by_relation": {
+        "rel.department": 50,
+        "rel.nationality": 1,
+        "rel.profession": 1
+      },
+      "trace_event_count": 24,
+      "trace_events_sha256": "b9fe6a8dbabb2d890d5d8eee065ce6c303dbd9132b38e7bbdab92b9818bb77ca",
+      "trace_validation_errors": [
+        [],
+        []
+      ],
+      "transport_dispatches": 5
+    },
+    "feedback_neutral_static": {
+      "adaptive_replan_by_step": [],
+      "answer_count": 1,
+      "answer_ids_sha256": "0fbd196b8f4d3dccdbce00ed5fed0f4d02a7b16e50e1f9402bd48a7d76e6e7d6",
+      "answer_lineage": [
+        {
+          "answer_id": "m.seed0000",
+          "source_path_row_ids": [
+            "r-551142f99f87e3edbeb89194"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        }
+      ],
+      "answer_multiplicity": {
+        "m.seed0000": 1
+      },
+      "answer_multiplicity_sha256": "00c90bb3e59578c00003c46674362ccdaa613e98a2d4b7d5e46ffdcaac7f145c",
+      "attempt_limit": 5,
+      "denied_before_dispatch": 0,
+      "direct_fallback_calls": 0,
+      "estimator_atom_predicate_checks": 0,
+      "estimator_batches": [],
+      "estimator_graph_passes": 0,
+      "estimator_single_atom_relation_ids": [],
+      "estimator_triple_visits": 0,
+      "executed_relation_order": [
+        "rel.profession",
+        "rel.nationality",
+        "rel.department"
+      ],
+      "external_requests": {
+        "graph": 0,
+        "openai": 0,
+        "sparql": 0
+      },
+      "fixture_triple_count": 2048,
+      "lineage_shape_sha256": "fc446bccdf49bb00e12d1265e8f2111ff846473458025ca35399fe2296bacf14",
+      "overlap_counts": {
+        "nationality_in_department": 1,
+        "profession_in_department": 45
+      },
+      "pattern": "feedback_neutral",
+      "planner_relation_order": [
+        "rel.profession",
+        "rel.nationality",
+        "rel.department"
+      ],
+      "reserved_sparql_attempts": 5,
+      "scenario_id": "feedback_neutral_static",
+      "strategy": "static",
+      "terminal_returned_rows": 102,
+      "terminal_returned_rows_by_relation": {
+        "rel.department": 1,
+        "rel.nationality": 1,
+        "rel.profession": 100
+      },
+      "trace_event_count": 24,
+      "trace_events_sha256": "76b4110e19d8e0f19dd824f4c79c0d6b3c633467800931dc632cdc06c840e450",
+      "trace_validation_errors": [
+        [],
+        []
+      ],
+      "transport_dispatches": 5
+    },
+    "feedback_tie_iterative_feedback": {
+      "adaptive_replan_by_step": [
+        {
+          "candidates": [
+            {
+              "atom_key": "7a0f1ca294350022d19e165d32a332f043119df5ab3f25d461b6bb39e36883f7",
+              "bound_match_row_estimate": 100,
+              "relation_id": "rel.profession",
+              "selected": false,
+              "source_plan_index": 0
+            },
+            {
+              "atom_key": "002e30552d14ab54a70bd4807c69a8d73715672bdebe552c2dd1943179eab4a5",
+              "bound_match_row_estimate": 60,
+              "relation_id": "rel.nationality",
+              "selected": false,
+              "source_plan_index": 1
+            },
+            {
+              "atom_key": "e7ddf0711fccb1d58398eca531cac9690c1f367b6c4ac0918e50afbad9cc8236",
+              "bound_match_row_estimate": 50,
+              "relation_id": "rel.department",
+              "selected": true,
+              "source_plan_index": 2
+            }
+          ],
+          "input_row_count": 512,
+          "input_rows_sha256": "790ad84f39dc784c7ebd87067ab8beba396b624a3d47c982ca90e56cfa41b55b",
+          "output_row_count": 50,
+          "output_rows_sha256": "4abc2a2275731e6ebf824771a5134bd96a6c5682ff2ded866355bdfd65bd8af4",
+          "selected_atom_key": "e7ddf0711fccb1d58398eca531cac9690c1f367b6c4ac0918e50afbad9cc8236",
+          "selected_relation_id": "rel.department",
+          "state": "complete",
+          "step_index": 0
+        },
+        {
+          "candidates": [
+            {
+              "atom_key": "7a0f1ca294350022d19e165d32a332f043119df5ab3f25d461b6bb39e36883f7",
+              "bound_match_row_estimate": 15,
+              "relation_id": "rel.profession",
+              "selected": true,
+              "source_plan_index": 0
+            },
+            {
+              "atom_key": "002e30552d14ab54a70bd4807c69a8d73715672bdebe552c2dd1943179eab4a5",
+              "bound_match_row_estimate": 15,
+              "relation_id": "rel.nationality",
+              "selected": false,
+              "source_plan_index": 1
+            }
+          ],
+          "input_row_count": 50,
+          "input_rows_sha256": "4abc2a2275731e6ebf824771a5134bd96a6c5682ff2ded866355bdfd65bd8af4",
+          "output_row_count": 15,
+          "output_rows_sha256": "161ad81524de4b55ea78f0b30c8d15d31481622e42a505fb5b5cd6e4547c1c1a",
+          "selected_atom_key": "7a0f1ca294350022d19e165d32a332f043119df5ab3f25d461b6bb39e36883f7",
+          "selected_relation_id": "rel.profession",
+          "state": "complete",
+          "step_index": 1
+        },
+        {
+          "candidates": [
+            {
+              "atom_key": "002e30552d14ab54a70bd4807c69a8d73715672bdebe552c2dd1943179eab4a5",
+              "bound_match_row_estimate": null,
+              "relation_id": "rel.nationality",
+              "selected": true,
+              "source_plan_index": 1
+            }
+          ],
+          "input_row_count": 15,
+          "input_rows_sha256": "161ad81524de4b55ea78f0b30c8d15d31481622e42a505fb5b5cd6e4547c1c1a",
+          "output_row_count": 15,
+          "output_rows_sha256": "9fce146afdccf38c88fb594623dcc856bc35a31054349361c4e9757fcad9643b",
+          "selected_atom_key": "002e30552d14ab54a70bd4807c69a8d73715672bdebe552c2dd1943179eab4a5",
+          "selected_relation_id": "rel.nationality",
+          "state": "complete",
+          "step_index": 2
+        }
+      ],
+      "answer_count": 15,
+      "answer_ids_sha256": "f30eb09dc0e4340716a10f8742caaeb8e69670f350a2242eb5a5511dc1b37a13",
+      "answer_lineage": [
+        {
+          "answer_id": "m.seed0000",
+          "source_path_row_ids": [
+            "r-cf50fbe49d3693d4c59257cc"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        },
+        {
+          "answer_id": "m.seed0001",
+          "source_path_row_ids": [
+            "r-2cd92940305c4970ccf5128f"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        },
+        {
+          "answer_id": "m.seed0002",
+          "source_path_row_ids": [
+            "r-8bebdf71ce75dc9f686dc82f"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        },
+        {
+          "answer_id": "m.seed0003",
+          "source_path_row_ids": [
+            "r-737abf377bda584e98c3bbfa"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        },
+        {
+          "answer_id": "m.seed0004",
+          "source_path_row_ids": [
+            "r-ae66cd1a9e26a55b22bb224b"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        },
+        {
+          "answer_id": "m.seed0005",
+          "source_path_row_ids": [
+            "r-b149fba2c05fa1fc79bb6c7f"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        },
+        {
+          "answer_id": "m.seed0006",
+          "source_path_row_ids": [
+            "r-0c7409572fcb829ef0aab598"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        },
+        {
+          "answer_id": "m.seed0007",
+          "source_path_row_ids": [
+            "r-067ec711d801f9f81243e070"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        },
+        {
+          "answer_id": "m.seed0008",
+          "source_path_row_ids": [
+            "r-427fec9f5a089855039712a8"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        },
+        {
+          "answer_id": "m.seed0009",
+          "source_path_row_ids": [
+            "r-a7675442415f7beba6e9d00d"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        },
+        {
+          "answer_id": "m.seed0010",
+          "source_path_row_ids": [
+            "r-a7243511ac0d07dfadcc91c7"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        },
+        {
+          "answer_id": "m.seed0011",
+          "source_path_row_ids": [
+            "r-b8e0d7b0a6360b6480c92a90"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        },
+        {
+          "answer_id": "m.seed0012",
+          "source_path_row_ids": [
+            "r-3f9562f6c78368145cff0bc3"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        },
+        {
+          "answer_id": "m.seed0013",
+          "source_path_row_ids": [
+            "r-a7a99e50c07ee0744480b883"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        },
+        {
+          "answer_id": "m.seed0014",
+          "source_path_row_ids": [
+            "r-6a26acd1b7567e92299e49f3"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        }
+      ],
+      "answer_multiplicity": {
+        "m.seed0000": 1,
+        "m.seed0001": 1,
+        "m.seed0002": 1,
+        "m.seed0003": 1,
+        "m.seed0004": 1,
+        "m.seed0005": 1,
+        "m.seed0006": 1,
+        "m.seed0007": 1,
+        "m.seed0008": 1,
+        "m.seed0009": 1,
+        "m.seed0010": 1,
+        "m.seed0011": 1,
+        "m.seed0012": 1,
+        "m.seed0013": 1,
+        "m.seed0014": 1
+      },
+      "answer_multiplicity_sha256": "c64e2f145823b8d03516e2fd694332419d5d57be626fdc0654e5b01bd88c5e7c",
+      "attempt_limit": 5,
+      "denied_before_dispatch": 0,
+      "direct_fallback_calls": 0,
+      "estimator_atom_predicate_checks": 12288,
+      "estimator_batches": [
+        {
+          "candidate_atom_count": 3,
+          "graph_pass_count": 1,
+          "relation_ids": [
+            "rel.profession",
+            "rel.nationality",
+            "rel.department"
+          ],
+          "unique_binding_tuple_count": 512
+        },
+        {
+          "candidate_atom_count": 2,
+          "graph_pass_count": 1,
+          "relation_ids": [
+            "rel.profession",
+            "rel.nationality"
+          ],
+          "unique_binding_tuple_count": 50
+        }
+      ],
+      "estimator_graph_passes": 3,
+      "estimator_single_atom_relation_ids": [
+        "rel.employer"
+      ],
+      "estimator_triple_visits": 6144,
+      "executed_relation_order": [
+        "rel.department",
+        "rel.profession",
+        "rel.nationality"
+      ],
+      "external_requests": {
+        "graph": 0,
+        "openai": 0,
+        "sparql": 0
+      },
+      "fixture_triple_count": 2048,
+      "lineage_shape_sha256": "52acc6d437ed22895cd7a7d46b5faf51cf948cdf089978b40ec3df65be4c1019",
+      "overlap_counts": {
+        "nationality_in_department": 15,
+        "profession_in_department": 15
+      },
+      "pattern": "feedback_tie",
+      "planner_relation_order": [
+        "rel.department",
+        "rel.nationality",
+        "rel.profession"
+      ],
+      "reserved_sparql_attempts": 5,
+      "scenario_id": "feedback_tie_iterative_feedback",
+      "strategy": "iterative_feedback",
+      "terminal_returned_rows": 80,
+      "terminal_returned_rows_by_relation": {
+        "rel.department": 50,
+        "rel.nationality": 15,
+        "rel.profession": 15
+      },
+      "trace_event_count": 24,
+      "trace_events_sha256": "dc1edcf9f5378bdefc9242e7ea862878e58ff4a9c363974c5ec4c646b3abd7a3",
+      "trace_validation_errors": [
+        [],
+        []
+      ],
+      "transport_dispatches": 5
+    },
+    "feedback_tie_path_conditioned": {
+      "adaptive_replan_by_step": [],
+      "answer_count": 15,
+      "answer_ids_sha256": "f30eb09dc0e4340716a10f8742caaeb8e69670f350a2242eb5a5511dc1b37a13",
+      "answer_lineage": [
+        {
+          "answer_id": "m.seed0000",
+          "source_path_row_ids": [
+            "r-00ae587bf4ee084c0c3db4b6"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        },
+        {
+          "answer_id": "m.seed0001",
+          "source_path_row_ids": [
+            "r-cd94526bb974f90a592df182"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        },
+        {
+          "answer_id": "m.seed0002",
+          "source_path_row_ids": [
+            "r-d089c8f2b03f16ff9daa92c8"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        },
+        {
+          "answer_id": "m.seed0003",
+          "source_path_row_ids": [
+            "r-6b70b0ef72eca954a036a1f6"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        },
+        {
+          "answer_id": "m.seed0004",
+          "source_path_row_ids": [
+            "r-d5f5e2adc8045aeb4f366a56"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        },
+        {
+          "answer_id": "m.seed0005",
+          "source_path_row_ids": [
+            "r-f1edbc5ad1a7cc0981662b22"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        },
+        {
+          "answer_id": "m.seed0006",
+          "source_path_row_ids": [
+            "r-810740c7a1c8b5a86568e344"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        },
+        {
+          "answer_id": "m.seed0007",
+          "source_path_row_ids": [
+            "r-a7be46ec3202eb20212fb4a7"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        },
+        {
+          "answer_id": "m.seed0008",
+          "source_path_row_ids": [
+            "r-6995d3ee08fe41e5cd090c48"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        },
+        {
+          "answer_id": "m.seed0009",
+          "source_path_row_ids": [
+            "r-fe8ae4a49b4411b10beefa47"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        },
+        {
+          "answer_id": "m.seed0010",
+          "source_path_row_ids": [
+            "r-584c209df43b83fe56d0f5df"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        },
+        {
+          "answer_id": "m.seed0011",
+          "source_path_row_ids": [
+            "r-cc4349be6dc0ef511d1de113"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        },
+        {
+          "answer_id": "m.seed0012",
+          "source_path_row_ids": [
+            "r-46a08c3b989c549ebd181d93"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        },
+        {
+          "answer_id": "m.seed0013",
+          "source_path_row_ids": [
+            "r-aa230a799fe6850762bb3899"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        },
+        {
+          "answer_id": "m.seed0014",
+          "source_path_row_ids": [
+            "r-89467e2934705fb48c2e5284"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        }
+      ],
+      "answer_multiplicity": {
+        "m.seed0000": 1,
+        "m.seed0001": 1,
+        "m.seed0002": 1,
+        "m.seed0003": 1,
+        "m.seed0004": 1,
+        "m.seed0005": 1,
+        "m.seed0006": 1,
+        "m.seed0007": 1,
+        "m.seed0008": 1,
+        "m.seed0009": 1,
+        "m.seed0010": 1,
+        "m.seed0011": 1,
+        "m.seed0012": 1,
+        "m.seed0013": 1,
+        "m.seed0014": 1
+      },
+      "answer_multiplicity_sha256": "c64e2f145823b8d03516e2fd694332419d5d57be626fdc0654e5b01bd88c5e7c",
+      "attempt_limit": 5,
+      "denied_before_dispatch": 0,
+      "direct_fallback_calls": 0,
+      "estimator_atom_predicate_checks": 8192,
+      "estimator_batches": [
+        {
+          "candidate_atom_count": 3,
+          "graph_pass_count": 1,
+          "relation_ids": [
+            "rel.profession",
+            "rel.nationality",
+            "rel.department"
+          ],
+          "unique_binding_tuple_count": 512
+        }
+      ],
+      "estimator_graph_passes": 2,
+      "estimator_single_atom_relation_ids": [
+        "rel.employer"
+      ],
+      "estimator_triple_visits": 4096,
+      "executed_relation_order": [
+        "rel.department",
+        "rel.nationality",
+        "rel.profession"
+      ],
+      "external_requests": {
+        "graph": 0,
+        "openai": 0,
+        "sparql": 0
+      },
+      "fixture_triple_count": 2048,
+      "lineage_shape_sha256": "52acc6d437ed22895cd7a7d46b5faf51cf948cdf089978b40ec3df65be4c1019",
+      "overlap_counts": {
+        "nationality_in_department": 15,
+        "profession_in_department": 15
+      },
+      "pattern": "feedback_tie",
+      "planner_relation_order": [
+        "rel.department",
+        "rel.nationality",
+        "rel.profession"
+      ],
+      "reserved_sparql_attempts": 5,
+      "scenario_id": "feedback_tie_path_conditioned",
+      "strategy": "path_conditioned",
+      "terminal_returned_rows": 80,
+      "terminal_returned_rows_by_relation": {
+        "rel.department": 50,
+        "rel.nationality": 15,
+        "rel.profession": 15
+      },
+      "trace_event_count": 24,
+      "trace_events_sha256": "fbb4d5d6b887a34bc2bc5c01391bab10e9b8d95d587dd9ea81f6846f73e3d3df",
+      "trace_validation_errors": [
+        [],
+        []
+      ],
+      "transport_dispatches": 5
+    },
+    "feedback_tie_static": {
+      "adaptive_replan_by_step": [],
+      "answer_count": 15,
+      "answer_ids_sha256": "f30eb09dc0e4340716a10f8742caaeb8e69670f350a2242eb5a5511dc1b37a13",
+      "answer_lineage": [
+        {
+          "answer_id": "m.seed0000",
+          "source_path_row_ids": [
+            "r-5e619c06489564967796ab87"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        },
+        {
+          "answer_id": "m.seed0001",
+          "source_path_row_ids": [
+            "r-49b1d493067e5211dafd6e80"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        },
+        {
+          "answer_id": "m.seed0002",
+          "source_path_row_ids": [
+            "r-1c96a4f29b9e58b5ee39e70d"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        },
+        {
+          "answer_id": "m.seed0003",
+          "source_path_row_ids": [
+            "r-e3b1108dd2f7ae149205a880"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        },
+        {
+          "answer_id": "m.seed0004",
+          "source_path_row_ids": [
+            "r-36ae433aa9bbf25a5f1a2d15"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        },
+        {
+          "answer_id": "m.seed0005",
+          "source_path_row_ids": [
+            "r-481cb0e20720a01658ded042"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        },
+        {
+          "answer_id": "m.seed0006",
+          "source_path_row_ids": [
+            "r-f6d54a8677dab5b41d0b8835"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        },
+        {
+          "answer_id": "m.seed0007",
+          "source_path_row_ids": [
+            "r-a39b5f453d8040e703aac5da"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        },
+        {
+          "answer_id": "m.seed0008",
+          "source_path_row_ids": [
+            "r-175a9714bd77dc2f56398e83"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        },
+        {
+          "answer_id": "m.seed0009",
+          "source_path_row_ids": [
+            "r-e95e6e1f68105c78a6b036ed"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        },
+        {
+          "answer_id": "m.seed0010",
+          "source_path_row_ids": [
+            "r-68c5a1bc32f90cf703c40533"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        },
+        {
+          "answer_id": "m.seed0011",
+          "source_path_row_ids": [
+            "r-c1f800ab8ee312a5c9e30989"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        },
+        {
+          "answer_id": "m.seed0012",
+          "source_path_row_ids": [
+            "r-5663efe84e472039cdcd646f"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        },
+        {
+          "answer_id": "m.seed0013",
+          "source_path_row_ids": [
+            "r-e924c293d6d1d43bddb41cec"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        },
+        {
+          "answer_id": "m.seed0014",
+          "source_path_row_ids": [
+            "r-c72f1e3470103695079042d9"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        }
+      ],
+      "answer_multiplicity": {
+        "m.seed0000": 1,
+        "m.seed0001": 1,
+        "m.seed0002": 1,
+        "m.seed0003": 1,
+        "m.seed0004": 1,
+        "m.seed0005": 1,
+        "m.seed0006": 1,
+        "m.seed0007": 1,
+        "m.seed0008": 1,
+        "m.seed0009": 1,
+        "m.seed0010": 1,
+        "m.seed0011": 1,
+        "m.seed0012": 1,
+        "m.seed0013": 1,
+        "m.seed0014": 1
+      },
+      "answer_multiplicity_sha256": "c64e2f145823b8d03516e2fd694332419d5d57be626fdc0654e5b01bd88c5e7c",
+      "attempt_limit": 5,
+      "denied_before_dispatch": 0,
+      "direct_fallback_calls": 0,
+      "estimator_atom_predicate_checks": 0,
+      "estimator_batches": [],
+      "estimator_graph_passes": 0,
+      "estimator_single_atom_relation_ids": [],
+      "estimator_triple_visits": 0,
+      "executed_relation_order": [
+        "rel.profession",
+        "rel.nationality",
+        "rel.department"
+      ],
+      "external_requests": {
+        "graph": 0,
+        "openai": 0,
+        "sparql": 0
+      },
+      "fixture_triple_count": 2048,
+      "lineage_shape_sha256": "52acc6d437ed22895cd7a7d46b5faf51cf948cdf089978b40ec3df65be4c1019",
+      "overlap_counts": {
+        "nationality_in_department": 15,
+        "profession_in_department": 15
+      },
+      "pattern": "feedback_tie",
+      "planner_relation_order": [
+        "rel.profession",
+        "rel.nationality",
+        "rel.department"
+      ],
+      "reserved_sparql_attempts": 5,
+      "scenario_id": "feedback_tie_static",
+      "strategy": "static",
+      "terminal_returned_rows": 130,
+      "terminal_returned_rows_by_relation": {
+        "rel.department": 15,
+        "rel.nationality": 15,
+        "rel.profession": 100
+      },
+      "trace_event_count": 24,
+      "trace_events_sha256": "b4c227b8e5686c0f42b079f1c668a06bff8e017016c3bd5c0f9813802c0517b9",
+      "trace_validation_errors": [
+        [],
+        []
+      ],
+      "transport_dispatches": 5
+    }
+  },
+  "schema": "cor-iterative-feedback-sweep.v1",
+  "trace_record_sha256": "53fc5454065935d0c96bc1efed60c279079bf533e39f965c1aea435ee674d865"
+}

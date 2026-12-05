@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>CoR feedback overlap sweep</title>
+    <link rel="stylesheet" href="./relational-demo.css">
+    <style>
+      .table-wrap { overflow-x: auto; border: 1px solid #dce4ed; border-radius: 12px; background: #fff; }
+      table { width: 100%; border-collapse: collapse; min-width: 790px; }
+      th, td { padding: 12px 14px; border-bottom: 1px solid #e6ebf1; text-align: left; vertical-align: top; }
+      th { color: #40566b; background: #f1f5f9; font-size: .8rem; }
+      td { color: #263b50; font-variant-numeric: tabular-nums; }
+      tr:last-child td { border-bottom: 0; }
+      .result-callout { padding: 20px; border-left: 4px solid #29856b; border-radius: 10px; background: #effaf5; line-height: 1.6; }
+      .controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 18px 0; }
+      button, .download-link { padding: 10px 14px; border: 1px solid #315d7a; border-radius: 8px; color: #fff; background: #315d7a; font: inherit; font-weight: 700; text-decoration: none; cursor: pointer; }
+      button:disabled { opacity: .6; cursor: wait; }
+      .download-link { color: #315d7a; background: #fff; }
+      .trace-status { color: #53667b; }
+      .trace-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+      .trace-grid article { padding: 14px; border: 1px solid #dce4ed; border-radius: 10px; background: #fff; overflow-wrap: anywhere; }
+      .trace-grid h3 { margin: 0 0 8px; font-size: 1rem; }
+      .trace-grid p { margin: 0; color: #53667b; font-size: .88rem; }
+      .note { color: #596b7d; line-height: 1.6; }
+    </style>
+  </head>
+  <body>
+    <header class="demo-header">
+      <a class="back-link" href="./cor-iterative-feedback.html">← Iterative feedback fixture</a>
+      <p class="eyebrow">Offline architecture experiment · synthetic overlap sweep</p>
+      <h1>When does feedback pay for its estimator work?</h1>
+      <p class="lede">Compare static, one-shot path-conditioned, and iterative ordering over gain, neutral, and tie overlap patterns. All complete plans preserve the same per-pattern answers and use the same five transport calls.</p>
+    </header>
+
+    <main class="demo-shell">
+      <section class="boundary" aria-labelledby="scope-title">
+        <div class="boundary-mark" aria-hidden="true">SYNTHETIC</div>
+        <div>
+          <h2 id="scope-title">512 candidates · 3 constraints · 2,048 triples</h2>
+          <p>All graph data is generated locally. No CWQ, Fresh50, gold labels, holdouts, OpenAI, or live SPARQL are used. Estimator passes count local synthetic graph reads, not remote endpoint cost.</p>
+        </div>
+      </section>
+
+      <p id="sweep-status" class="status" role="status">Loading overlap sweep evidence…</p>
+      <div id="sweep-error" class="error" role="alert" hidden></div>
+
+      <section aria-labelledby="results-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Same five-call cap · exact answer and lineage parity</p>
+            <h2 id="results-title">Rows saved depend on overlap</h2>
+          </div>
+          <span class="scope-pill">Feedback remains opt-in</span>
+        </div>
+        <div id="sweep-callout" class="result-callout"></div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Pattern</th>
+                <th>Profession ∩ department</th>
+                <th>Nationality ∩ department</th>
+                <th>Static rows</th>
+                <th>Path-conditioned rows</th>
+                <th>Iterative rows</th>
+                <th>Estimator graph passes<br>path → feedback</th>
+                <th>Calls</th>
+              </tr>
+            </thead>
+            <tbody id="sweep-results"></tbody>
+          </table>
+        </div>
+        <p class="note">A single remaining constraint is not re-estimated because there is no alternative plan to rank. Iterative feedback adds one batched local graph pass in each three-constraint run; the only row reduction in this sweep occurs in the gain pattern.</p>
+      </section>
+
+      <section aria-labelledby="biased-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Estimator sensitivity control</p>
+            <h2 id="biased-title">Wrong feedback can increase work</h2>
+          </div>
+          <span class="scope-pill">Injected estimate error</span>
+        </div>
+        <div id="biased-result" class="comparison-card"></div>
+        <p class="note">The wrong profile is deliberate. It demonstrates planner sensitivity, not the rate or shape of estimation errors in a live knowledge graph.</p>
+      </section>
+
+      <section aria-labelledby="trace-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Validated complete trace archive</p>
+            <h2 id="trace-title">Verify the raw execution evidence</h2>
+          </div>
+          <span class="scope-pill">SHA-256 checked after decompression</span>
+        </div>
+        <div class="controls">
+          <button id="verify-traces" type="button">Verify complete trace archive</button>
+          <a class="download-link" href="./cor-feedback-sweep-traces.v1.json.gz" download>Download compressed traces</a>
+          <span id="trace-status" class="trace-status" role="status">The archive contains all ten scenarios.</span>
+        </div>
+        <div id="trace-cards" class="trace-grid"></div>
+      </section>
+
+      <p><a href="../reports/COR_FEEDBACK_OVERLAP_SWEEP.md">Read the full method, result, limits, and reproduction steps.</a></p>
+    </main>
+
+    <footer class="demo-footer">
+      <span>Reproduce with diagnostics/offline_cor_feedback_sweep.py</span>
+      <span>No benchmark or endpoint-cost claim is made</span>
+    </footer>
+    <script type="module" src="./cor-feedback-sweep.mjs"></script>
+  </body>
+</html>
