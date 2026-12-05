@@ -26,3 +26,12 @@
 - **Interpretation:** Predicate deferral's savings grow with the number of nonterminal prefixes in this fixed schedule, but the terminal path reread still incurs avoidable work. The results do not establish real backend requests, batching, cost, latency, path-depth distribution, or CWQ answer improvement.
 - **Next:** Implement or prototype a typed binding-table input that reuses terminal path rows for constraint joins, then verify exact URI IDs, source query/row lineage, completeness suppression, and graph snapshot behavior. Compare the same one-, two-, and three-hop fixtures before and after reuse.
 - **Restrictions:** Keep the frozen CWQ-50 unchanged; do not substitute Fresh50; no live OpenAI/SPARQL calls; no holdout access.
+
+## 2026-12-06 — Reuse typed terminal path bindings
+
+- **Commit:** `16ca01b61302c19096a56041ef3573dc7a04951e` ([GitHub](https://github.com/Vanh1811/Relation-Graph-Navigation/commit/16ca01b61302c19096a56041ef3573dc7a04951e)).
+- **Hypothesis:** The terminal constraint plan can natural-join against the path `BindingRow`s CoR already retrieved, retaining source query/row lineage while avoiding a repeated path scan.
+- **Decision:** Pass an opaque path seed through the CoR terminal adapter; validate its compiled path identity and graph snapshot hash before querying; fail closed on stale or incomplete seeds. Keep a compatibility path for adapters that do not provide seeds.
+- **Observed result:** Fixed synthetic fixtures return identical answer IDs while calls fall from **4→3**, **10→5**, and **18→8** at one, two, and three hops. A graph mutation with unchanged cached path IDs is detected by snapshot hash and causes zero terminal atom calls. Focused Python suites pass (**44** relational, **51** combined executor/adapter/CoR, **40** planner/trace/budget); browser checks pass (**8** CoR, **6** relational demo).
+- **Limits / next:** Synthetic call counts are not benchmark or remote-cost evidence; no CWQ cohort or live endpoint was used. Next, compare seeded execution with an independent deterministic full-path oracle across mixed directions, duplicates, literals, empty results, and incomplete responses.
+- **Restrictions:** Preserve the frozen CWQ-50; keep Fresh50 separate; no holdouts and no live OpenAI/SPARQL without explicit approval.
