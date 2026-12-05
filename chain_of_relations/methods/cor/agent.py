@@ -64,6 +64,7 @@ class CoRAgent:
 		self._relational_execution_state: Optional[str] = None
 		self._relational_execution_trace: Optional[List[Dict[str, Any]]] = None
 		self._relational_terminal_result: Optional[Dict[str, Any]] = None
+		self._relational_path_seed: Any = None
 		self._relational_execution_history: List[Dict[str, Any]] = []
 		self._relational_snapshot_consistency: Optional[Dict[str, Any]] = None
 
@@ -436,12 +437,15 @@ class CoRAgent:
 		terminal: bool = False,
 	) -> Tuple[List[str], List[str], List[str]]:
 		if self.relational_executor_adapter is not None:
-			out = self.relational_executor_adapter(
+			adapter_arguments = dict(
 				topic_entity=topic_entity,
 				relation_chain=tuple(relation_chain),
 				constraints=self._active_relational_constraints if terminal else (),
 				terminal=terminal,
 			)
+			if terminal and self._relational_path_seed is not None:
+				adapter_arguments["path_seed"] = self._relational_path_seed
+			out = self.relational_executor_adapter(**adapter_arguments)
 			if not isinstance(out, dict):
 				raise TypeError("relational_executor_adapter must return a mapping")
 			complete = out.get("complete")
@@ -459,10 +463,13 @@ class CoRAgent:
 				{
 					"relation_ids": [relation.id for relation in relation_chain],
 					"terminal_constraints_applied": terminal,
+					"path_seed_reused": bool(out.get("path_seed_reused", False)),
 					"state": state,
 					"trace": trace,
 				}
 			)
+			if not terminal:
+				self._relational_path_seed = out.get("path_seed")
 			if not complete:
 				self._relational_execution_incomplete = True
 				return [], [], []
@@ -498,12 +505,21 @@ class CoRAgent:
 					)
 				):
 					raise ValueError("relational executor results need explicit aligned constraint bindings")
+				snapshot_consistent = out.get("snapshot_consistent")
+				if snapshot_consistent is None and self._relational_path_seed is None:
+					# Older adapters can retain the existing terminal path-ID comparison.
+					snapshot_consistent = True
+				if not isinstance(snapshot_consistent, bool):
+					raise ValueError("terminal relational execution must report snapshot_consistent")
 				self._relational_terminal_result = {
 					"complete": constraint_complete,
 					"state": constraint_state,
 					"entity_ids": constraint_ids,
 					"entity_names": constraint_names,
 					"literal_entities": constraint_literals,
+					"snapshot_consistent": snapshot_consistent,
+					"snapshot_sha256": out.get("snapshot_sha256"),
+					"path_seed_snapshot_sha256": out.get("path_seed_snapshot_sha256"),
 				}
 			return entity_ids, entity_names, literal_entities
 
@@ -561,19 +577,24 @@ class CoRAgent:
 		)
 		if self._relational_execution_incomplete:
 			return [], [], []
-		consistent = set(terminal_path_ids) == set(path_entity_ids)
+		terminal = self._relational_terminal_result
+		if terminal is None:
+			raise ValueError("the relational adapter did not return terminal constraint results")
+		consistent = (
+			set(terminal_path_ids) == set(path_entity_ids)
+			and terminal["snapshot_consistent"]
+		)
 		self._relational_snapshot_consistency = {
 			"status": "consistent" if consistent else "mismatch",
 			"reasoner_path_ids": list(path_entity_ids),
 			"terminal_path_ids": list(terminal_path_ids),
+			"path_seed_snapshot_sha256": terminal.get("path_seed_snapshot_sha256"),
+			"terminal_snapshot_sha256": terminal.get("snapshot_sha256"),
 		}
 		if not consistent:
 			self._relational_execution_incomplete = True
 			self._relational_execution_state = "inconsistent_snapshot"
 			return [], [], []
-		terminal = self._relational_terminal_result
-		if terminal is None:
-			raise ValueError("the relational adapter did not return terminal constraint results")
 		self._relational_execution_state = terminal["state"]
 		if not terminal["complete"]:
 			self._relational_execution_incomplete = True
@@ -776,6 +797,7 @@ class CoRAgent:
 		self._relational_execution_state = None
 		self._relational_execution_trace = None
 		self._relational_terminal_result = None
+		self._relational_path_seed = None
 		self._relational_execution_history = []
 		self._relational_snapshot_consistency = None
 

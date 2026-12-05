@@ -13,7 +13,7 @@
       <a class="back-link" href="./relational-demo.html">Relational executor demo</a>
       <p class="eyebrow">Offline architecture fixture</p>
       <h1>CoR path with typed answer constraints</h1>
-      <p class="lede">The repository's CoR DFS keeps complete path candidates available while it decides whether to continue. When it stops, a typed relational plan applies two shared-answer constraints to the terminal binding.</p>
+      <p class="lede">The repository's CoR DFS keeps typed path rows and their provenance while it decides whether to continue. When it stops, a constraint-only relational plan joins those existing answer bindings, avoiding a second path read. A graph snapshot check rejects stale seeds before terminal queries.</p>
       <span class="evidence-badge">Synthetic evidence only</span>
     </header>
 

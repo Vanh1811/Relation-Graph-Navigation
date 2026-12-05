@@ -166,6 +166,109 @@ class RelationalPlanTests(unittest.TestCase):
 
 
 class RelationalExecutorTests(unittest.TestCase):
+    def test_runtime_seed_joins_constraints_and_preserves_path_lineage(self):
+        answer = Variable("answer", ValueKind.URI)
+        plan = RelationalPlan(
+            And(
+                RelationAtom(answer, "rel.nationality", uri("m.us")),
+                RelationAtom(answer, "rel.profession", uri("m.actor")),
+            ),
+            answer,
+        )
+        seed_rows = (
+            BindingRow(
+                "path-row-a",
+                {"answer": uri("m.a"), "path_1": uri("m.root")},
+                ("path-query",),
+                ("path-row-a",),
+                ("path-branch",),
+            ),
+            BindingRow(
+                "path-row-b",
+                {"answer": uri("m.b"), "path_1": uri("m.root")},
+                ("path-query",),
+                ("path-row-b",),
+                ("path-branch",),
+            ),
+        )
+        adapter = FakeAdapter({
+            "rel.nationality": QueryResponse(rows=(
+                {"answer": uri("m.a")}, {"answer": uri("m.b")},
+            )),
+            "rel.profession": QueryResponse(rows=(
+                {"answer": uri("m.a")}, {"answer": uri("m.other")},
+            )),
+        })
+
+        result = RelationalExecutor(adapter, execution_id="seeded-terminal").execute(
+            plan,
+            initial_rows=seed_rows,
+            initial_variable="answer",
+        )
+
+        self.assertEqual(result.emitted_ids, ("m.a",))
+        self.assertEqual(len(adapter.calls), 2)
+        self.assertEqual(result.rows[0].bindings["path_1"], uri("m.root"))
+        self.assertEqual(set(result.rows[0].source_query_ids), {"path-query", *[query_id for _, query_id in adapter.calls]})
+        seed_merge = [event for event in result.events if event["event_type"] == "branch_merge"][-1]
+        self.assertEqual(seed_merge["join_keys"], ["answer"])
+        self.assertIn("path-row-a", {
+            row["row_id"]
+            for rows in seed_merge["input_rows"].values()
+            for row in rows
+        })
+        self.assertEqual(result.events[-1]["event_type"], "terminal_selection")
+
+    def test_empty_or_incomplete_runtime_seed_skips_constraint_queries(self):
+        answer = Variable("answer", ValueKind.URI)
+        plan = RelationalPlan(
+            RelationAtom(answer, "rel.approved", uri("m.yes")),
+            answer,
+        )
+        adapter = FakeAdapter({"rel.approved": QueryResponse(rows=({"answer": uri("m.a")},))})
+
+        empty = RelationalExecutor(adapter, execution_id="empty-seed").execute(
+            plan,
+            initial_rows=(),
+            initial_variable="answer",
+        )
+        incomplete = RelationalExecutor(adapter, execution_id="partial-seed").execute(
+            plan,
+            initial_rows=(BindingRow(
+                "partial-path-row",
+                {"answer": uri("m.a")},
+                ("path-query",),
+                ("partial-path-row",),
+            ),),
+            initial_variable="answer",
+            initial_state=CompletenessState.PARTIAL,
+        )
+
+        self.assertEqual(empty.state, CompletenessState.COMPLETE)
+        self.assertEqual(empty.emitted_ids, ())
+        self.assertEqual(incomplete.state, CompletenessState.PARTIAL)
+        self.assertEqual(incomplete.emitted_ids, ())
+        self.assertEqual(adapter.calls, [])
+
+    def test_runtime_seed_requires_declared_typed_join_binding(self):
+        answer = Variable("answer", ValueKind.URI)
+        plan = RelationalPlan(RelationAtom(answer, "rel.approved", uri("m.yes")), answer)
+        adapter = FakeAdapter({"rel.approved": QueryResponse()})
+        wrong_kind = BindingRow(
+            "bad-path-row",
+            {"answer": BindingValue.literal("m.a")},
+            ("path-query",),
+            ("bad-path-row",),
+        )
+
+        with self.assertRaisesRegex(ExecutionContractError, "incompatible type"):
+            RelationalExecutor(adapter).execute(
+                plan,
+                initial_rows=(wrong_kind,),
+                initial_variable="answer",
+            )
+        self.assertEqual(adapter.calls, [])
+
     def test_and_natural_join_retains_rows_and_partitioned_mismatch_evidence(self):
         plan = person_plan()
         adapter = FakeAdapter({

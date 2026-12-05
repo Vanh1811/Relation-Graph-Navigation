@@ -115,10 +115,78 @@ class RelationalExecutor:
         self._events: list[dict[str, object]] = []
         self._plan: RelationalPlan | None = None
 
-    def execute(self, plan: RelationalPlan) -> ExecutionResult:
+    def execute(
+        self,
+        plan: RelationalPlan,
+        *,
+        initial_rows: Sequence[BindingRow] | None = None,
+        initial_variable: str | None = None,
+        initial_state: CompletenessState = CompletenessState.COMPLETE,
+    ) -> ExecutionResult:
         self._events = []
         self._plan = plan
-        root = self._execute_node(plan.root, "root")
+        if not isinstance(initial_state, CompletenessState):
+            try:
+                initial_state = CompletenessState(initial_state)
+            except (TypeError, ValueError) as exc:
+                raise ExecutionContractError("initial_state must be a valid completeness state") from exc
+        if initial_rows is None:
+            if initial_variable is not None or initial_state != CompletenessState.COMPLETE:
+                raise ExecutionContractError("initial_variable and incomplete initial_state require initial_rows")
+            root = self._execute_node(plan.root, "root")
+        else:
+            if isinstance(initial_rows, (str, bytes)) or not isinstance(initial_rows, Sequence):
+                raise TypeError("initial_rows must be a sequence of BindingRow objects")
+            seed_rows = tuple(initial_rows)
+            if any(not isinstance(row, BindingRow) for row in seed_rows):
+                raise TypeError("initial_rows must contain BindingRow objects")
+            if not isinstance(initial_variable, str) or initial_variable not in plan.variables:
+                raise ExecutionContractError("initial_variable must be declared by the relational plan")
+            if any(initial_variable not in row.bindings for row in seed_rows):
+                raise ExecutionContractError("every initial row must bind the declared initial_variable")
+            if seed_rows:
+                seed_variables = set(seed_rows[0].bindings)
+                if any(set(row.bindings) != seed_variables for row in seed_rows):
+                    raise ExecutionContractError("initial rows must have the same variable schema")
+                for row in seed_rows:
+                    for name, value in row.bindings.items():
+                        variable = plan.variables.get(name)
+                        if variable is not None and variable.expected_kind is not None and value.kind != variable.expected_kind:
+                            raise ExecutionContractError(
+                                f"initial row has an incompatible type for variable {name!r}"
+                            )
+                join_keys = sorted(seed_variables & set(plan.variables))
+                if initial_variable not in join_keys:
+                    raise ExecutionContractError("initial rows do not join to the plan on initial_variable")
+            else:
+                join_keys = [initial_variable]
+
+            seed_branch_id = self._stable_id(
+                "b",
+                "initial_bindings",
+                {"variable": initial_variable, "row_ids": [row.row_id for row in seed_rows]},
+            )
+            seed_result = _NodeResult(
+                branch_id=seed_branch_id,
+                state=initial_state,
+                rows=seed_rows,
+            )
+            if not seed_rows or initial_state != CompletenessState.COMPLETE:
+                root = _NodeResult(
+                    branch_id=self._stable_id("b", "initial_bindings.empty", initial_state.value),
+                    state=initial_state,
+                    rows=(),
+                )
+            else:
+                plan_result = self._execute_node(plan.root, "root")
+                root = self._execute_and(
+                    None,
+                    "initial_bindings",
+                    self._stable_id("b", "initial_bindings.merge", "AND"),
+                    seed_result,
+                    plan_result,
+                    join_keys_override=join_keys,
+                )
         observed = self._collect_answers(root.rows, plan.answer)
         emitted = observed if root.state == CompletenessState.COMPLETE else ()
         observed_ids = [item.value.value for item in observed if item.value.kind == ValueKind.URI]
@@ -257,13 +325,20 @@ class RelationalExecutor:
 
     def _execute_and(
         self,
-        node: And,
+        node: And | None,
         path: str,
         branch_id: str,
         left: _NodeResult,
         right: _NodeResult,
+        *,
+        join_keys_override: Sequence[str] | None = None,
     ) -> _NodeResult:
-        join_keys = sorted(set(variables_in(node.left)) & set(variables_in(node.right)))
+        if join_keys_override is not None:
+            join_keys = sorted(join_keys_override)
+        elif node is not None:
+            join_keys = sorted(set(variables_in(node.left)) & set(variables_in(node.right)))
+        else:
+            raise ExecutionContractError("a seed merge needs explicit shared-variable keys")
         outputs: list[BindingRow] = []
         output_pairs: list[dict[str, str]] = []
 

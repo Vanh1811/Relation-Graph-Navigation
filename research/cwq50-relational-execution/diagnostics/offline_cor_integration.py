@@ -125,7 +125,15 @@ class OfflineConstrainedCoRAgent(CoRAgent):
             return []
         return [Relation(id="rel.employer", score=1.0, left=False)]
 
-    def _execute_relational_path(self, *, topic_entity, relation_chain, constraints, terminal=False):
+    def _execute_relational_path(
+        self,
+        *,
+        topic_entity,
+        relation_chain,
+        constraints,
+        terminal=False,
+        path_seed=None,
+    ):
         self.entity_search_calls += 1
         self.execution_invocation += 1
         if terminal:
@@ -137,12 +145,17 @@ class OfflineConstrainedCoRAgent(CoRAgent):
             constraints if terminal else (),
             self.fixture_adapter,
             run_id=f"{self.run_id}-execution-{self.execution_invocation}",
+            path_seed=path_seed,
         )
         self.execution_query_counts.append(len(self.fixture_adapter.calls) - calls_before)
         self.executions.append(self.last_execution)
         path_result = self.last_execution.path_result
         entity_ids = list(path_result.emitted_ids)
         entity_names = [self.entity_names.get(entity_id, entity_id) for entity_id in entity_ids]
+        context = next(
+            event for event in self.last_execution.trace.events
+            if event["event_type"] == "execution_context"
+        )
         result = {
             "entity_ids": entity_ids,
             "entity_names": entity_names,
@@ -150,6 +163,11 @@ class OfflineConstrainedCoRAgent(CoRAgent):
             "complete": path_result.state.value == "complete",
             "state": path_result.state.value,
             "trace": list(self.last_execution.trace.events),
+            "path_seed": self.last_execution.path_seed,
+            "path_seed_reused": context["path_seed_reused"],
+            "snapshot_consistent": context["snapshot_consistent"],
+            "snapshot_sha256": context["adapter_snapshot_sha256"],
+            "path_seed_snapshot_sha256": context["path_seed_snapshot_sha256"],
         }
         if terminal:
             constraint_result = self.last_execution.constrained_result
@@ -349,7 +367,7 @@ def build_synthetic_two_hop_run(*, run_id: str = "synthetic-cor-two-hop-001") ->
 
 
 def build_snapshot_mismatch_run(*, run_id: str = "synthetic-cor-snapshot-change-001") -> SyntheticCoRRun:
-    """Add a path binding after reasoning and verify terminal recheck is rejected."""
+    """Mutate the graph after reasoning and verify the terminal seed is rejected."""
     triples, constraints, _, names = _two_hop_fixture()
 
     class ChangingSnapshotCoRAgent(OfflineConstrainedCoRAgent):
@@ -463,7 +481,7 @@ def three_hop_query_cost_comparison() -> dict[str, object]:
     deferred_ids = [item["id"] for item in deferred.answer.get("results", []) if isinstance(item, dict)]
     if deferred_ids != ["m.city1"] or eager_answer_ids != deferred_ids:
         raise AssertionError("three-hop query schedules must preserve the same synthetic answer ID")
-    if deferred.agent.execution_query_counts != [1, 2, 3, 8] or eager_counts != [4, 6, 8]:
+    if deferred.agent.execution_query_counts != [1, 2, 3, 2] or eager_counts != [4, 6, 8]:
         raise AssertionError("three-hop adapter query counts differ from the measured fixture execution")
     history = [
         {
@@ -513,6 +531,7 @@ def two_hop_query_cost_comparison() -> dict[str, object]:
         constraints,
         single_deferred_adapter,
         run_id="synthetic-cor-single-terminal",
+        path_seed=single_prefix.path_seed,
     )
     single_terminal_count = len(single_deferred_adapter.calls) - single_prefix_count
     single_eager_adapter = InMemoryGraphAdapter(triples)
@@ -558,7 +577,7 @@ def two_hop_query_cost_comparison() -> dict[str, object]:
             "terminal_only_query_calls_by_execution": [single_prefix_count, single_terminal_count],
             "terminal_only_query_calls_total": single_prefix_count + single_terminal_count,
             "eager_query_calls_total": single_eager_count,
-            "query_calls_added": single_prefix_count + single_terminal_count - single_eager_count,
+            "query_calls_avoided": single_eager_count - single_prefix_count - single_terminal_count,
             "answer_ids": list(single_terminal.constrained_result.emitted_ids),
         },
         "deferred_terminal_only": {
@@ -807,7 +826,7 @@ def run_synthetic_demo() -> dict[str, object]:
     ):
         raise AssertionError("a changed path between reasoning and terminal execution must fail closed")
     return {
-        "schema": "cor-relational-integration.v1",
+        "schema": "cor-relational-integration.v2",
         "evidence_scope": "deterministic synthetic graph; not benchmark or accuracy evidence",
         "integration_point": "repository CoRAgent.answer -> entity_search -> typed relational executor",
         "question": run.answer.get("question"),
@@ -849,7 +868,12 @@ def run_synthetic_demo() -> dict[str, object]:
         "snapshot_consistency": run.answer["relational_execution"]["snapshot_consistency"],
         "snapshot_mismatch_control": {
             "reasoner_path_ids": list(snapshot_mismatch.agent.executions[0].path_result.emitted_ids),
-            "terminal_recheck_path_ids": list(snapshot_mismatch.execution.path_result.emitted_ids),
+            "terminal_seed_path_ids": list(snapshot_mismatch.execution.path_result.emitted_ids),
+            "terminal_query_calls_by_execution": list(snapshot_mismatch.agent.execution_query_counts),
+            "path_seed_reused_by_execution": [
+                item["path_seed_reused"]
+                for item in snapshot_mismatch.answer["relational_execution"]["executions"]
+            ],
             "execution_state": snapshot_mismatch.answer["relational_execution"]["state"],
             "snapshot_consistency": snapshot_mismatch.answer["relational_execution"]["snapshot_consistency"],
             "cor_answer_action": snapshot_mismatch.answer.get("action"),

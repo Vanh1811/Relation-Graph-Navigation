@@ -11,7 +11,7 @@ from typing import Sequence
 from chain_of_relations.schema import Entity, Relation
 
 from diagnostics.trace_contract import TraceContractError, TraceRecorder
-from relational.bindings import BindingValue, ValueKind
+from relational.bindings import BindingValue, CompletenessState, ValueKind
 from relational.executor import ExecutionResult, RelationalExecutor
 from relational.memory_adapter import InMemoryGraphAdapter
 from relational.plan import (
@@ -36,6 +36,32 @@ class CoRIntegrationError(ValueError):
 
 
 @dataclass(frozen=True, slots=True)
+class CoRPathSeed:
+    """Typed path rows plus the plan and graph snapshot that produced them."""
+
+    path_result: ExecutionResult
+    source_plan_sha256: str
+    relation_ids: tuple[str, ...]
+    snapshot_sha256: str
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.path_result, ExecutionResult):
+            raise TypeError("path_result must be an ExecutionResult")
+        for name, value in (
+            ("source_plan_sha256", self.source_plan_sha256),
+            ("snapshot_sha256", self.snapshot_sha256),
+        ):
+            if not isinstance(value, str) or len(value) != 64 or any(char not in "0123456789abcdef" for char in value):
+                raise ValueError(f"{name} must be a lowercase SHA-256 digest")
+        if isinstance(self.relation_ids, str):
+            raise TypeError("relation_ids must be a sequence of relation IDs, not a string")
+        relation_ids = tuple(self.relation_ids)
+        if not relation_ids or any(not isinstance(value, str) or not value.strip() for value in relation_ids):
+            raise ValueError("relation_ids must contain non-empty relation IDs")
+        object.__setattr__(self, "relation_ids", relation_ids)
+
+
+@dataclass(frozen=True, slots=True)
 class CoRRelationalExecution:
     """Evidence returned by one offline CoR-path plus constraint execution."""
 
@@ -44,6 +70,7 @@ class CoRRelationalExecution:
     path_result: ExecutionResult
     constrained_result: ExecutionResult
     trace: TraceRecorder
+    path_seed: CoRPathSeed
 
 
 def _flatten_atoms(node: PlanNode) -> list[RelationAtom]:
@@ -111,6 +138,19 @@ def compile_cor_path(
     return RelationalPlan(root=_and_all((*path_atoms, *checked_constraints)), answer=ANSWER_VARIABLE)
 
 
+def compile_cor_constraints(answer_constraints: Sequence[RelationAtom]) -> RelationalPlan:
+    """Compile terminal filters alone; runtime path rows provide ``answer``."""
+    checked_constraints = tuple(answer_constraints)
+    if not checked_constraints:
+        raise CoRIntegrationError("at least one answer constraint is required")
+    for atom in checked_constraints:
+        if not isinstance(atom, RelationAtom):
+            raise CoRIntegrationError("answer_constraints must contain RelationAtom objects")
+        if ANSWER_VARIABLE.name not in variables_in(atom):
+            raise CoRIntegrationError("every answer constraint must bind the CoR answer variable")
+    return RelationalPlan(root=_and_all(checked_constraints), answer=ANSWER_VARIABLE)
+
+
 def _decision_event(decision: JoinOrderDecision, source_plan: RelationalPlan) -> dict[str, object]:
     selected_atoms = _flatten_atoms(decision.plan.root)
     return {
@@ -147,6 +187,7 @@ def execute_cor_constraints(
     adapter: InMemoryGraphAdapter,
     *,
     run_id: str = "synthetic-cor-run-001",
+    path_seed: CoRPathSeed | None = None,
 ) -> CoRRelationalExecution:
     """Execute a CoR path and its answer constraints, with a complete trace.
 
@@ -161,19 +202,34 @@ def execute_cor_constraints(
 
     checked_constraints = tuple(answer_constraints)
     source_plan = compile_cor_path(topic_entity, relation_chain)
-    path_result = None
-    if checked_constraints:
-        path_result = RelationalExecutor(adapter, execution_id=f"{run_id}-path").execute(source_plan)
-    constrained_plan = compile_cor_path(
-        topic_entity,
-        relation_chain,
-        answer_constraints=checked_constraints,
-    )
+    calls_before = len(adapter.calls)
+    seed_provided = path_seed is not None
+    terminal_plan = compile_cor_constraints(checked_constraints) if checked_constraints else None
+
+    if path_seed is not None and not checked_constraints:
+        raise CoRIntegrationError("a path seed can only be reused for terminal answer constraints")
+
+    if path_seed is None:
+        path_result = None
+        if checked_constraints:
+            path_result = RelationalExecutor(adapter, execution_id=f"{run_id}-path").execute(source_plan)
+        constrained_plan = compile_cor_path(
+            topic_entity,
+            relation_chain,
+            answer_constraints=checked_constraints,
+        )
+        planning_plan = constrained_plan
+    else:
+        path_result = path_seed.path_result
+        constrained_plan = terminal_plan
+        planning_plan = terminal_plan
+
+    assert constrained_plan is not None and planning_plan is not None
 
     row_estimates: dict[str, int] = {}
     distinct_estimates: dict[str, dict[str, int]] = {}
     frequency_estimates = {}
-    for atom in _flatten_atoms(constrained_plan.root):
+    for atom in _flatten_atoms(planning_plan.root):
         atom_key = relation_atom_key(atom)
         stats = adapter.statistics_for(atom)
         row_estimates[atom_key] = stats.row_count
@@ -184,19 +240,56 @@ def execute_cor_constraints(
         }
 
     decision = optimize_conjunction(
-        constrained_plan,
+        planning_plan,
         estimated_rows_by_atom=row_estimates,
         distinct_counts_by_atom=distinct_estimates,
         value_frequencies_by_atom=frequency_estimates,
     )
-    constrained_result = RelationalExecutor(
-        adapter,
-        execution_id=f"{run_id}-constrained",
-    ).execute(decision.plan)
-    if path_result is None:
-        # A path-only prefix lookup needs one execution; do not repeat the same
-        # relation chain merely to manufacture a second empty-constraint result.
-        path_result = constrained_result
+    snapshot_sha256 = adapter.snapshot_sha256
+    snapshot_consistent: bool | None = None
+    if path_seed is not None:
+        expected_relation_ids = tuple(relation.id for relation in relation_chain)
+        snapshot_consistent = (
+            path_seed.source_plan_sha256 == source_plan.sha256
+            and path_seed.relation_ids == expected_relation_ids
+            and path_seed.snapshot_sha256 == snapshot_sha256
+        )
+        initial_state = path_seed.path_result.state
+        if not snapshot_consistent:
+            initial_state = CompletenessState.FAILED
+        constrained_result = RelationalExecutor(
+            adapter,
+            execution_id=f"{run_id}-constrained",
+        ).execute(
+            decision.plan,
+            initial_rows=path_seed.path_result.rows,
+            initial_variable=ANSWER_VARIABLE.name,
+            initial_state=initial_state,
+        )
+    else:
+        constrained_result = RelationalExecutor(
+            adapter,
+            execution_id=f"{run_id}-constrained",
+        ).execute(decision.plan)
+        if path_result is None:
+            # A path-only prefix lookup needs one execution; do not repeat the same
+            # relation chain merely to manufacture a second empty-constraint result.
+            path_result = constrained_result
+
+    assert path_result is not None
+    if path_seed is None:
+        path_seed = CoRPathSeed(
+            path_result=path_result,
+            source_plan_sha256=source_plan.sha256,
+            relation_ids=tuple(relation.id for relation in relation_chain),
+            snapshot_sha256=snapshot_sha256,
+        )
+    path_seed_reused = bool(
+        seed_provided
+        and snapshot_consistent
+        and path_seed.path_result.state == CompletenessState.COMPLETE
+        and path_seed.path_result.rows
+    )
 
     if (
         path_result.state.value == "complete"
@@ -212,15 +305,12 @@ def execute_cor_constraints(
     config_hash = hashlib.sha256(
         json.dumps(config_payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
     ).hexdigest()
-    path_query_count = sum(event["event_type"] == "query_completed" for event in path_result.events)
+    source_path_query_count = sum(event["event_type"] == "query_completed" for event in path_result.events)
+    path_query_count_this_call = 0 if seed_provided else source_path_query_count
     constrained_query_count = sum(
         event["event_type"] == "query_completed" for event in constrained_result.events
     )
-    total_adapter_query_count = (
-        constrained_query_count
-        if path_result is constrained_result
-        else path_query_count + constrained_query_count
-    )
+    total_adapter_query_count = len(adapter.calls) - calls_before
     trace = TraceRecorder(
         dataset="synthetic_cor_relational_fixture",
         question_id="synthetic-cor-constraint-case-001",
@@ -236,7 +326,22 @@ def execute_cor_constraints(
         execution_source="fixed_in_memory_synthetic_triples",
         baseline_path_candidate_ids=list(path_result.emitted_ids),
         baseline_path_state=path_result.state.value,
-        baseline_path_query_count=path_query_count,
+        baseline_path_query_count=source_path_query_count,
+        path_query_count_this_call=path_query_count_this_call,
+        path_seed_provided=seed_provided,
+        path_seed_reused=path_seed_reused,
+        path_seed_row_count=len(path_seed.path_result.rows),
+        path_seed_source_plan_sha256=path_seed.source_plan_sha256,
+        path_seed_execution_plan_sha256=path_seed.path_result.plan_sha256,
+        path_seed_snapshot_sha256=path_seed.snapshot_sha256,
+        adapter_snapshot_sha256=snapshot_sha256,
+        snapshot_consistent=snapshot_consistent,
+        path_seed_source_query_ids=list(dict.fromkeys(
+            query_id for row in path_seed.path_result.rows for query_id in row.source_query_ids
+        )),
+        path_seed_source_row_ids=list(dict.fromkeys(
+            row_id for row in path_seed.path_result.rows for row_id in row.source_row_ids
+        )),
         constrained_query_count=constrained_query_count,
         total_adapter_query_count=total_adapter_query_count,
         terminal_constraints_applied=bool(checked_constraints),
@@ -245,9 +350,9 @@ def execute_cor_constraints(
         external_graph_requests=0,
         benchmark_evaluation=False,
     )
-    if path_result is not constrained_result:
+    if not seed_provided and path_result is not constrained_result:
         append_execution_events(path_result, trace)
-    trace.emit("plan_decision", **_decision_event(decision, constrained_plan))
+    trace.emit("plan_decision", **_decision_event(decision, planning_plan))
     append_execution_events(constrained_result, trace)
     trace.record_accounting(
         llm_requests=0,
@@ -270,4 +375,5 @@ def execute_cor_constraints(
         path_result=path_result,
         constrained_result=constrained_result,
         trace=trace,
+        path_seed=path_seed,
     )

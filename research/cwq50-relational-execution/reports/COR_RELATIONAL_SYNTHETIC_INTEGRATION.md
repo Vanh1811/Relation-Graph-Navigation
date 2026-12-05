@@ -12,11 +12,11 @@ The existing CoR DFS can retain its relation-path decisions while a typed relati
 
 ## Implementation
 
-`chain_of_relations/methods/cor/agent.py` accepts an optional `relational_executor_adapter`. Prefix calls execute only the directed relation path and return complete path candidates. After CoR selects `Stop` or `Constraint`, the agent rechecks the selected path and executes the answer predicates joined on the typed `answer` variable. It compares terminal path IDs with the IDs shown to the reasoner; if they differ, the agent returns `INCOMPLETE_EXECUTION` to avoid answering from a changed snapshot. Every prefix and terminal trace is retained in `relational_execution.executions`.
+`chain_of_relations/methods/cor/agent.py` accepts an optional `relational_executor_adapter`. Prefix calls execute only the directed relation path and retain complete typed `BindingRow` objects in an opaque `CoRPathSeed`. After CoR selects `Stop` or `Constraint`, the agent executes a constraint-only plan and natural-joins it with those path rows on the typed `answer` variable. The bridge checks the compiled path hash, relation sequence, and current graph snapshot hash before issuing constraint queries. A mismatch returns `INCOMPLETE_EXECUTION` with no terminal query. Every prefix and terminal trace is retained in `relational_execution.executions`; the seed merge records the source query and row IDs.
 
 An incomplete path query returns `INCOMPLETE_EXECUTION` before reasoning. If the path is complete but terminal constraint evaluation is incomplete, CoR suppresses terminal answers and bypasses direct generation. Supplying constraints without an adapter returns an error instead of silently ignoring them. The no-adapter path retains its existing direct-generation fallback.
 
-The phase-local bridge compiles each CoR relation chain and answer predicate into typed URI atoms joined on the shared `answer` variable. It invokes the existing planner and executor and validates the full `cwq50.trace.v1` envelope. Only the in-memory adapter is used in these fixtures.
+The phase-local bridge compiles CoR paths and answer predicates into separate typed plans. The existing planner orders the terminal predicates, and the executor accepts typed runtime seed rows while preserving lineage and completeness. The trace reports the source path execution and seed merge. Only the in-memory adapter is used in these fixtures.
 
 ## Observed behavior
 
@@ -26,8 +26,8 @@ The phase-local bridge compiles each CoR relation chain and answer predicate int
 - Reasoning sees all three path candidates.
 - The terminal conjunction checks nationality and profession on the same URI binding and emits only `m.alice`.
 - Candidate count falls from **3 to 1** (2/3 of candidates in this fixture). This is synthetic set reduction, not an accuracy or benchmark gain.
-- Exact fixture summaries order the atoms as `rel.nationality`, `rel.profession`, then `rel.employer`, with estimated intermediate rows **2 → 1 → 1**.
-- The final CoR result ID matches the executor ID. The trace contains the baseline path query, the constrained execution, and both terminal-selection records (13 events total); it validates with no errors.
+- The terminal planner orders `rel.nationality` and `rel.profession`, with estimated intermediate rows **2 → 1**. The path relation is not queried again.
+- The final CoR result ID matches the executor ID. Its terminal trace contains two constraint queries and two merge records; the path query and its row IDs remain in the preceding prefix trace and seed-merge evidence. Both traces validate with no errors.
 
 ### Mixed-direction two-hop path
 
@@ -35,15 +35,15 @@ The real CoR answer loop traverses `rel.employer` in reverse and `rel.manager` f
 
 ### Predicate scheduling and adapter query counts
 
-The two-hop fixture compares both schedules against the same fixed triples and verifies the same terminal ID, `m.manager1`:
+The one-, two-, and three-hop fixtures compare both schedules against the same fixed triples and verify identical terminal IDs (`m.alice`, `m.manager1`, and `m.city1`):
 
-- Terminal-only scheduling makes **9** in-memory adapter atom queries: path-only prefix reads `1 + 2`, then a terminal baseline and constrained plan use `6`.
-- The eager comparator runs the path and answer predicates at each prefix: **4 + 6 = 10** queries.
-- This fixture saves **1/10 (10%)** of adapter atom queries. The separate one-hop fixture shows the cost tradeoff: **5** terminal-only queries versus **4** eager queries, because the selected path is read again at `Stop`.
+- Seeded terminal execution makes **3** one-hop calls (`1` path + `2` predicates), **5** two-hop calls (`1 + 2` path + `2` predicates), and **8** three-hop calls (`1 + 2 + 3` path + `2` predicates).
+- The eager comparator executes the complete path and answer predicates at each prefix: **4** one-hop, **4 + 6 = 10** two-hop, and **4 + 6 + 8 = 18** three-hop calls.
+- Binding reuse avoids **1/4 (25%)**, **5/10 (50%)**, and **10/18 (55.6%)** of local atom calls, respectively, with unchanged answer IDs. This removes the prior one-hop reread regression.
 
-These are counts of local synthetic atom operations. They do not measure remote requests, backend batching, latency, or monetary cost. The repeated terminal path read also creates a consistency risk; a graph-change control adds a new path ID between the reasoner's read and the terminal recheck, and confirms that CoR suppresses the answer.
+These are counts of local synthetic atom operations. They do not measure remote requests, backend batching, latency, or monetary cost. A graph-change control mutates the graph after the reasoner's path read. The terminal adapter observes a different snapshot hash, rejects the seed, makes zero terminal atom calls, and CoR returns no answer.
 
-The same comparison at three hops follows reverse `rel.employer`, then forward `rel.manager` and `rel.located_in`. CoR sees the complete candidate set at each `Forward`/`Stop` decision. Terminal-only scheduling makes **14** queries (`1 + 2 + 3` prefix reads, then `8` for the terminal path-plus-constraint plan); eager scheduling makes **18** (`4 + 6 + 8`). Both emit `m.city1`, so this fixture saves **4/18 (22.2%)** of adapter atom calls. This is a deeper synthetic fixture, not evidence of typical CWQ path depth or remote-cost reduction.
+At three hops, the path traverses reverse `rel.employer`, then forward `rel.manager` and `rel.located_in`. CoR sees the complete candidate set at each `Forward`/`Stop` decision. The terminal filter plan joins directly to the existing `answer` rows; both schedules emit `m.city1`. This fixture does not establish typical CWQ path depth or remote-cost reduction.
 
 ### Completeness controls
 
@@ -65,19 +65,14 @@ Every fixture uses fixed synthetic triples and deterministic method overrides. T
 
 ## Exact checks
 
-- `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=research/cwq50-relational-execution:. python3 -m unittest discover -s research/cwq50-relational-execution/tests -p 'test_relational_*.py' -q` — **41/41 passed**.
-- The `test_join_planner.py` suite — **18/18 passed**.
-- The `test_memory_adapter.py` suite — **8/8 passed**.
-- The `test_trace_contract.py` suite — **18/18 passed**.
-- The `test_request_budget.py` suite — **4/4 passed**.
-- The `test_relational_demo.py` suite — **14/14 passed**.
-- `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=research/cwq50-relational-execution:. python3 -m unittest discover -s research/cwq50-relational-execution/tests -p 'test_cor_relational_integration.py' -q` — **14/14 passed**, including terminal-only predicate scheduling, two- and three-hop query counts, and changed-snapshot suppression.
-- `node --check` for both relational demo modules — **passed**.
-- `node --test research/cwq50-relational-execution/web/cor_relational_integration_smoke_test.mjs` — **8/8 passed**, including query-count, snapshot-consistency, selection, empty-result, and duplicate-name checks.
-- `node --test research/cwq50-relational-execution/web/relational_demo_smoke_test.mjs` — **6/6 passed**.
-- `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=research/cwq50-relational-execution:. python3 -m diagnostics.offline_cor_integration --output /private/tmp/cor-relational-depth3-review.json` — **passed**; the web summary validator accepted the generated record. The artifact records four validated three-hop execution traces, adapter call counts **14 vs 18** with answer parity (`m.city1`), two-hop **9 vs 10**, the one-hop **5 vs 4** tradeoff, and fail-closed snapshot-change evidence. The file was created outside the repository.
+- From `research/cwq50-relational-execution`: `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=.:../.. python3 -m unittest discover -s tests -p 'test_relational_*.py' -q` — **44/44 passed**.
+- From `research/cwq50-relational-execution`: `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=.:../.. python3 -m unittest tests.test_relational_executor -q` — **24/24 passed**; `tests.test_memory_adapter` — **9/9 passed**; `tests.test_cor_relational_integration` — **18/18 passed**, including typed seed lineage, one-/two-/three-hop comparisons, incomplete execution, compiled-path mismatch, graph-snapshot rejection, and legacy adapter compatibility.
+- From `research/cwq50-relational-execution`: `tests.test_relational_differential` — **1/1 passed**; `tests.test_join_planner` — **18/18 passed**; `tests.test_trace_contract` — **18/18 passed**; `tests.test_request_budget` — **4/4 passed**; `tests.test_relational_demo` — **14/14 passed**.
+- `node --check web/cor-relational-integration.mjs` and `node --test web/cor_relational_integration_smoke_test.mjs` — **passed**, 8/8. `node --check web/relational-demo.mjs` and `node --test web/relational_demo_smoke_test.mjs` — **passed**, 6/6.
+- `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=.:../.. python3 -m diagnostics.offline_cor_integration --output /private/tmp/cor-relational-seed-reuse-v2.json` — **passed**; `summarizeIntegration` accepted the generated `cor-relational-integration.v2` record. It reports **3 vs 4**, **5 vs 10**, and **8 vs 18** one-, two-, and three-hop calls, with answer parity. The changed-snapshot run has prefix/terminal calls `[1, 0]` and rejects the stale seed. Output stayed outside the repository.
+- `git diff --check` — **passed**.
 
-Initial integration checks exposed a stale fixture constructor argument, an indentation error, a missing fixture import, an outdated prefix-filtering assertion, and web smoke expectations that omitted newly added controls; these were repaired before the final passing runs. All listed final checks pass.
+An initial test command used the absent module name `tests.test_differential_oracle` and failed to import. The actual suite is `tests.test_relational_differential`; it passed **1/1**. All implementation and final verification commands listed above passed.
 
 ## Limits and missing evidence
 
@@ -85,4 +80,4 @@ This verifies control flow and typed joins on synthetic in-memory triples. Relat
 
 ## Next authorized work
 
-Evaluate reusing the already retrieved terminal path rows as a typed input binding table for answer constraints, aiming to eliminate the terminal path reread while preserving source-row provenance, completeness, and snapshot consistency. Keep the fixture offline; do not make live OpenAI/SPARQL calls.
+Extend differential validation so seeded terminal execution is checked against an independent full-path-plus-constraints evaluator over reproducible mixed-direction synthetic graphs, including duplicates, empty results, and incomplete responses. Keep all runs offline and separate from the frozen CWQ-50 cohort.

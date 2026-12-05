@@ -18,7 +18,12 @@ from diagnostics.offline_cor_integration import (
     build_synthetic_three_hop_run,
     run_synthetic_demo,
 )
-from integrations.cor_relational import CoRIntegrationError, compile_cor_path, execute_cor_constraints
+from integrations.cor_relational import (
+    CoRIntegrationError,
+    compile_cor_constraints,
+    compile_cor_path,
+    execute_cor_constraints,
+)
 from relational.bindings import BindingValue, ValueKind
 from relational.memory_adapter import InMemoryGraphAdapter, Triple
 from relational.plan import Direction, RelationAtom, Variable
@@ -33,6 +38,140 @@ def _network_forbidden():
 
 
 class CoRRelationalIntegrationTests(unittest.TestCase):
+    def test_terminal_constraints_reuse_typed_path_rows_and_trace_lineage(self):
+        root = Entity(id="m.acme", name="Example Company")
+        chain = (Relation(id="rel.employer", score=1.0, left=False),)
+        constraints = (
+            RelationAtom(Variable("answer", ValueKind.URI), "rel.nationality", _uri("m.us")),
+            RelationAtom(Variable("answer", ValueKind.URI), "rel.profession", _uri("m.actor")),
+        )
+        triples = (
+            Triple(_uri("m.alice"), "rel.employer", _uri("m.acme")),
+            Triple(_uri("m.blair"), "rel.employer", _uri("m.acme")),
+            Triple(_uri("m.alice"), "rel.nationality", _uri("m.us")),
+            Triple(_uri("m.blair"), "rel.nationality", _uri("m.ca")),
+            Triple(_uri("m.alice"), "rel.profession", _uri("m.actor")),
+            Triple(_uri("m.blair"), "rel.profession", _uri("m.actor")),
+        )
+        adapter = InMemoryGraphAdapter(triples)
+
+        prefix = execute_cor_constraints(root, chain, (), adapter, run_id="seed-prefix")
+        terminal = execute_cor_constraints(
+            root,
+            chain,
+            constraints,
+            adapter,
+            run_id="seed-terminal",
+            path_seed=prefix.path_seed,
+        )
+        eager = execute_cor_constraints(
+            root,
+            chain,
+            constraints,
+            InMemoryGraphAdapter(triples),
+            run_id="seed-eager",
+        )
+
+        self.assertEqual(terminal.path_result, prefix.path_result)
+        self.assertEqual(terminal.constrained_result.emitted_ids, eager.constrained_result.emitted_ids)
+        self.assertEqual(terminal.constrained_result.emitted_ids, ("m.alice",))
+        self.assertEqual(len(adapter.calls), 3)
+        context = next(event for event in terminal.trace.events if event["event_type"] == "execution_context")
+        self.assertTrue(context["path_seed_reused"])
+        self.assertEqual(context["path_query_count_this_call"], 0)
+        self.assertEqual(context["total_adapter_query_count"], 2)
+        self.assertTrue(context["snapshot_consistent"])
+        self.assertEqual(
+            set(terminal.constrained_result.rows[0].source_query_ids),
+            {query_id for row in prefix.path_result.rows for query_id in row.source_query_ids}
+            | {
+                event["query_id"] for event in terminal.trace.events
+                if event["event_type"] == "query_completed"
+            },
+        )
+        seed_merge = [
+            event for event in terminal.trace.events
+            if event["event_type"] == "branch_merge"
+        ][-1]
+        self.assertEqual(seed_merge["join_keys"], ["answer"])
+        self.assertEqual(terminal.trace.validate(), [])
+
+    def test_constraint_only_compiler_requires_answer_binding(self):
+        plan = compile_cor_constraints((
+            RelationAtom(Variable("answer", ValueKind.URI), "rel.flag", _uri("m.yes")),
+        ))
+        self.assertEqual(plan.answer, Variable("answer", ValueKind.URI))
+        self.assertEqual(set(plan.variables), {"answer"})
+        with self.assertRaisesRegex(CoRIntegrationError, "answer variable"):
+            compile_cor_constraints((
+                RelationAtom(Variable("other", ValueKind.URI), "rel.flag", _uri("m.yes")),
+            ))
+
+    def test_path_seed_from_a_different_compiled_path_fails_before_queries(self):
+        root = Entity(id="m.acme", name="Example Company")
+        chain = (Relation(id="rel.employer", score=1.0, left=False),)
+        adapter = InMemoryGraphAdapter((
+            Triple(_uri("m.alice"), "rel.employer", _uri("m.acme")),
+            Triple(_uri("m.alice"), "rel.nationality", _uri("m.us")),
+        ))
+        prefix = execute_cor_constraints(root, chain, (), adapter, run_id="seed-plan-source")
+        before_terminal = len(adapter.calls)
+
+        terminal = execute_cor_constraints(
+            Entity(id="m.different-root", name="Different Root"),
+            chain,
+            (RelationAtom(Variable("answer", ValueKind.URI), "rel.nationality", _uri("m.us")),),
+            adapter,
+            run_id="seed-plan-mismatch",
+            path_seed=prefix.path_seed,
+        )
+
+        context = next(event for event in terminal.trace.events if event["event_type"] == "execution_context")
+        self.assertFalse(context["snapshot_consistent"])
+        self.assertEqual(terminal.constrained_result.state.value, "failed")
+        self.assertEqual(terminal.constrained_result.emitted_ids, ())
+        self.assertEqual(len(adapter.calls), before_terminal)
+        self.assertEqual(terminal.trace.validate(), [])
+
+    def test_terminal_adapter_without_seed_parameter_keeps_legacy_contract(self):
+        constraints = (RelationAtom(
+            Variable("answer", ValueKind.URI),
+            "rel.flag",
+            _uri("m.yes"),
+        ),)
+
+        def legacy_adapter(*, topic_entity, relation_chain, constraints, terminal):
+            return {
+                "complete": True,
+                "state": "complete",
+                "trace": [],
+                "entity_ids": ["m.answer"],
+                "entity_names": ["Answer"],
+                "literal_entities": [],
+                "constraint_complete": True,
+                "constraint_state": "complete",
+                "constraint_entity_ids": ["m.answer"],
+                "constraint_entity_names": ["Answer"],
+                "constraint_literal_entities": [],
+            }
+
+        with patch.object(_cor_agent_module, "LLMAPI", _OfflineLLM):
+            agent = _cor_agent_module.CoRAgent(
+                backend=object(),
+                relational_executor_adapter=legacy_adapter,
+            )
+        agent._active_relational_constraints = constraints
+
+        result = agent.entity_search(
+            Entity(id="m.root", name="Root"),
+            [Relation(id="rel.path", score=1.0, left=True)],
+            [],
+            terminal=True,
+        )
+
+        self.assertEqual(result, (["m.answer"], ["Answer"], []))
+        self.assertTrue(agent._relational_terminal_result["snapshot_consistent"])
+
     def test_real_cor_answer_loop_uses_reverse_path_and_shared_answer_constraints(self):
         create_connection, socket_connect = _network_forbidden()
         with create_connection, socket_connect:
@@ -69,10 +208,11 @@ class CoRRelationalIntegrationTests(unittest.TestCase):
             (1, 1, 2, 1, 0, 0),
         )
         self.assertEqual(run.agent.terminal_execution_calls, 1)
-        self.assertEqual(len(run.adapter.calls), 5)  # one path lookup, then one baseline + three predicates
-        self.assertEqual(run.agent.execution_query_counts, [1, 4])
+        self.assertEqual(len(run.adapter.calls), 3)  # one path lookup, then two terminal predicates
+        self.assertEqual(run.agent.execution_query_counts, [1, 2])
         history = run.answer["relational_execution"]["executions"]
         self.assertEqual([item["terminal_constraints_applied"] for item in history], [False, True])
+        self.assertEqual([item["path_seed_reused"] for item in history], [False, True])
         self.assertEqual([item["relation_ids"] for item in history], [["rel.employer"], ["rel.employer"]])
         self.assertTrue(all(not item.trace.validate() for item in run.agent.executions))
         self.assertEqual(
@@ -92,20 +232,20 @@ class CoRRelationalIntegrationTests(unittest.TestCase):
         terminal = [
             event for event in execution.trace.events if event["event_type"] == "terminal_selection"
         ][-1]
-        self.assertEqual(len(query_events), 4)
+        self.assertEqual(len(query_events), 2)
         self.assertEqual(len(merge_events), 2)
         self.assertEqual(terminal["emitted_ids"], ["m.alice"])
         self.assertEqual(execution.trace.validate(), [])
 
-        # The exact fixture scan counts place the two answer filters before the
-        # reverse CoR path. The result demonstrates semantics, not remote cost.
+        # The CoR path is already present in the typed seed. The terminal
+        # planner therefore schedules only the two answer-side predicates.
         self.assertEqual(
             execution.decision.planned_relation_ids,
-            ("rel.nationality", "rel.profession", "rel.employer"),
+            ("rel.nationality", "rel.profession"),
         )
         self.assertEqual(
             [rows for _, rows in execution.decision.estimated_intermediate_rows_by_step],
-            [2, 1, 1],
+            [2, 1],
         )
         self.assertEqual(
             run.answer["results"][0]["id"],
@@ -307,8 +447,8 @@ class CoRRelationalIntegrationTests(unittest.TestCase):
         self.assertEqual(terminal.path_result.emitted_ids, ("m.manager1", "m.manager2"))
         self.assertEqual(terminal.constrained_result.emitted_ids, ("m.manager1",))
         self.assertEqual(terminal.trace.validate(), [])
-        self.assertEqual(agent.execution_query_counts, [1, 2, 6])
-        self.assertEqual(len(adapter.calls), 9)
+        self.assertEqual(agent.execution_query_counts, [1, 2, 2])
+        self.assertEqual(len(adapter.calls), 5)
 
         eager_adapter = InMemoryGraphAdapter(triples)
         eager_counts = []
@@ -348,7 +488,7 @@ class CoRRelationalIntegrationTests(unittest.TestCase):
                 ["City One", "City Two"],
             ],
         )
-        self.assertEqual(run.agent.execution_query_counts, [1, 2, 3, 8])
+        self.assertEqual(run.agent.execution_query_counts, [1, 2, 3, 2])
         self.assertEqual(len(run.agent.executions), 4)
         self.assertEqual(
             [item["terminal_constraints_applied"] for item in run.answer["relational_execution"]["executions"]],
@@ -453,16 +593,22 @@ class CoRRelationalIntegrationTests(unittest.TestCase):
         self.assertEqual(answer["action"], "INCOMPLETE_EXECUTION")
         self.assertEqual(answer["results"], [])
         self.assertEqual(answer["relational_execution"]["state"], "inconsistent_snapshot")
+        consistency = answer["relational_execution"]["snapshot_consistency"]
+        self.assertEqual(consistency["status"], "mismatch")
+        self.assertEqual(consistency["reasoner_path_ids"], ["m.alice", "m.blair"])
+        self.assertEqual(consistency["terminal_path_ids"], ["m.alice", "m.blair"])
+        self.assertNotEqual(
+            consistency["path_seed_snapshot_sha256"],
+            consistency["terminal_snapshot_sha256"],
+        )
         self.assertEqual(
-            answer["relational_execution"]["snapshot_consistency"],
-            {
-                "status": "mismatch",
-                "reasoner_path_ids": ["m.alice", "m.blair"],
-                "terminal_path_ids": ["m.alice", "m.blair", "m.new"],
-            },
+            [call["relation_id"] for call in adapter.calls],
+            ["rel.employer"],
+            "a changed snapshot must be rejected before terminal constraint queries",
         )
         self.assertEqual(agent.direct_fallback_calls, 0)
         self.assertEqual(len(answer["relational_execution"]["executions"]), 2)
+        self.assertFalse(answer["relational_execution"]["executions"][1]["path_seed_reused"])
         self.assertEqual(agent.last_execution.trace.validate(), [])
 
     def test_path_compiler_preserves_each_cor_direction_and_answer_binding(self):
@@ -514,7 +660,7 @@ class CoRRelationalIntegrationTests(unittest.TestCase):
 
     def test_reproducible_report_is_json_safe_and_separates_synthetic_evidence(self):
         record = run_synthetic_demo()
-        self.assertEqual(record["schema"], "cor-relational-integration.v1")
+        self.assertEqual(record["schema"], "cor-relational-integration.v2")
         self.assertIn("not benchmark", record["evidence_scope"])
         self.assertEqual(
             record["candidate_reduction"],
@@ -566,18 +712,21 @@ class CoRRelationalIntegrationTests(unittest.TestCase):
         )
         self.assertEqual(duplicate_name_control["trace_validation_errors"], [])
         query_comparison = record["two_hop_query_cost_comparison"]
-        self.assertEqual(query_comparison["deferred_terminal_only"]["query_calls_by_cor_execution"], [1, 2, 6])
-        self.assertEqual(query_comparison["deferred_terminal_only"]["query_calls_total"], 9)
+        self.assertEqual(query_comparison["single_hop"]["terminal_only_query_calls_total"], 3)
+        self.assertEqual(query_comparison["single_hop"]["eager_query_calls_total"], 4)
+        self.assertEqual(query_comparison["single_hop"]["query_calls_avoided"], 1)
+        self.assertEqual(query_comparison["deferred_terminal_only"]["query_calls_by_cor_execution"], [1, 2, 2])
+        self.assertEqual(query_comparison["deferred_terminal_only"]["query_calls_total"], 5)
         self.assertEqual(query_comparison["eager_constraints_on_each_prefix"]["query_calls_by_prefix"], [4, 6])
         self.assertEqual(query_comparison["eager_constraints_on_each_prefix"]["query_calls_total"], 10)
-        self.assertEqual(query_comparison["query_calls_avoided"], 1)
+        self.assertEqual(query_comparison["query_calls_avoided"], 5)
         self.assertEqual(record["coR_control_flow_calls"]["terminal_constraint_execution"], 1)
         three_hop = record["three_hop_query_cost_comparison"]
-        self.assertEqual(three_hop["terminal_only"]["query_calls_by_cor_execution"], [1, 2, 3, 8])
-        self.assertEqual(three_hop["terminal_only"]["query_calls_total"], 14)
+        self.assertEqual(three_hop["terminal_only"]["query_calls_by_cor_execution"], [1, 2, 3, 2])
+        self.assertEqual(three_hop["terminal_only"]["query_calls_total"], 8)
         self.assertEqual(three_hop["eager_constraints_at_each_prefix"]["query_calls_by_prefix"], [4, 6, 8])
         self.assertEqual(three_hop["eager_constraints_at_each_prefix"]["query_calls_total"], 18)
-        self.assertEqual(three_hop["query_calls_avoided"], 4)
+        self.assertEqual(three_hop["query_calls_avoided"], 10)
         self.assertEqual(three_hop["terminal_only"]["answer_ids"], ["m.city1"])
         self.assertTrue(all(not item["trace_validation_errors"] for item in three_hop["execution_history"]))
         self.assertEqual(
@@ -585,13 +734,10 @@ class CoRRelationalIntegrationTests(unittest.TestCase):
             [
                 "case_start",
                 "execution_context",
-                "query_completed",
-                "terminal_selection",
                 "plan_decision",
                 "query_completed",
                 "query_completed",
                 "branch_merge",
-                "query_completed",
                 "branch_merge",
                 "terminal_selection",
                 "operational_accounting",

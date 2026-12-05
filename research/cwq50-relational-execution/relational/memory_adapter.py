@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import hashlib
+import json
 from types import MappingProxyType
 from typing import Iterable, Mapping
 
@@ -120,6 +122,21 @@ class InMemoryGraphAdapter:
         self.relation_row_counts: Mapping[str, int] = MappingProxyType(dict(sorted(counts.items())))
         self.row_limit = row_limit
         self.calls: list[dict[str, str]] = []
+
+    @property
+    def snapshot_sha256(self) -> str:
+        """Hash the current typed graph contents, including post-init mutations."""
+        canonical = [
+            {
+                "subject": triple.subject.to_dict(),
+                "relation_id": triple.relation_id,
+                "object": triple.object.to_dict(),
+            }
+            for triple in self.triples
+        ]
+        canonical.sort(key=lambda item: json.dumps(item, sort_keys=True, separators=(",", ":")))
+        payload = json.dumps(canonical, sort_keys=True, separators=(",", ":"))
+        return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
     @staticmethod
     def _bind(term: Variable | BindingValue, value: BindingValue, bindings: dict[str, BindingValue]) -> bool:

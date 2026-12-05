@@ -17,6 +17,19 @@ def uri(value: str) -> BindingValue:
 
 
 class InMemoryGraphAdapterTests(unittest.TestCase):
+    def test_snapshot_hash_is_order_independent_and_tracks_mutations(self):
+        triples = (
+            Triple(uri("m.a"), "rel.edge", uri("m.b")),
+            Triple(uri("m.b"), "rel.edge", uri("m.c")),
+        )
+        first = InMemoryGraphAdapter(triples)
+        reordered = InMemoryGraphAdapter(reversed(triples))
+
+        self.assertEqual(first.snapshot_sha256, reordered.snapshot_sha256)
+        original = first.snapshot_sha256
+        first.triples = (*first.triples, Triple(uri("m.c"), "rel.edge", uri("m.d")))
+        self.assertNotEqual(first.snapshot_sha256, original)
+
     def test_forward_reverse_constants_and_literal_types_are_matched(self):
         integer = BindingValue.literal("7", datatype="http://www.w3.org/2001/XMLSchema#integer")
         string = BindingValue.literal("7", datatype="http://www.w3.org/2001/XMLSchema#string")
