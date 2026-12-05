@@ -129,6 +129,32 @@ class CoRRelationalIntegrationTests(unittest.TestCase):
         self.assertEqual(run.agent.direct_fallback_calls, 0)
         self.assertEqual(_OfflineLLM.calls, 0)
 
+    def test_same_display_name_keeps_each_executor_approved_uri_binding(self):
+        run = build_synthetic_run(
+            run_id="synthetic-cor-duplicate-name-test-001",
+            answer_constraints=(
+                RelationAtom(
+                    Variable("answer", ValueKind.URI),
+                    "rel.nationality",
+                    BindingValue.uri("m.us"),
+                ),
+            ),
+            reasoning_answer_selection=("Shared Person",),
+            entity_names={
+                "m.alice": "Shared Person",
+                "m.blair": "Shared Person",
+                "m.cara": "Cara Example",
+            },
+        )
+        self.assertEqual(run.execution.constrained_result.emitted_ids, ("m.alice", "m.blair"))
+        self.assertEqual(
+            run.answer["results"],
+            [
+                {"id": "m.alice", "name": "Shared Person"},
+                {"id": "m.blair", "name": "Shared Person"},
+            ],
+        )
+
     def test_truncated_path_execution_suppresses_terminal_answers_in_cor_path(self):
         create_connection, socket_connect = _network_forbidden()
         with create_connection, socket_connect:
@@ -199,7 +225,9 @@ class CoRRelationalIntegrationTests(unittest.TestCase):
                 self.reasoning_candidates = list(target_entity_candidates)
                 self.reasoning_candidate_history.append(list(target_entity_candidates))
                 if len(relation_chain) == 1:
-                    return "Forward", "continue along manager relation", []
+                    if len(target_entity_candidates) == 2:
+                        return "Forward", "both synthetic employees remain available", []
+                    return "Stop", "prefix candidate was incorrectly narrowed", ["Alice Example"]
                 return "Stop", "terminal synthetic answer path", []
 
         triples = (
@@ -402,6 +430,13 @@ class CoRRelationalIntegrationTests(unittest.TestCase):
         self.assertEqual(empty_control["cor_answer_action"], "NO_RELATIONAL_ANSWER")
         self.assertEqual(empty_control["direct_generation_fallback_calls"], 0)
         self.assertEqual(empty_control["trace_validation_errors"], [])
+        duplicate_name_control = record["duplicate_name_control"]
+        self.assertEqual(duplicate_name_control["constraint_approved_ids"], ["m.alice", "m.blair"])
+        self.assertEqual(
+            [item["id"] for item in duplicate_name_control["cor_answer_results"]],
+            ["m.alice", "m.blair"],
+        )
+        self.assertEqual(duplicate_name_control["trace_validation_errors"], [])
         self.assertEqual(
             [event["event_type"] for event in record["trace"]],
             [

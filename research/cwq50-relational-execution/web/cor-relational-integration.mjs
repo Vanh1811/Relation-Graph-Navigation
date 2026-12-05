@@ -79,6 +79,21 @@ export function summarizeIntegration(record) {
   ) {
     throw new TypeError("A complete empty constrained result must stop without direct generation");
   }
+  const duplicateNames = record.duplicate_name_control;
+  const duplicateResultIds = (duplicateNames?.cor_answer_results ?? []).map((item) => item.id).filter(Boolean);
+  const duplicateDisplayNames = new Set((duplicateNames?.cor_answer_results ?? []).map((item) => item.name));
+  if (
+    duplicateNames?.cor_answer_action !== "Stop" ||
+    !Array.isArray(duplicateNames.selected_names) ||
+    !Array.isArray(duplicateNames.constraint_approved_ids) ||
+    !Array.isArray(duplicateNames.cor_answer_results) ||
+    duplicateResultIds.length < 2 ||
+    JSON.stringify(duplicateResultIds) !== JSON.stringify(duplicateNames.constraint_approved_ids) ||
+    duplicateDisplayNames.size !== 1 ||
+    duplicateNames.trace_validation_errors?.length
+  ) {
+    throw new TypeError("Same-name executor bindings must preserve each approved URI ID");
+  }
   const requests = record.external_request_counts;
   if (!requests || requiredRequestKeys.some((key) => requests[key] !== 0)) {
     throw new TypeError("This demonstration must remain fully offline");
@@ -101,6 +116,7 @@ export function summarizeIntegration(record) {
     approvedSelectionResultCount: selectionResultIds.length,
     emptyConstraintInputCount: emptyControl.path_candidate_ids.length,
     emptyConstraintOutputCount: emptyControl.emitted_ids.length,
+    duplicateDisplayNameBindingCount: duplicateResultIds.length,
     state: record.constrained_execution.state,
   };
 }
@@ -180,6 +196,16 @@ export function renderIntegration(container, record) {
   ));
   emptyResult.append(node("p", "caveat", "The adapter does not send this case to direct generation, so unsupported free-form answers cannot replace the empty relational result."));
   container.append(emptyResult);
+
+  const duplicateResult = node("section", "card card-content");
+  duplicateResult.append(node("h2", "", "Duplicate display names preserve IDs"));
+  duplicateResult.append(node(
+    "p",
+    "question",
+    `One selected display name resolves to ${summary.duplicateDisplayNameBindingCount} distinct executor-approved URI IDs.`,
+  ));
+  duplicateResult.append(node("p", "caveat", `IDs: ${record.duplicate_name_control.cor_answer_results.map((item) => item.id).join(", ")}`));
+  container.append(duplicateResult);
 
   const incomplete = node("section", "card card-content");
   incomplete.append(node("h2", "", "Incomplete path control"));

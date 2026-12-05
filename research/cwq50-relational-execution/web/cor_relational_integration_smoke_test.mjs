@@ -64,6 +64,16 @@ const sample = {
     direct_generation_fallback_calls: 0,
     trace_validation_errors: [],
   },
+  duplicate_name_control: {
+    selected_names: ["Shared Person"],
+    constraint_approved_ids: ["m.alice", "m.blair"],
+    cor_answer_action: "Stop",
+    cor_answer_results: [
+      { id: "m.alice", name: "Shared Person" },
+      { id: "m.blair", name: "Shared Person" },
+    ],
+    trace_validation_errors: [],
+  },
   external_request_counts: { openai: 0, graph: 0, sparql: 0 },
 };
 
@@ -86,6 +96,7 @@ test("summary shows the CoR path narrowed by complete typed constraints", () => 
     approvedSelectionResultCount: 1,
     emptyConstraintInputCount: 3,
     emptyConstraintOutputCount: 0,
+    duplicateDisplayNameBindingCount: 2,
     state: "complete",
   });
 });

@@ -43,6 +43,12 @@ The real CoR answer loop traverses `rel.employer` in reverse and `rel.manager` f
 
 The reasoning stub selects `Cara Example`, `Alice Example`, and an unknown name. The typed constraints approve only `m.alice`; the returned CoR result contains only that URI. A second fixture has a complete path with three candidates and a complete empty constraint result; CoR returns `NO_RELATIONAL_ANSWER` and makes no direct-generation call.
 
+A duplicate-name fixture gives `m.alice` and `m.blair` the same display name, selects that name once, and verifies that both executor-approved URI IDs survive in the answer. The selected name does not become a join key or collapse the typed bindings.
+
+## Archived cohort evidence availability
+
+The preserved `BASELINE_01_COVERAGE.md` records **0/50** saved CoR predictions, **0/50** TGAR predictions, and **0/50** diagnostic traces for the frozen CWQ-50 IDs across the audited historical result directories. The local `offline-replay/` bundle is explicitly a separate mixed Fresh50 diagnostic. The frozen-only inference projection referenced by the archived cohort notes is absent from this checkout. The combined `datasets/cwq/cwq.json` file was not opened because it may contain records outside the authorized development cohort. Therefore no exact-cohort offline replay can be run from the currently available local artifacts.
+
 Every fixture uses fixed synthetic triples and deterministic method overrides. Tests forbid socket connections in the integration cases. The reported execution context records zero OpenAI/model, graph, SPARQL, token, and cost requests.
 
 ## Exact checks
@@ -53,9 +59,9 @@ Every fixture uses fixed synthetic triples and deterministic method overrides. T
 - The `test_trace_contract.py` suite — **18/18 passed**.
 - The `test_request_budget.py` suite — **4/4 passed**.
 - The `test_relational_demo.py` suite — **14/14 passed**.
-- `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=research/cwq50-relational-execution:. python3 -m unittest discover -s research/cwq50-relational-execution/tests -p 'test_cor_relational_integration.py' -q` — **11/11 passed** after the answer-selection milestone.
+- `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=research/cwq50-relational-execution:. python3 -m unittest discover -s research/cwq50-relational-execution/tests -p 'test_cor_relational_integration.py' -q` — **12/12 passed** after the duplicate-name binding check.
 - `node --check` for both relational demo modules — **passed**.
-- `node --test research/cwq50-relational-execution/web/cor_relational_integration_smoke_test.mjs` — **5/5 passed** after adding selection and empty-result validation.
+- `node --test research/cwq50-relational-execution/web/cor_relational_integration_smoke_test.mjs` — **5/5 passed** after adding selection, empty-result, and duplicate-name validation.
 - `node --test research/cwq50-relational-execution/web/relational_demo_smoke_test.mjs` — **6/6 passed**.
 - `python3 -m diagnostics.offline_cor_integration --output /private/tmp/cor-relational-integration-final-review.json` — **passed**; the web summary validator read the generated record and confirmed 3→1 output, the plan order, and both incomplete controls. The file was created outside the repository.
 
@@ -67,4 +73,4 @@ This verifies control flow and typed joins on synthetic in-memory triples. Relat
 
 ## Next authorized work
 
-Audit the preserved local archives for usable frozen CWQ-50 relation chains and output evidence. If suitable archived inputs exist, run a deterministic offline replay without changing cohort IDs or gold answers; keep Fresh50 separate. Continue without live OpenAI or SPARQL calls.
+Defer answer-predicate execution until CoR chooses a terminal path, then measure query counts on a deterministic synthetic multi-hop graph. Preserve path candidates at every Forward/Stop decision and complete traces. Do not make live OpenAI/SPARQL calls.

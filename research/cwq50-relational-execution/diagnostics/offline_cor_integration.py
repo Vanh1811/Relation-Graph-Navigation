@@ -181,6 +181,7 @@ def build_synthetic_run(
     run_id: str = "synthetic-cor-run-001",
     answer_constraints: tuple[RelationAtom, ...] | None = None,
     reasoning_answer_selection: tuple[str, ...] = (),
+    entity_names: dict[str, str] | None = None,
 ) -> SyntheticCoRRun:
     """Execute a company-to-employee path with two answer-side constraints."""
     triples = (
@@ -207,6 +208,8 @@ def build_synthetic_run(
         "m.blair": "Blair Example",
         "m.cara": "Cara Example",
     }
+    if entity_names is not None:
+        names = dict(entity_names)
     agent = OfflineConstrainedCoRAgent(
         adapter=adapter,
         entity_names=names,
@@ -359,6 +362,25 @@ def run_synthetic_demo() -> dict[str, object]:
         or empty_trace_errors
     ):
         raise AssertionError("complete empty constraints must return no answer without generation fallback")
+    duplicate_name = build_synthetic_run(
+        run_id="synthetic-cor-duplicate-name-001",
+        answer_constraints=(
+            RelationAtom(
+                Variable("answer", ValueKind.URI),
+                "rel.nationality",
+                _uri("m.us"),
+            ),
+        ),
+        reasoning_answer_selection=("Shared Person",),
+        entity_names={
+            "m.alice": "Shared Person",
+            "m.blair": "Shared Person",
+            "m.cara": "Cara Example",
+        },
+    )
+    duplicate_ids = [item["id"] for item in duplicate_name.answer.get("results", [])]
+    if duplicate_ids != ["m.alice", "m.blair"]:
+        raise AssertionError("same-name executor bindings must retain their distinct URI IDs")
     return {
         "schema": "cor-relational-integration.v1",
         "evidence_scope": "deterministic synthetic graph; not benchmark or accuracy evidence",
@@ -423,6 +445,13 @@ def run_synthetic_demo() -> dict[str, object]:
             "cor_answer_results": empty.answer.get("results", []),
             "direct_generation_fallback_calls": empty.agent.direct_fallback_calls,
             "trace_validation_errors": empty_trace_errors,
+        },
+        "duplicate_name_control": {
+            "selected_names": list(duplicate_name.agent.reasoning_answer_selection),
+            "constraint_approved_ids": list(duplicate_name.execution.constrained_result.emitted_ids),
+            "cor_answer_action": duplicate_name.answer.get("action"),
+            "cor_answer_results": duplicate_name.answer.get("results", []),
+            "trace_validation_errors": duplicate_name.execution.trace.validate(),
         },
         "coR_control_flow_calls": complete_control_flow_calls,
         "external_request_counts": {"openai": 0, "graph": 0, "sparql": 0},

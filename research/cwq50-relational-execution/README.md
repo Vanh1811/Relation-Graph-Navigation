@@ -78,4 +78,6 @@ On the complete synthetic graph, the CoR path returns **3** candidates to reason
 
 The answer-selection control returns only executor-approved IDs even when the reasoning stub also selects a candidate that fails the constraints and an unknown name. A complete empty constraint result returns `NO_RELATIONAL_ANSWER` without direct generation.
 
+A duplicate-display-name control verifies that one selected name can still preserve both distinct executor-approved URI IDs. The preserved baseline coverage report records no saved CoR/TGAR predictions or traces for the frozen CWQ-50. The local replay bundle is Fresh50-only and remains separate; the combined CWQ dataset was not opened for this audit.
+
 The separate historical `test_i41_runtime.py` depends on a pinned snapshot absent from this checkout and is not part of these focused checks. The synthetic integration establishes control-flow and typed-constraint behavior only; it is not a CWQ/Fresh50 accuracy or cost result.
