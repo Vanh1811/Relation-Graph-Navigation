@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { gunzipSync } from "node:zlib";
 import test from "node:test";
 import {
+  buildFourConstraintTableRows,
   validateFourConstraintFeedback,
   validateFourConstraintTraceArchive,
 } from "./cor-four-constraint-feedback.mjs";
@@ -23,6 +24,9 @@ test("page identifies the synthetic four-constraint experiment and trace verifie
 
 test("three overlap profiles show path, adaptive, and estimator-pass results", () => {
   const data = validateFourConstraintFeedback(record);
+  assert.deepEqual(buildFourConstraintTableRows(data)[0], [
+    "gain", "20 / 40 / 30", 112, 72, -40, "2 → 4", "6 / 6",
+  ]);
   assert.deepEqual(
     ["feedback_gain", "feedback_neutral", "feedback_tie"].map((profile) => [
       data.scenarios[`${profile}_path_conditioned_cap6`].terminal_returned_rows,
@@ -32,6 +36,14 @@ test("three overlap profiles show path, adaptive, and estimator-pass results", (
   );
   assert.equal(data.scenarios.feedback_gain_path_conditioned_cap6.estimator_graph_passes, 2);
   assert.equal(data.scenarios.feedback_gain_iterative_feedback_cap6.estimator_graph_passes, 4);
+  assert.deepEqual(
+    [
+      data.profiles.feedback_gain.profession_in_department,
+      data.profiles.feedback_gain.nationality_in_department,
+      data.profiles.feedback_gain.region_in_department,
+    ],
+    [20, 40, 30],
+  );
   assert.deepEqual(
     data.scenarios.feedback_gain_iterative_feedback_cap6.adaptive_replan_by_step.map((step) => step.input_row_count),
     [512, 50, 20, 1],
@@ -69,6 +81,9 @@ test("browser validators reject changed results and external-request claims", as
   const changed = structuredClone(record);
   changed.scenarios.feedback_gain_iterative_feedback_cap6.terminal_returned_rows += 1;
   assert.throws(() => validateFourConstraintFeedback(changed), /returned-row comparison/);
+  const changedOverlap = structuredClone(record);
+  changedOverlap.profiles.feedback_gain.region_in_department += 1;
+  assert.throws(() => validateFourConstraintFeedback(changedOverlap), /overlap or profile summary/);
   assert.throws(
     () => validateFourConstraintFeedback({ ...record, external_requests: { graph: 1, openai: 0, sparql: 0 } }),
     /synthetic and offline/,

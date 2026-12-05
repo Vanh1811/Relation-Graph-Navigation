@@ -63,9 +63,25 @@ export function validateFourConstraintFeedback(record) {
     feedback_neutral: [214, 64, 64],
     feedback_tie: [235, 95, 95],
   };
+  const expectedOverlaps = {
+    feedback_gain: [20, 40, 30],
+    feedback_neutral: [35, 10, 20],
+    feedback_tie: [15, 15, 15],
+  };
   for (const [profile, expected] of Object.entries(expectedRows)) {
     const actual = STRATEGIES.map((strategy) => record.scenarios[scenarioKey(profile, strategy)].terminal_returned_rows);
     if (!same(actual, expected)) throw new TypeError(`${profile} returned-row comparison is inconsistent`);
+    const profileSummary = record.profiles?.[profile];
+    if (
+      !profileSummary ||
+      !same([
+        profileSummary.profession_in_department,
+        profileSummary.nationality_in_department,
+        profileSummary.region_in_department,
+      ], expectedOverlaps[profile]) ||
+      profileSummary.path_conditioned_rows !== expected[1] ||
+      profileSummary.iterative_rows !== expected[2]
+    ) throw new TypeError(`${profile} overlap or profile summary is inconsistent`);
   }
 
   const gainPath = record.scenarios.feedback_gain_path_conditioned_cap6;
@@ -90,23 +106,29 @@ export function validateFourConstraintFeedback(record) {
   return record;
 }
 
-function renderSummary(record) {
-  const tbody = document.querySelector("#four-results");
-  tbody.replaceChildren();
-  for (const profile of PROFILES) {
+export function buildFourConstraintTableRows(record) {
+  return PROFILES.map((profile) => {
     const path = record.scenarios[scenarioKey(profile, "path_conditioned")];
     const iterative = record.scenarios[scenarioKey(profile, "iterative_feedback")];
-    const overlap = path.overlap_counts;
-    const row = node("tr");
-    for (const value of [
+    const overlap = record.profiles[profile];
+    return [
       profile.replace("feedback_", ""),
       `${overlap.profession_in_department} / ${overlap.nationality_in_department} / ${overlap.region_in_department}`,
       path.terminal_returned_rows,
       iterative.terminal_returned_rows,
-      `${iterative.terminal_returned_rows - path.terminal_returned_rows}`,
+      iterative.terminal_returned_rows - path.terminal_returned_rows,
       `${path.estimator_graph_passes} → ${iterative.estimator_graph_passes}`,
       `${path.transport_dispatches} / ${iterative.transport_dispatches}`,
-    ]) row.append(node("td", "", value));
+    ];
+  });
+}
+
+function renderSummary(record) {
+  const tbody = document.querySelector("#four-results");
+  tbody.replaceChildren();
+  for (const values of buildFourConstraintTableRows(record)) {
+    const row = node("tr");
+    for (const value of values) row.append(node("td", "", value));
     tbody.append(row);
   }
 
