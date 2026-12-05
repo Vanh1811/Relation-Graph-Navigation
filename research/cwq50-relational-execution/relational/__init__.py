@@ -17,6 +17,7 @@ from .planner import (
     JoinSelectionStepEvidence,
     optimize_conjunction,
 )
+from .sparql_adapter import RelationalSparqlAdapter, SparqlRenderingError, SparqlResultError
 
 __all__ = [
     "And",
@@ -37,12 +38,15 @@ __all__ = [
     "PlanValidationError",
     "QueryAdapter",
     "QueryResponse",
+    "RelationalSparqlAdapter",
     "RelationAtom",
     "RelationalExecutor",
     "RelationalPlan",
     "ValueKind",
     "Variable",
     "Triple",
+    "SparqlRenderingError",
+    "SparqlResultError",
     "optimize_conjunction",
     "relation_atom_key",
 ]

@@ -65,11 +65,20 @@ Every fixture uses fixed synthetic triples and deterministic method overrides. T
 
 The seed-reuse differential suite generates all **14** forward/reverse direction patterns across one-, two-, and three-hop paths. It compares typed row multisets from the seeded terminal join to a nested full-path-plus-constraints reference evaluator, checks that source path query/row IDs survive, and validates both traces. The fixtures include duplicate input triples and a lexical `7` literal with the wrong datatype. Separate controls distinguish a complete empty join from a truncated constraint response that observes a candidate but emits none.
 
+### KGBackend SPARQL adapter: mocked end-to-end contract
+
+`relational/sparql_adapter.py` implements the executor's atom-query interface against the repository's `KGBackend` formatting, URI-normalization, and `execute_sparql_with_meta` contract. It renders direction-aware `SELECT DISTINCT` patterns, safely serializes typed constants, parses URI and literal bindings without collapsing datatype or language, and asks for one row beyond its retention cap. A returned lookahead row marks the response `TRUNCATED`; timeout, partial, failed, unknown, and malformed responses remain non-complete. Invalid relation syntax is rejected before the transport is invoked.
+
+The offline executor fixture passes two path rows (`m.alice`, `m.bob`) through a mocked SPARQL JSON transport, joins a second relation atom on the typed `answer` variable, and emits only `m.alice`. The final binding retains both query IDs. A separate capped response observes `m.a`, reports `TRUNCATED`, and produces no emitted answer. Other fixtures cover Freebase and Wikidata prefixed nodes, reverse direction, escaped typed literals, language literals, duplicate response rows, constant-only atoms, transport timeouts, and malformed bindings. All transport calls are injected test functions; no SPARQL client is constructed.
+
+The current `KGBackend.execute_sparql_with_meta` contract does not expose an exact total-row count or a stable graph snapshot token. The adapter's lookahead detects its own configured cap when an extra row is returned, but these tests cannot rule out an endpoint-side silent cap or prove snapshot consistency across multiple live atom requests. The CoR path-seed reuse remains validated only with the snapshot-hashing in-memory adapter; no live backend integration or remote completeness claim is made.
+
 ## Exact checks
 
 - From `research/cwq50-relational-execution`: `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=.:../.. python3 -m unittest discover -s tests -p 'test_relational_*.py' -q` — **46/46 passed**.
 - From `research/cwq50-relational-execution`: `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=.:../.. python3 -m unittest tests.test_relational_executor tests.test_memory_adapter tests.test_cor_relational_integration -q` — **51/51 passed**, including typed seed lineage, one-/two-/three-hop comparisons, incomplete execution, compiled-path mismatch, graph-snapshot rejection, and legacy adapter compatibility.
 - From `research/cwq50-relational-execution`: `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=.:../.. python3 -m unittest tests.test_relational_differential -q` — **3/3 passed**; `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=.:../.. python3 -m unittest tests.test_join_planner tests.test_trace_contract tests.test_request_budget -q` — **40/40 passed**; `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=.:../.. python3 -m unittest tests.test_relational_demo -q` — **14/14 passed**.
+- From `research/cwq50-relational-execution`: `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=.:../.. python3 -m unittest tests.test_sparql_adapter -q` — **14/14 passed**; the combined executor, memory-adapter, CoR integration, and SPARQL adapter suite — **65/65 passed**.
 - `node --check web/cor-relational-integration.mjs` and `node --test web/cor_relational_integration_smoke_test.mjs` — **passed**, 8/8. `node --check web/relational-demo.mjs` and `node --test web/relational_demo_smoke_test.mjs` — **passed**, 6/6.
 - `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=.:../.. python3 -m diagnostics.offline_cor_integration --output /private/tmp/cor-relational-seed-reuse-v2.json` — **passed**; `summarizeIntegration` accepted the generated `cor-relational-integration.v2` record. It reports **3 vs 4**, **5 vs 10**, and **8 vs 18** one-, two-, and three-hop calls, with answer parity. The changed-snapshot run has prefix/terminal calls `[1, 0]` and rejects the stale seed. Output stayed outside the repository.
 - `git diff --check` — **passed**.
@@ -82,4 +91,4 @@ This verifies control flow and typed joins on hand-authored and deterministicall
 
 ## Next authorized work
 
-Implement a production-style `QueryAdapter` over the existing `KGBackend` contract with deterministic query rendering, typed SPARQL result parsing, cap/timeout completeness mapping, and injected mock transport tests. Do not construct a real SPARQL client or send a request; keep the frozen cohort unchanged.
+Run the real CoR answer loop against a fixed mock `KGBackend` JSON transport. Generalize the offline bridge only where the adapter contract supports it, and fail closed on path-seed reuse when no stable backend snapshot token exists. Keep every request mocked and the frozen cohort unchanged.
