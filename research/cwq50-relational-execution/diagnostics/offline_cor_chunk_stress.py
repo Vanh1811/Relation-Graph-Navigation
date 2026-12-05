@@ -47,10 +47,20 @@ class CoRChunkStressRun:
     attempt_limit: int
 
 
-def _fixture() -> tuple[tuple[Triple, ...], tuple[RelationAtom, ...], dict[str, str]]:
+def _fixture(
+    *,
+    candidate_count: int = PATH_CANDIDATE_COUNT,
+    decoy_count_per_predicate: int = DECOY_COUNT_PER_PREDICATE,
+) -> tuple[tuple[Triple, ...], tuple[RelationAtom, ...], dict[str, str]]:
+    if type(candidate_count) is not int or not 1 <= candidate_count <= VALUES_ROW_LIMIT * VALUES_CHUNK_LIMIT:
+        raise ValueError("candidate_count must fit the configured one-to-two VALUES chunks")
+    if type(decoy_count_per_predicate) is not int or decoy_count_per_predicate < 0:
+        raise ValueError("decoy_count_per_predicate must be a nonnegative integer")
+    us_candidate_count = (candidate_count * 200 + PATH_CANDIDATE_COUNT - 1) // PATH_CANDIDATE_COUNT
+    actor_candidate_count = (candidate_count * 128 + PATH_CANDIDATE_COUNT - 1) // PATH_CANDIDATE_COUNT
     triples = [
         Triple(_uri(f"m.seed{index:04d}"), "rel.employer", _uri("m.acme"))
-        for index in range(PATH_CANDIDATE_COUNT)
+        for index in range(candidate_count)
     ]
     # The transport returns this identical edge twice; answer candidates stay unique.
     triples.append(Triple(_uri("m.seed0000"), "rel.employer", _uri("m.acme")))
@@ -58,25 +68,25 @@ def _fixture() -> tuple[tuple[Triple, ...], tuple[RelationAtom, ...], dict[str, 
         Triple(
             _uri(f"m.seed{index:04d}"),
             "rel.nationality",
-            _uri("m.us" if index < 200 else "m.ca"),
+            _uri("m.us" if index < us_candidate_count else "m.ca"),
         )
-        for index in range(PATH_CANDIDATE_COUNT)
+        for index in range(candidate_count)
     )
     triples.extend(
         Triple(_uri(f"m.nat_decoy{index:05d}"), "rel.nationality", _uri("m.us"))
-        for index in range(DECOY_COUNT_PER_PREDICATE)
+        for index in range(decoy_count_per_predicate)
     )
     triples.extend(
         Triple(
             _uri(f"m.seed{index:04d}"),
             "rel.profession",
-            _uri("m.actor" if index < 128 else "m.musician"),
+            _uri("m.actor" if index < actor_candidate_count else "m.musician"),
         )
-        for index in range(PATH_CANDIDATE_COUNT)
+        for index in range(candidate_count)
     )
     triples.extend(
         Triple(_uri(f"m.prof_decoy{index:05d}"), "rel.profession", _uri("m.actor"))
-        for index in range(DECOY_COUNT_PER_PREDICATE)
+        for index in range(decoy_count_per_predicate)
     )
     answer = Variable("answer", ValueKind.URI)
     constraints = (
@@ -85,7 +95,7 @@ def _fixture() -> tuple[tuple[Triple, ...], tuple[RelationAtom, ...], dict[str, 
     )
     names = {
         f"m.seed{index:04d}": f"Seed {index:04d}"
-        for index in range(PATH_CANDIDATE_COUNT)
+        for index in range(candidate_count)
     }
     return tuple(triples), constraints, names
 
@@ -95,6 +105,8 @@ def build_cor_chunk_stress_run(
     binding_pushdown: bool,
     attempt_limit: int,
     run_id: str,
+    candidate_count: int = PATH_CANDIDATE_COUNT,
+    decoy_count_per_predicate: int = DECOY_COUNT_PER_PREDICATE,
 ) -> CoRChunkStressRun:
     """Run one CoRAgent answer with a shared cap and a deterministic large graph."""
     if type(binding_pushdown) is not bool:
@@ -104,7 +116,10 @@ def build_cor_chunk_stress_run(
     if not isinstance(run_id, str) or not run_id.strip():
         raise ValueError("run_id must be non-empty")
 
-    triples, constraints, names = _fixture()
+    triples, constraints, names = _fixture(
+        candidate_count=candidate_count,
+        decoy_count_per_predicate=decoy_count_per_predicate,
+    )
     usage = Usage(sparql_attempts=attempt_limit)
     budget = RequestBudget(
         total=usage,

@@ -70,6 +70,16 @@ Open `/web/cor-budget.html` to see the same shared request gate inside the repos
 
 Open `/web/cor-chunk-stress.html` for the above-bound end-to-end comparison. With 257 path candidates and the same five-call cap, chunked `VALUES` returns **328** local terminal rows versus **1,352** for the unbound fallback (**75.74% fewer**) while using **4 vs 3** mock transport calls. Both complete runs preserve the same **128** answer IDs and path lineage. At cap three, a later terminal request is denied before dispatch and CoR emits no answer. The page fetches compact summary data first and loads the complete trace record only on request; these counts are not endpoint scan, latency, cost, or accuracy results.
 
+Open `/web/cor-chunk-sensitivity.html` for the **15-point candidate/decoy sweep** through the same CoR loop. It varies 128–512 path candidates around the 256-row VALUES boundary and 0, 128, or 512 decoy rows per terminal predicate, with a fixed five-call cap. All 15 pairs expose every path candidate to reasoning and preserve answer IDs, answer-row multiplicity, path-lineage shape, and validated path/constraint traces. With zero decoys, chunking removes no local rows and above-bound sets add one or two calls. With 512 decoys per predicate, local returned rows fall by **60.99–86.20%**, depending on candidate count. These synthetic results locate a fixture tradeoff; they do not establish endpoint cost or benchmark gains.
+
+Reproduce the sweep from `research/cwq50-relational-execution` with a new output path (the generator refuses to overwrite):
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=.:../.. \
+  python3 -m diagnostics.offline_cor_sensitivity \
+  --output /private/tmp/cor-chunk-sensitivity.v1.json
+```
+
 ## Offline checks
 
 Run the focused suite from the repository root:

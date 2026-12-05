@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>CoR chunking sensitivity sweep</title>
+    <link rel="stylesheet" href="./relational-demo.css">
+  </head>
+  <body>
+    <header class="demo-header">
+      <a class="back-link" href="./cor-chunk-stress.html">← Above-bound CoR stress test</a>
+      <p class="eyebrow">Offline sensitivity sweep · actual CoR answer loop</p>
+      <h1>When does chunked VALUES help?</h1>
+      <p class="lede">Fifteen deterministic fixture settings vary path candidates around the 256-row boundary and unrelated matches on each terminal predicate.</p>
+    </header>
+
+    <main class="demo-shell">
+      <section class="boundary" aria-labelledby="boundary-title">
+        <div class="boundary-mark" aria-hidden="true">SYNTHETIC</div>
+        <div>
+          <h2 id="boundary-title">Local fixture measurements only</h2>
+          <p>Each pair runs the repository's CoR answer loop twice under the same five-call cap: once with unbound terminal atoms and once with typed chunked VALUES. No cohort, labels, holdouts, model API, or graph service is used.</p>
+        </div>
+      </section>
+
+      <p id="sensitivity-status" class="status" role="status">Loading sensitivity evidence…</p>
+      <div id="sensitivity-error" class="error" role="alert" hidden></div>
+
+      <section aria-labelledby="results-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Fixed request cap · answer and lineage parity</p>
+            <h2 id="results-title">Candidate count × decoy rows</h2>
+          </div>
+          <span class="scope-pill">128–512 candidates · 0/128/512 decoys</span>
+        </div>
+        <div id="sensitivity-summary" class="comparison-card"></div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Path candidates</th>
+                <th>Decoys per predicate</th>
+                <th>Unbound rows</th>
+                <th>Chunked rows</th>
+                <th>Fewer rows</th>
+                <th>Calls unbound → chunked</th>
+                <th>Extra calls</th>
+                <th>Answers</th>
+                <th>Execution evidence</th>
+              </tr>
+            </thead>
+            <tbody id="sensitivity-results"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <footer class="demo-footer">
+      <span>Reproduce with diagnostics/offline_cor_sensitivity.py</span>
+      <span>Fixture row counts are not endpoint-cost or benchmark results</span>
+    </footer>
+    <script type="module" src="./cor-chunk-sensitivity.mjs"></script>
+  </body>
+</html>
