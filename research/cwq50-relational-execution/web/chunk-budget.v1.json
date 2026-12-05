@@ -27,6 +27,7 @@
           "outcome": "denied_before_dispatch",
           "query_sha256": "2483a56ddf6e3846a029f442079540ed0924389c336ade77e2a7f720215b0e3f",
           "request_id": "offline-sparql-0001",
+          "reservation_made": false,
           "service": "sparql"
         }
       ],
@@ -267,6 +268,7 @@
           "outcome": "completed",
           "query_sha256": "2483a56ddf6e3846a029f442079540ed0924389c336ade77e2a7f720215b0e3f",
           "request_id": "offline-sparql-0001",
+          "reservation_made": true,
           "service": "sparql"
         },
         {
@@ -275,6 +277,7 @@
           "outcome": "completed",
           "query_sha256": "05e45af501abf065f7ab609e0a6d344e5a23e270d45edea29bb72d8acd9e319d",
           "request_id": "offline-sparql-0002",
+          "reservation_made": true,
           "service": "sparql"
         },
         {
@@ -283,6 +286,7 @@
           "outcome": "denied_before_dispatch",
           "query_sha256": "74fc7b8115f60561f2c85e72b7fe4eb253607154398dec51af55d6c1626ef3cc",
           "request_id": "offline-sparql-0003",
+          "reservation_made": false,
           "service": "sparql"
         }
       ],
@@ -1633,6 +1637,7 @@
           "outcome": "completed",
           "query_sha256": "2483a56ddf6e3846a029f442079540ed0924389c336ade77e2a7f720215b0e3f",
           "request_id": "offline-sparql-0001",
+          "reservation_made": true,
           "service": "sparql"
         },
         {
@@ -1641,6 +1646,7 @@
           "outcome": "completed",
           "query_sha256": "05e45af501abf065f7ab609e0a6d344e5a23e270d45edea29bb72d8acd9e319d",
           "request_id": "offline-sparql-0002",
+          "reservation_made": true,
           "service": "sparql"
         },
         {
@@ -1649,6 +1655,7 @@
           "outcome": "completed",
           "query_sha256": "74fc7b8115f60561f2c85e72b7fe4eb253607154398dec51af55d6c1626ef3cc",
           "request_id": "offline-sparql-0003",
+          "reservation_made": true,
           "service": "sparql"
         },
         {
@@ -1657,6 +1664,7 @@
           "outcome": "completed",
           "query_sha256": "ddf0420b69a1fc2a3faa7c9013c6e611bda427bf6e8385713eadcbdaf860c78e",
           "request_id": "offline-sparql-0004",
+          "reservation_made": true,
           "service": "sparql"
         }
       ],

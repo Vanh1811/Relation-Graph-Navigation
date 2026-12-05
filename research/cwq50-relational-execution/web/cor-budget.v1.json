@@ -1,0 +1,4505 @@
+{
+  "dataset_scope": "synthetic_only; no CWQ, Fresh50, gold labels, or holdouts",
+  "external_requests": {
+    "graph": 0,
+    "openai": 0,
+    "sparql": 0
+  },
+  "fixture": {
+    "max_values_rows_per_chunk": 1,
+    "path_candidates": 3,
+    "planned_chunks_for_first_terminal_atom": 3,
+    "terminal_constraints": [
+      "rel.nationality",
+      "rel.profession"
+    ]
+  },
+  "scenarios": [
+    {
+      "answer_ids": [
+        "m.alice"
+      ],
+      "approved_constraint_ids": [
+        "m.alice"
+      ],
+      "attempt_limit": null,
+      "constraint_state": "complete",
+      "denied_dispatches": 0,
+      "direct_fallback_calls": 0,
+      "execution_query_counts": [
+        1,
+        2
+      ],
+      "execution_traces": [
+        [
+          {
+            "cohort_hash": "synthetic-fixtures-v1",
+            "config_hash": "2495513bd0cd0de5eb09179c6d185d7086d64b8d6c1193114b2400e05de99819",
+            "dataset": "synthetic_cor_relational_fixture",
+            "event_id": "synthetic-cor-budget-unlimited-execution-1:synthetic-cor-constraint-case-001:000001",
+            "event_type": "case_start",
+            "method": "cor_with_typed_relational_executor",
+            "question_id": "synthetic-cor-constraint-case-001",
+            "run_id": "synthetic-cor-budget-unlimited-execution-1",
+            "sequence_no": 1,
+            "source_component": "trace_recorder",
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "trace_schema_version": "cwq50.trace.v1"
+          },
+          {
+            "adapter_snapshot_sha256": "14585fba233ab8140589b27ae9f13f19c2105bbd6f862e2376a28e22557c7e3d",
+            "answer_constraint_count": 0,
+            "baseline_path_candidate_ids": [
+              "m.alice",
+              "m.blair",
+              "m.cara"
+            ],
+            "baseline_path_query_count": 1,
+            "baseline_path_state": "complete",
+            "benchmark_evaluation": false,
+            "cohort_hash": "synthetic-fixtures-v1",
+            "config_hash": "2495513bd0cd0de5eb09179c6d185d7086d64b8d6c1193114b2400e05de99819",
+            "constrained_query_count": 1,
+            "dataset": "synthetic_cor_relational_fixture",
+            "event_id": "synthetic-cor-budget-unlimited-execution-1:synthetic-cor-constraint-case-001:000002",
+            "event_type": "execution_context",
+            "execution_source": "injected_sparql_json_transport",
+            "external_graph_requests": 0,
+            "external_model_requests": 0,
+            "integration_point": "CoRAgent.answer.entity_search",
+            "method": "cor_with_typed_relational_executor",
+            "path_query_count_this_call": 1,
+            "path_seed_execution_plan_sha256": "f63054cfe2e3dcb46ecf4164cd13f95c9d2ef659625b9aec2622f9619646f2da",
+            "path_seed_provided": false,
+            "path_seed_reused": false,
+            "path_seed_row_count": 3,
+            "path_seed_snapshot_sha256": "14585fba233ab8140589b27ae9f13f19c2105bbd6f862e2376a28e22557c7e3d",
+            "path_seed_source_plan_sha256": "f63054cfe2e3dcb46ecf4164cd13f95c9d2ef659625b9aec2622f9619646f2da",
+            "path_seed_source_query_ids": [
+              "q-2cd78a56d62408b0be962925"
+            ],
+            "path_seed_source_row_ids": [
+              "r-52a5cf34823d2402eefd21a2",
+              "r-6511d4618ad8caa39c4190df",
+              "r-0134481cf8187499001ff020"
+            ],
+            "question_id": "synthetic-cor-constraint-case-001",
+            "run_id": "synthetic-cor-budget-unlimited-execution-1",
+            "sequence_no": 2,
+            "snapshot_consistent": null,
+            "terminal_constraints_applied": false,
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "total_adapter_query_count": 1,
+            "trace_schema_version": "cwq50.trace.v1"
+          },
+          {
+            "atom_order": [
+              "13f10650935023287612817f464619526a4a0cd3f9fac6916e9d3f9878fa5e04"
+            ],
+            "candidate_selection_by_step": [
+              {
+                "candidates": [
+                  {
+                    "atom_key": "13f10650935023287612817f464619526a4a0cd3f9fac6916e9d3f9878fa5e04",
+                    "atom_row_estimate": null,
+                    "atom_variables": [
+                      "answer"
+                    ],
+                    "degree_priority": 0,
+                    "estimate_mode": null,
+                    "estimated_join_rows": null,
+                    "frequency_estimate": null,
+                    "relation_id": "rel.employer",
+                    "selected": true,
+                    "selection_key": [
+                      0,
+                      1,
+                      0,
+                      0
+                    ],
+                    "shared_variables": [],
+                    "source_plan_index": 0
+                  }
+                ],
+                "input_rows_estimate": null,
+                "selection_rule": "seed_most_connected_then_smallest_atom_row_estimate",
+                "step_index": 0
+              }
+            ],
+            "cohort_hash": "synthetic-fixtures-v1",
+            "config_hash": "2495513bd0cd0de5eb09179c6d185d7086d64b8d6c1193114b2400e05de99819",
+            "dataset": "synthetic_cor_relational_fixture",
+            "distinct_count_hints_by_atom": {},
+            "estimated_distinct_counts_by_atom_step": [
+              {
+                "atom_key": "13f10650935023287612817f464619526a4a0cd3f9fac6916e9d3f9878fa5e04",
+                "distinct_counts": {}
+              }
+            ],
+            "estimated_intermediate_rows_by_atom": [
+              {
+                "atom_key": "13f10650935023287612817f464619526a4a0cd3f9fac6916e9d3f9878fa5e04",
+                "estimated_rows": null
+              }
+            ],
+            "event_id": "synthetic-cor-budget-unlimited-execution-1:synthetic-cor-constraint-case-001:000003",
+            "event_type": "plan_decision",
+            "frequency_estimates_by_atom_step": [],
+            "hint_source": "none",
+            "method": "cor_with_typed_relational_executor",
+            "planner": "connectivity_cardinality_frequency_v1",
+            "question_id": "synthetic-cor-constraint-case-001",
+            "relation_order": [
+              "rel.employer"
+            ],
+            "row_count_hints_by_atom": {
+              "13f10650935023287612817f464619526a4a0cd3f9fac6916e9d3f9878fa5e04": null
+            },
+            "run_id": "synthetic-cor-budget-unlimited-execution-1",
+            "selected_plan_sha256": "f63054cfe2e3dcb46ecf4164cd13f95c9d2ef659625b9aec2622f9619646f2da",
+            "sequence_no": 3,
+            "source_component": "cor_relational_bridge",
+            "source_plan_sha256": "f63054cfe2e3dcb46ecf4164cd13f95c9d2ef659625b9aec2622f9619646f2da",
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "trace_schema_version": "cwq50.trace.v1"
+          },
+          {
+            "binding_pushdown": {
+              "applied": false,
+              "input_row_count": 0,
+              "reason": "no_complete_binding_input",
+              "strategy": "unbound_atom_query",
+              "unique_binding_count": 0,
+              "variables": []
+            },
+            "branch_id": "b-6c9c912807dfe4b59c7fa1fd",
+            "candidate_provenance": [
+              {
+                "binding_row_ids": [
+                  "r-52a5cf34823d2402eefd21a2"
+                ],
+                "binding_variable": "answer",
+                "branch_id": "b-6c9c912807dfe4b59c7fa1fd",
+                "entity_id": "m.alice",
+                "entity_type": null,
+                "label": null,
+                "producing_query_ids": [
+                  "q-2cd78a56d62408b0be962925"
+                ]
+              },
+              {
+                "binding_row_ids": [
+                  "r-6511d4618ad8caa39c4190df"
+                ],
+                "binding_variable": "answer",
+                "branch_id": "b-6c9c912807dfe4b59c7fa1fd",
+                "entity_id": "m.blair",
+                "entity_type": null,
+                "label": null,
+                "producing_query_ids": [
+                  "q-2cd78a56d62408b0be962925"
+                ]
+              },
+              {
+                "binding_row_ids": [
+                  "r-0134481cf8187499001ff020"
+                ],
+                "binding_variable": "answer",
+                "branch_id": "b-6c9c912807dfe4b59c7fa1fd",
+                "entity_id": "m.cara",
+                "entity_type": null,
+                "label": null,
+                "producing_query_ids": [
+                  "q-2cd78a56d62408b0be962925"
+                ]
+              }
+            ],
+            "captured_row_count": 3,
+            "cohort_hash": "synthetic-fixtures-v1",
+            "completeness": {
+              "digest_scope": "returned_rows",
+              "failure_reason": null,
+              "limit": 1000,
+              "retry_count": 0,
+              "row_set_sha256": "167929c7e7740c8759a87bc85dad5c72da98e0f525f3ea3108a2b3f6e2dca8f6",
+              "source_state": "complete",
+              "state": "complete",
+              "timed_out": false
+            },
+            "config_hash": "2495513bd0cd0de5eb09179c6d185d7086d64b8d6c1193114b2400e05de99819",
+            "dataset": "synthetic_cor_relational_fixture",
+            "dispatch_evidence": null,
+            "event_id": "synthetic-cor-budget-unlimited-execution-1:synthetic-cor-constraint-case-001:000004",
+            "event_type": "query_completed",
+            "method": "cor_with_typed_relational_executor",
+            "parent_query_id": null,
+            "plan_sha256": "f63054cfe2e3dcb46ecf4164cd13f95c9d2ef659625b9aec2622f9619646f2da",
+            "query_id": "q-2cd78a56d62408b0be962925",
+            "question_id": "synthetic-cor-constraint-case-001",
+            "relation_ids": [
+              {
+                "direction": "tail_to_head",
+                "relation_id": "rel.employer"
+              }
+            ],
+            "request_outcome": "completed",
+            "returned_row_count": 3,
+            "returned_row_ids": [
+              "r-52a5cf34823d2402eefd21a2",
+              "r-6511d4618ad8caa39c4190df",
+              "r-0134481cf8187499001ff020"
+            ],
+            "returned_rows": [
+              {
+                "bindings": {
+                  "answer": {
+                    "datatype": null,
+                    "kind": "uri",
+                    "language": null,
+                    "value": "m.alice"
+                  }
+                },
+                "branch_ids": [
+                  "b-6c9c912807dfe4b59c7fa1fd"
+                ],
+                "row_id": "r-52a5cf34823d2402eefd21a2",
+                "source_query_ids": [
+                  "q-2cd78a56d62408b0be962925"
+                ],
+                "source_row_ids": [
+                  "r-52a5cf34823d2402eefd21a2"
+                ]
+              },
+              {
+                "bindings": {
+                  "answer": {
+                    "datatype": null,
+                    "kind": "uri",
+                    "language": null,
+                    "value": "m.blair"
+                  }
+                },
+                "branch_ids": [
+                  "b-6c9c912807dfe4b59c7fa1fd"
+                ],
+                "row_id": "r-6511d4618ad8caa39c4190df",
+                "source_query_ids": [
+                  "q-2cd78a56d62408b0be962925"
+                ],
+                "source_row_ids": [
+                  "r-6511d4618ad8caa39c4190df"
+                ]
+              },
+              {
+                "bindings": {
+                  "answer": {
+                    "datatype": null,
+                    "kind": "uri",
+                    "language": null,
+                    "value": "m.cara"
+                  }
+                },
+                "branch_ids": [
+                  "b-6c9c912807dfe4b59c7fa1fd"
+                ],
+                "row_id": "r-0134481cf8187499001ff020",
+                "source_query_ids": [
+                  "q-2cd78a56d62408b0be962925"
+                ],
+                "source_row_ids": [
+                  "r-0134481cf8187499001ff020"
+                ]
+              }
+            ],
+            "run_id": "synthetic-cor-budget-unlimited-execution-1",
+            "sequence_no": 4,
+            "source_component": "relational_executor",
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "trace_schema_version": "cwq50.trace.v1"
+          },
+          {
+            "cohort_hash": "synthetic-fixtures-v1",
+            "completeness": {
+              "source_state": "complete",
+              "state": "complete"
+            },
+            "config_hash": "2495513bd0cd0de5eb09179c6d185d7086d64b8d6c1193114b2400e05de99819",
+            "dataset": "synthetic_cor_relational_fixture",
+            "emitted_ids": [
+              "m.alice",
+              "m.blair",
+              "m.cara"
+            ],
+            "emitted_values": [
+              {
+                "query_ids": [
+                  "q-2cd78a56d62408b0be962925"
+                ],
+                "row_ids": [
+                  "r-52a5cf34823d2402eefd21a2"
+                ],
+                "value": {
+                  "datatype": null,
+                  "kind": "uri",
+                  "language": null,
+                  "value": "m.alice"
+                }
+              },
+              {
+                "query_ids": [
+                  "q-2cd78a56d62408b0be962925"
+                ],
+                "row_ids": [
+                  "r-6511d4618ad8caa39c4190df"
+                ],
+                "value": {
+                  "datatype": null,
+                  "kind": "uri",
+                  "language": null,
+                  "value": "m.blair"
+                }
+              },
+              {
+                "query_ids": [
+                  "q-2cd78a56d62408b0be962925"
+                ],
+                "row_ids": [
+                  "r-0134481cf8187499001ff020"
+                ],
+                "value": {
+                  "datatype": null,
+                  "kind": "uri",
+                  "language": null,
+                  "value": "m.cara"
+                }
+              }
+            ],
+            "event_id": "synthetic-cor-budget-unlimited-execution-1:synthetic-cor-constraint-case-001:000005",
+            "event_type": "terminal_selection",
+            "input_candidate_ids": [
+              "m.alice",
+              "m.blair",
+              "m.cara"
+            ],
+            "method": "cor_with_typed_relational_executor",
+            "observed_values": [
+              {
+                "query_ids": [
+                  "q-2cd78a56d62408b0be962925"
+                ],
+                "row_ids": [
+                  "r-52a5cf34823d2402eefd21a2"
+                ],
+                "value": {
+                  "datatype": null,
+                  "kind": "uri",
+                  "language": null,
+                  "value": "m.alice"
+                }
+              },
+              {
+                "query_ids": [
+                  "q-2cd78a56d62408b0be962925"
+                ],
+                "row_ids": [
+                  "r-6511d4618ad8caa39c4190df"
+                ],
+                "value": {
+                  "datatype": null,
+                  "kind": "uri",
+                  "language": null,
+                  "value": "m.blair"
+                }
+              },
+              {
+                "query_ids": [
+                  "q-2cd78a56d62408b0be962925"
+                ],
+                "row_ids": [
+                  "r-0134481cf8187499001ff020"
+                ],
+                "value": {
+                  "datatype": null,
+                  "kind": "uri",
+                  "language": null,
+                  "value": "m.cara"
+                }
+              }
+            ],
+            "plan_sha256": "f63054cfe2e3dcb46ecf4164cd13f95c9d2ef659625b9aec2622f9619646f2da",
+            "question_id": "synthetic-cor-constraint-case-001",
+            "run_id": "synthetic-cor-budget-unlimited-execution-1",
+            "selected_ids": [
+              "m.alice",
+              "m.blair",
+              "m.cara"
+            ],
+            "sequence_no": 5,
+            "serialization_error": null,
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "trace_schema_version": "cwq50.trace.v1",
+            "transformations": [
+              {
+                "operation": "typed_answer_emission",
+                "status": "complete"
+              }
+            ]
+          },
+          {
+            "cohort_hash": "synthetic-fixtures-v1",
+            "config_hash": "2495513bd0cd0de5eb09179c6d185d7086d64b8d6c1193114b2400e05de99819",
+            "cost_source": "synthetic_no_external_requests",
+            "cost_usd": 0.0,
+            "dataset": "synthetic_cor_relational_fixture",
+            "event_id": "synthetic-cor-budget-unlimited-execution-1:synthetic-cor-constraint-case-001:000006",
+            "event_type": "operational_accounting",
+            "input_tokens": 0,
+            "latency_ms": 0.0,
+            "llm_requests": 0,
+            "method": "cor_with_typed_relational_executor",
+            "output_tokens": 0,
+            "question_id": "synthetic-cor-constraint-case-001",
+            "retries": 0,
+            "run_id": "synthetic-cor-budget-unlimited-execution-1",
+            "sequence_no": 6,
+            "sparql_attempts": 0,
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "trace_schema_version": "cwq50.trace.v1"
+          },
+          {
+            "cohort_hash": "synthetic-fixtures-v1",
+            "config_hash": "2495513bd0cd0de5eb09179c6d185d7086d64b8d6c1193114b2400e05de99819",
+            "dataset": "synthetic_cor_relational_fixture",
+            "dropped_event_count": 0,
+            "event_id": "synthetic-cor-budget-unlimited-execution-1:synthetic-cor-constraint-case-001:000007",
+            "event_type": "case_end",
+            "method": "cor_with_typed_relational_executor",
+            "observation_error": null,
+            "question_id": "synthetic-cor-constraint-case-001",
+            "run_id": "synthetic-cor-budget-unlimited-execution-1",
+            "sequence_no": 7,
+            "terminal_status": "complete",
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "trace_schema_version": "cwq50.trace.v1"
+          }
+        ],
+        [
+          {
+            "cohort_hash": "synthetic-fixtures-v1",
+            "config_hash": "f80cba53a1cd2198a2659e8293c7b72e86bb2054e3c31e5e4af2fe94a451cbf9",
+            "dataset": "synthetic_cor_relational_fixture",
+            "event_id": "synthetic-cor-budget-unlimited-execution-2:synthetic-cor-constraint-case-001:000001",
+            "event_type": "case_start",
+            "method": "cor_with_typed_relational_executor",
+            "question_id": "synthetic-cor-constraint-case-001",
+            "run_id": "synthetic-cor-budget-unlimited-execution-2",
+            "sequence_no": 1,
+            "source_component": "trace_recorder",
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "trace_schema_version": "cwq50.trace.v1"
+          },
+          {
+            "adapter_snapshot_sha256": "14585fba233ab8140589b27ae9f13f19c2105bbd6f862e2376a28e22557c7e3d",
+            "answer_constraint_count": 2,
+            "baseline_path_candidate_ids": [
+              "m.alice",
+              "m.blair",
+              "m.cara"
+            ],
+            "baseline_path_query_count": 1,
+            "baseline_path_state": "complete",
+            "benchmark_evaluation": false,
+            "cohort_hash": "synthetic-fixtures-v1",
+            "config_hash": "f80cba53a1cd2198a2659e8293c7b72e86bb2054e3c31e5e4af2fe94a451cbf9",
+            "constrained_query_count": 2,
+            "dataset": "synthetic_cor_relational_fixture",
+            "event_id": "synthetic-cor-budget-unlimited-execution-2:synthetic-cor-constraint-case-001:000002",
+            "event_type": "execution_context",
+            "execution_source": "injected_sparql_json_transport",
+            "external_graph_requests": 0,
+            "external_model_requests": 0,
+            "integration_point": "CoRAgent.answer.entity_search",
+            "method": "cor_with_typed_relational_executor",
+            "path_query_count_this_call": 0,
+            "path_seed_execution_plan_sha256": "f63054cfe2e3dcb46ecf4164cd13f95c9d2ef659625b9aec2622f9619646f2da",
+            "path_seed_provided": true,
+            "path_seed_reused": true,
+            "path_seed_row_count": 3,
+            "path_seed_snapshot_sha256": "14585fba233ab8140589b27ae9f13f19c2105bbd6f862e2376a28e22557c7e3d",
+            "path_seed_source_plan_sha256": "f63054cfe2e3dcb46ecf4164cd13f95c9d2ef659625b9aec2622f9619646f2da",
+            "path_seed_source_query_ids": [
+              "q-2cd78a56d62408b0be962925"
+            ],
+            "path_seed_source_row_ids": [
+              "r-52a5cf34823d2402eefd21a2",
+              "r-6511d4618ad8caa39c4190df",
+              "r-0134481cf8187499001ff020"
+            ],
+            "question_id": "synthetic-cor-constraint-case-001",
+            "run_id": "synthetic-cor-budget-unlimited-execution-2",
+            "sequence_no": 2,
+            "snapshot_consistent": true,
+            "terminal_constraints_applied": true,
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "total_adapter_query_count": 2,
+            "trace_schema_version": "cwq50.trace.v1"
+          },
+          {
+            "atom_order": [
+              "002e30552d14ab54a70bd4807c69a8d73715672bdebe552c2dd1943179eab4a5",
+              "7a0f1ca294350022d19e165d32a332f043119df5ab3f25d461b6bb39e36883f7"
+            ],
+            "candidate_selection_by_step": [
+              {
+                "candidates": [
+                  {
+                    "atom_key": "002e30552d14ab54a70bd4807c69a8d73715672bdebe552c2dd1943179eab4a5",
+                    "atom_row_estimate": null,
+                    "atom_variables": [
+                      "answer"
+                    ],
+                    "degree_priority": 1,
+                    "estimate_mode": null,
+                    "estimated_join_rows": null,
+                    "frequency_estimate": null,
+                    "relation_id": "rel.nationality",
+                    "selected": true,
+                    "selection_key": [
+                      -1,
+                      1,
+                      0,
+                      0
+                    ],
+                    "shared_variables": [],
+                    "source_plan_index": 0
+                  },
+                  {
+                    "atom_key": "7a0f1ca294350022d19e165d32a332f043119df5ab3f25d461b6bb39e36883f7",
+                    "atom_row_estimate": null,
+                    "atom_variables": [
+                      "answer"
+                    ],
+                    "degree_priority": 1,
+                    "estimate_mode": null,
+                    "estimated_join_rows": null,
+                    "frequency_estimate": null,
+                    "relation_id": "rel.profession",
+                    "selected": false,
+                    "selection_key": [
+                      -1,
+                      1,
+                      0,
+                      1
+                    ],
+                    "shared_variables": [],
+                    "source_plan_index": 1
+                  }
+                ],
+                "input_rows_estimate": null,
+                "selection_rule": "seed_most_connected_then_smallest_atom_row_estimate",
+                "step_index": 0
+              },
+              {
+                "candidates": [
+                  {
+                    "atom_key": "7a0f1ca294350022d19e165d32a332f043119df5ab3f25d461b6bb39e36883f7",
+                    "atom_row_estimate": null,
+                    "atom_variables": [
+                      "answer"
+                    ],
+                    "degree_priority": 1,
+                    "estimate_mode": "unknown_row_estimate",
+                    "estimated_join_rows": null,
+                    "frequency_estimate": {
+                      "atom_key": "7a0f1ca294350022d19e165d32a332f043119df5ab3f25d461b6bb39e36883f7",
+                      "candidate_frequency_sha256": null,
+                      "candidate_frequency_value_count": null,
+                      "candidate_row_count": null,
+                      "estimated_rows": null,
+                      "left_frequency_sha256": null,
+                      "left_frequency_value_count": null,
+                      "left_row_count": null,
+                      "matching_frequency_value_count": null,
+                      "mode": "unknown_row_estimate",
+                      "shared_variables": [
+                        "answer"
+                      ]
+                    },
+                    "relation_id": "rel.profession",
+                    "selected": true,
+                    "selection_key": [
+                      1,
+                      0,
+                      -1,
+                      1,
+                      0,
+                      1
+                    ],
+                    "shared_variables": [
+                      "answer"
+                    ],
+                    "source_plan_index": 1
+                  }
+                ],
+                "input_rows_estimate": null,
+                "selection_rule": "connected_smallest_join_estimate_then_more_shared_variables_then_atom_row_estimate",
+                "step_index": 1
+              }
+            ],
+            "cohort_hash": "synthetic-fixtures-v1",
+            "config_hash": "f80cba53a1cd2198a2659e8293c7b72e86bb2054e3c31e5e4af2fe94a451cbf9",
+            "dataset": "synthetic_cor_relational_fixture",
+            "distinct_count_hints_by_atom": {},
+            "estimated_distinct_counts_by_atom_step": [
+              {
+                "atom_key": "002e30552d14ab54a70bd4807c69a8d73715672bdebe552c2dd1943179eab4a5",
+                "distinct_counts": {}
+              },
+              {
+                "atom_key": "7a0f1ca294350022d19e165d32a332f043119df5ab3f25d461b6bb39e36883f7",
+                "distinct_counts": {}
+              }
+            ],
+            "estimated_intermediate_rows_by_atom": [
+              {
+                "atom_key": "002e30552d14ab54a70bd4807c69a8d73715672bdebe552c2dd1943179eab4a5",
+                "estimated_rows": null
+              },
+              {
+                "atom_key": "7a0f1ca294350022d19e165d32a332f043119df5ab3f25d461b6bb39e36883f7",
+                "estimated_rows": null
+              }
+            ],
+            "event_id": "synthetic-cor-budget-unlimited-execution-2:synthetic-cor-constraint-case-001:000003",
+            "event_type": "plan_decision",
+            "frequency_estimates_by_atom_step": [
+              {
+                "atom_key": "7a0f1ca294350022d19e165d32a332f043119df5ab3f25d461b6bb39e36883f7",
+                "candidate_frequency_sha256": null,
+                "candidate_frequency_value_count": null,
+                "candidate_row_count": null,
+                "estimated_rows": null,
+                "left_frequency_sha256": null,
+                "left_frequency_value_count": null,
+                "left_row_count": null,
+                "matching_frequency_value_count": null,
+                "mode": "unknown_row_estimate",
+                "shared_variables": [
+                  "answer"
+                ]
+              }
+            ],
+            "hint_source": "none",
+            "method": "cor_with_typed_relational_executor",
+            "planner": "connectivity_cardinality_frequency_v1",
+            "question_id": "synthetic-cor-constraint-case-001",
+            "relation_order": [
+              "rel.nationality",
+              "rel.profession"
+            ],
+            "row_count_hints_by_atom": {
+              "002e30552d14ab54a70bd4807c69a8d73715672bdebe552c2dd1943179eab4a5": null,
+              "7a0f1ca294350022d19e165d32a332f043119df5ab3f25d461b6bb39e36883f7": null
+            },
+            "run_id": "synthetic-cor-budget-unlimited-execution-2",
+            "selected_plan_sha256": "63a0f10c4d7c6eb9cc3a2bcef62b8dd13c4294292f670a6a382ea08d08620822",
+            "sequence_no": 3,
+            "source_component": "cor_relational_bridge",
+            "source_plan_sha256": "63a0f10c4d7c6eb9cc3a2bcef62b8dd13c4294292f670a6a382ea08d08620822",
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "trace_schema_version": "cwq50.trace.v1"
+          },
+          {
+            "binding_pushdown": {
+              "applied": true,
+              "input_row_count": 3,
+              "max_values_chunks": 1,
+              "max_values_rows": 256,
+              "planned_chunk_count": 1,
+              "reason": null,
+              "strategy": "typed_values",
+              "unique_binding_count": 3,
+              "variables": [
+                "answer"
+              ]
+            },
+            "branch_id": "b-0d2d4773ca2c8538619e0c32",
+            "candidate_provenance": [
+              {
+                "binding_row_ids": [
+                  "r-b51c23182209fca56b17ea8f"
+                ],
+                "binding_variable": "answer",
+                "branch_id": "b-0d2d4773ca2c8538619e0c32",
+                "entity_id": "m.alice",
+                "entity_type": null,
+                "label": null,
+                "producing_query_ids": [
+                  "q-e83d7a6df23d36a26569f8bf"
+                ]
+              },
+              {
+                "binding_row_ids": [
+                  "r-31d74cf3ade142c86f212464"
+                ],
+                "binding_variable": "answer",
+                "branch_id": "b-0d2d4773ca2c8538619e0c32",
+                "entity_id": "m.blair",
+                "entity_type": null,
+                "label": null,
+                "producing_query_ids": [
+                  "q-e83d7a6df23d36a26569f8bf"
+                ]
+              }
+            ],
+            "captured_row_count": 2,
+            "cohort_hash": "synthetic-fixtures-v1",
+            "completeness": {
+              "digest_scope": "returned_rows",
+              "failure_reason": null,
+              "limit": 1000,
+              "retry_count": 0,
+              "row_set_sha256": "e9f12dd57a82a035541b186fc527e28628eda1907620177adfb914100ce3ec09",
+              "source_state": "complete",
+              "state": "complete",
+              "timed_out": false
+            },
+            "config_hash": "f80cba53a1cd2198a2659e8293c7b72e86bb2054e3c31e5e4af2fe94a451cbf9",
+            "dataset": "synthetic_cor_relational_fixture",
+            "dispatch_evidence": null,
+            "event_id": "synthetic-cor-budget-unlimited-execution-2:synthetic-cor-constraint-case-001:000004",
+            "event_type": "query_completed",
+            "method": "cor_with_typed_relational_executor",
+            "parent_query_id": null,
+            "plan_sha256": "63a0f10c4d7c6eb9cc3a2bcef62b8dd13c4294292f670a6a382ea08d08620822",
+            "query_id": "q-e83d7a6df23d36a26569f8bf",
+            "question_id": "synthetic-cor-constraint-case-001",
+            "relation_ids": [
+              {
+                "direction": "head_to_tail",
+                "relation_id": "rel.nationality"
+              }
+            ],
+            "request_outcome": "completed",
+            "returned_row_count": 2,
+            "returned_row_ids": [
+              "r-b51c23182209fca56b17ea8f",
+              "r-31d74cf3ade142c86f212464"
+            ],
+            "returned_rows": [
+              {
+                "bindings": {
+                  "answer": {
+                    "datatype": null,
+                    "kind": "uri",
+                    "language": null,
+                    "value": "m.alice"
+                  }
+                },
+                "branch_ids": [
+                  "b-0d2d4773ca2c8538619e0c32"
+                ],
+                "row_id": "r-b51c23182209fca56b17ea8f",
+                "source_query_ids": [
+                  "q-e83d7a6df23d36a26569f8bf"
+                ],
+                "source_row_ids": [
+                  "r-b51c23182209fca56b17ea8f"
+                ]
+              },
+              {
+                "bindings": {
+                  "answer": {
+                    "datatype": null,
+                    "kind": "uri",
+                    "language": null,
+                    "value": "m.blair"
+                  }
+                },
+                "branch_ids": [
+                  "b-0d2d4773ca2c8538619e0c32"
+                ],
+                "row_id": "r-31d74cf3ade142c86f212464",
+                "source_query_ids": [
+                  "q-e83d7a6df23d36a26569f8bf"
+                ],
+                "source_row_ids": [
+                  "r-31d74cf3ade142c86f212464"
+                ]
+              }
+            ],
+            "run_id": "synthetic-cor-budget-unlimited-execution-2",
+            "sequence_no": 4,
+            "source_component": "relational_executor",
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "trace_schema_version": "cwq50.trace.v1"
+          },
+          {
+            "binding_pushdown": {
+              "applied": true,
+              "input_row_count": 2,
+              "max_values_chunks": 1,
+              "max_values_rows": 256,
+              "planned_chunk_count": 1,
+              "reason": null,
+              "strategy": "typed_values",
+              "unique_binding_count": 2,
+              "variables": [
+                "answer"
+              ]
+            },
+            "branch_id": "b-0c492f1351a6be5940178090",
+            "candidate_provenance": [
+              {
+                "binding_row_ids": [
+                  "r-4a5bc87d70d5d81ca26b27c6"
+                ],
+                "binding_variable": "answer",
+                "branch_id": "b-0c492f1351a6be5940178090",
+                "entity_id": "m.alice",
+                "entity_type": null,
+                "label": null,
+                "producing_query_ids": [
+                  "q-198ac40fb81fdab287a8331c"
+                ]
+              }
+            ],
+            "captured_row_count": 1,
+            "cohort_hash": "synthetic-fixtures-v1",
+            "completeness": {
+              "digest_scope": "returned_rows",
+              "failure_reason": null,
+              "limit": 1000,
+              "retry_count": 0,
+              "row_set_sha256": "93d7e52e415de856b0e063ead2b9c83c44efacb4ef4ac7f37b013ac1381402a6",
+              "source_state": "complete",
+              "state": "complete",
+              "timed_out": false
+            },
+            "config_hash": "f80cba53a1cd2198a2659e8293c7b72e86bb2054e3c31e5e4af2fe94a451cbf9",
+            "dataset": "synthetic_cor_relational_fixture",
+            "dispatch_evidence": null,
+            "event_id": "synthetic-cor-budget-unlimited-execution-2:synthetic-cor-constraint-case-001:000005",
+            "event_type": "query_completed",
+            "method": "cor_with_typed_relational_executor",
+            "parent_query_id": null,
+            "plan_sha256": "63a0f10c4d7c6eb9cc3a2bcef62b8dd13c4294292f670a6a382ea08d08620822",
+            "query_id": "q-198ac40fb81fdab287a8331c",
+            "question_id": "synthetic-cor-constraint-case-001",
+            "relation_ids": [
+              {
+                "direction": "head_to_tail",
+                "relation_id": "rel.profession"
+              }
+            ],
+            "request_outcome": "completed",
+            "returned_row_count": 1,
+            "returned_row_ids": [
+              "r-4a5bc87d70d5d81ca26b27c6"
+            ],
+            "returned_rows": [
+              {
+                "bindings": {
+                  "answer": {
+                    "datatype": null,
+                    "kind": "uri",
+                    "language": null,
+                    "value": "m.alice"
+                  }
+                },
+                "branch_ids": [
+                  "b-0c492f1351a6be5940178090"
+                ],
+                "row_id": "r-4a5bc87d70d5d81ca26b27c6",
+                "source_query_ids": [
+                  "q-198ac40fb81fdab287a8331c"
+                ],
+                "source_row_ids": [
+                  "r-4a5bc87d70d5d81ca26b27c6"
+                ]
+              }
+            ],
+            "run_id": "synthetic-cor-budget-unlimited-execution-2",
+            "sequence_no": 5,
+            "source_component": "relational_executor",
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "trace_schema_version": "cwq50.trace.v1"
+          },
+          {
+            "cohort_hash": "synthetic-fixtures-v1",
+            "completeness": {
+              "child_states": {
+                "b-0c492f1351a6be5940178090": "complete",
+                "b-0d2d4773ca2c8538619e0c32": "complete"
+              },
+              "input_rows_scope": "complete",
+              "skipped_branch_reasons": {},
+              "source_state": "complete",
+              "state": "complete",
+              "truncated": false
+            },
+            "config_hash": "f80cba53a1cd2198a2659e8293c7b72e86bb2054e3c31e5e4af2fe94a451cbf9",
+            "dataset": "synthetic_cor_relational_fixture",
+            "elimination_evidence": {
+              "bucket_pair_count": 1,
+              "candidate_pair_count": 2,
+              "eliminated_pair_count": 1,
+              "key_probe_count": 2,
+              "matched_pair_count": 1,
+              "matched_pairs": [
+                {
+                  "left_row_id": "r-b51c23182209fca56b17ea8f",
+                  "output_row_id": "r-05b8a36d6d30450d2c236663",
+                  "right_row_id": "r-4a5bc87d70d5d81ca26b27c6"
+                }
+              ],
+              "mode": "exact_shared_key_partitions",
+              "pairwise_elimination_records": false,
+              "partitions": [
+                {
+                  "left_row_ids": [
+                    "r-b51c23182209fca56b17ea8f"
+                  ],
+                  "right_row_ids": [
+                    "r-4a5bc87d70d5d81ca26b27c6"
+                  ],
+                  "shared_values": [
+                    {
+                      "value": {
+                        "datatype": null,
+                        "kind": "uri",
+                        "language": null,
+                        "value": "m.alice"
+                      },
+                      "variable": "answer"
+                    }
+                  ]
+                },
+                {
+                  "left_row_ids": [
+                    "r-31d74cf3ade142c86f212464"
+                  ],
+                  "right_row_ids": [],
+                  "shared_values": [
+                    {
+                      "value": {
+                        "datatype": null,
+                        "kind": "uri",
+                        "language": null,
+                        "value": "m.blair"
+                      },
+                      "variable": "answer"
+                    }
+                  ]
+                }
+              ],
+              "reason": "JOIN_KEY_MISMATCH",
+              "schema": "relational-join-evidence.v1",
+              "unmatched_left_row_ids": [
+                "r-31d74cf3ade142c86f212464"
+              ],
+              "unmatched_right_row_ids": []
+            },
+            "eliminations": [],
+            "event_id": "synthetic-cor-budget-unlimited-execution-2:synthetic-cor-constraint-case-001:000006",
+            "event_type": "branch_merge",
+            "input_row_counts": {
+              "b-0c492f1351a6be5940178090": 1,
+              "b-0d2d4773ca2c8538619e0c32": 2
+            },
+            "input_rows": {
+              "b-0c492f1351a6be5940178090": [
+                {
+                  "bindings": {
+                    "answer": {
+                      "datatype": null,
+                      "kind": "uri",
+                      "language": null,
+                      "value": "m.alice"
+                    }
+                  },
+                  "branch_ids": [
+                    "b-0c492f1351a6be5940178090"
+                  ],
+                  "row_id": "r-4a5bc87d70d5d81ca26b27c6",
+                  "source_query_ids": [
+                    "q-198ac40fb81fdab287a8331c"
+                  ],
+                  "source_row_ids": [
+                    "r-4a5bc87d70d5d81ca26b27c6"
+                  ]
+                }
+              ],
+              "b-0d2d4773ca2c8538619e0c32": [
+                {
+                  "bindings": {
+                    "answer": {
+                      "datatype": null,
+                      "kind": "uri",
+                      "language": null,
+                      "value": "m.alice"
+                    }
+                  },
+                  "branch_ids": [
+                    "b-0d2d4773ca2c8538619e0c32"
+                  ],
+                  "row_id": "r-b51c23182209fca56b17ea8f",
+                  "source_query_ids": [
+                    "q-e83d7a6df23d36a26569f8bf"
+                  ],
+                  "source_row_ids": [
+                    "r-b51c23182209fca56b17ea8f"
+                  ]
+                },
+                {
+                  "bindings": {
+                    "answer": {
+                      "datatype": null,
+                      "kind": "uri",
+                      "language": null,
+                      "value": "m.blair"
+                    }
+                  },
+                  "branch_ids": [
+                    "b-0d2d4773ca2c8538619e0c32"
+                  ],
+                  "row_id": "r-31d74cf3ade142c86f212464",
+                  "source_query_ids": [
+                    "q-e83d7a6df23d36a26569f8bf"
+                  ],
+                  "source_row_ids": [
+                    "r-31d74cf3ade142c86f212464"
+                  ]
+                }
+              ]
+            },
+            "join_keys": [
+              "answer"
+            ],
+            "merge_id": "m-bd712f737df31d8a8e06d5d9",
+            "method": "cor_with_typed_relational_executor",
+            "operator": "AND",
+            "output_row_count": 1,
+            "output_rows": [
+              {
+                "bindings": {
+                  "answer": {
+                    "datatype": null,
+                    "kind": "uri",
+                    "language": null,
+                    "value": "m.alice"
+                  }
+                },
+                "branch_ids": [
+                  "b-0d2d4773ca2c8538619e0c32",
+                  "b-0c492f1351a6be5940178090"
+                ],
+                "row_id": "r-05b8a36d6d30450d2c236663",
+                "source_query_ids": [
+                  "q-e83d7a6df23d36a26569f8bf",
+                  "q-198ac40fb81fdab287a8331c"
+                ],
+                "source_row_ids": [
+                  "r-b51c23182209fca56b17ea8f",
+                  "r-4a5bc87d70d5d81ca26b27c6"
+                ]
+              }
+            ],
+            "question_id": "synthetic-cor-constraint-case-001",
+            "run_id": "synthetic-cor-budget-unlimited-execution-2",
+            "sequence_no": 6,
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "trace_schema_version": "cwq50.trace.v1"
+          },
+          {
+            "cohort_hash": "synthetic-fixtures-v1",
+            "completeness": {
+              "child_states": {
+                "b-4d747d0e0725c3217f67688f": "complete",
+                "b-fcb1204b7b809b40255dd261": "complete"
+              },
+              "input_rows_scope": "complete",
+              "skipped_branch_reasons": {},
+              "source_state": "complete",
+              "state": "complete",
+              "truncated": false
+            },
+            "config_hash": "f80cba53a1cd2198a2659e8293c7b72e86bb2054e3c31e5e4af2fe94a451cbf9",
+            "dataset": "synthetic_cor_relational_fixture",
+            "elimination_evidence": {
+              "bucket_pair_count": 1,
+              "candidate_pair_count": 3,
+              "eliminated_pair_count": 2,
+              "key_probe_count": 3,
+              "matched_pair_count": 1,
+              "matched_pairs": [
+                {
+                  "left_row_id": "r-52a5cf34823d2402eefd21a2",
+                  "output_row_id": "r-336a78ef11eb070cd52ab486",
+                  "right_row_id": "r-05b8a36d6d30450d2c236663"
+                }
+              ],
+              "mode": "exact_shared_key_partitions",
+              "pairwise_elimination_records": false,
+              "partitions": [
+                {
+                  "left_row_ids": [
+                    "r-52a5cf34823d2402eefd21a2"
+                  ],
+                  "right_row_ids": [
+                    "r-05b8a36d6d30450d2c236663"
+                  ],
+                  "shared_values": [
+                    {
+                      "value": {
+                        "datatype": null,
+                        "kind": "uri",
+                        "language": null,
+                        "value": "m.alice"
+                      },
+                      "variable": "answer"
+                    }
+                  ]
+                },
+                {
+                  "left_row_ids": [
+                    "r-6511d4618ad8caa39c4190df"
+                  ],
+                  "right_row_ids": [],
+                  "shared_values": [
+                    {
+                      "value": {
+                        "datatype": null,
+                        "kind": "uri",
+                        "language": null,
+                        "value": "m.blair"
+                      },
+                      "variable": "answer"
+                    }
+                  ]
+                },
+                {
+                  "left_row_ids": [
+                    "r-0134481cf8187499001ff020"
+                  ],
+                  "right_row_ids": [],
+                  "shared_values": [
+                    {
+                      "value": {
+                        "datatype": null,
+                        "kind": "uri",
+                        "language": null,
+                        "value": "m.cara"
+                      },
+                      "variable": "answer"
+                    }
+                  ]
+                }
+              ],
+              "reason": "JOIN_KEY_MISMATCH",
+              "schema": "relational-join-evidence.v1",
+              "unmatched_left_row_ids": [
+                "r-6511d4618ad8caa39c4190df",
+                "r-0134481cf8187499001ff020"
+              ],
+              "unmatched_right_row_ids": []
+            },
+            "eliminations": [],
+            "event_id": "synthetic-cor-budget-unlimited-execution-2:synthetic-cor-constraint-case-001:000007",
+            "event_type": "branch_merge",
+            "input_row_counts": {
+              "b-4d747d0e0725c3217f67688f": 1,
+              "b-fcb1204b7b809b40255dd261": 3
+            },
+            "input_rows": {
+              "b-4d747d0e0725c3217f67688f": [
+                {
+                  "bindings": {
+                    "answer": {
+                      "datatype": null,
+                      "kind": "uri",
+                      "language": null,
+                      "value": "m.alice"
+                    }
+                  },
+                  "branch_ids": [
+                    "b-0d2d4773ca2c8538619e0c32",
+                    "b-0c492f1351a6be5940178090"
+                  ],
+                  "row_id": "r-05b8a36d6d30450d2c236663",
+                  "source_query_ids": [
+                    "q-e83d7a6df23d36a26569f8bf",
+                    "q-198ac40fb81fdab287a8331c"
+                  ],
+                  "source_row_ids": [
+                    "r-b51c23182209fca56b17ea8f",
+                    "r-4a5bc87d70d5d81ca26b27c6"
+                  ]
+                }
+              ],
+              "b-fcb1204b7b809b40255dd261": [
+                {
+                  "bindings": {
+                    "answer": {
+                      "datatype": null,
+                      "kind": "uri",
+                      "language": null,
+                      "value": "m.alice"
+                    }
+                  },
+                  "branch_ids": [
+                    "b-6c9c912807dfe4b59c7fa1fd"
+                  ],
+                  "row_id": "r-52a5cf34823d2402eefd21a2",
+                  "source_query_ids": [
+                    "q-2cd78a56d62408b0be962925"
+                  ],
+                  "source_row_ids": [
+                    "r-52a5cf34823d2402eefd21a2"
+                  ]
+                },
+                {
+                  "bindings": {
+                    "answer": {
+                      "datatype": null,
+                      "kind": "uri",
+                      "language": null,
+                      "value": "m.blair"
+                    }
+                  },
+                  "branch_ids": [
+                    "b-6c9c912807dfe4b59c7fa1fd"
+                  ],
+                  "row_id": "r-6511d4618ad8caa39c4190df",
+                  "source_query_ids": [
+                    "q-2cd78a56d62408b0be962925"
+                  ],
+                  "source_row_ids": [
+                    "r-6511d4618ad8caa39c4190df"
+                  ]
+                },
+                {
+                  "bindings": {
+                    "answer": {
+                      "datatype": null,
+                      "kind": "uri",
+                      "language": null,
+                      "value": "m.cara"
+                    }
+                  },
+                  "branch_ids": [
+                    "b-6c9c912807dfe4b59c7fa1fd"
+                  ],
+                  "row_id": "r-0134481cf8187499001ff020",
+                  "source_query_ids": [
+                    "q-2cd78a56d62408b0be962925"
+                  ],
+                  "source_row_ids": [
+                    "r-0134481cf8187499001ff020"
+                  ]
+                }
+              ]
+            },
+            "join_keys": [
+              "answer"
+            ],
+            "merge_id": "m-126d669b9a1ff64c92e704ed",
+            "method": "cor_with_typed_relational_executor",
+            "operator": "AND",
+            "output_row_count": 1,
+            "output_rows": [
+              {
+                "bindings": {
+                  "answer": {
+                    "datatype": null,
+                    "kind": "uri",
+                    "language": null,
+                    "value": "m.alice"
+                  }
+                },
+                "branch_ids": [
+                  "b-6c9c912807dfe4b59c7fa1fd",
+                  "b-0d2d4773ca2c8538619e0c32",
+                  "b-0c492f1351a6be5940178090"
+                ],
+                "row_id": "r-336a78ef11eb070cd52ab486",
+                "source_query_ids": [
+                  "q-2cd78a56d62408b0be962925",
+                  "q-e83d7a6df23d36a26569f8bf",
+                  "q-198ac40fb81fdab287a8331c"
+                ],
+                "source_row_ids": [
+                  "r-52a5cf34823d2402eefd21a2",
+                  "r-b51c23182209fca56b17ea8f",
+                  "r-4a5bc87d70d5d81ca26b27c6"
+                ]
+              }
+            ],
+            "question_id": "synthetic-cor-constraint-case-001",
+            "run_id": "synthetic-cor-budget-unlimited-execution-2",
+            "sequence_no": 7,
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "trace_schema_version": "cwq50.trace.v1"
+          },
+          {
+            "cohort_hash": "synthetic-fixtures-v1",
+            "completeness": {
+              "source_state": "complete",
+              "state": "complete"
+            },
+            "config_hash": "f80cba53a1cd2198a2659e8293c7b72e86bb2054e3c31e5e4af2fe94a451cbf9",
+            "dataset": "synthetic_cor_relational_fixture",
+            "emitted_ids": [
+              "m.alice"
+            ],
+            "emitted_values": [
+              {
+                "query_ids": [
+                  "q-2cd78a56d62408b0be962925",
+                  "q-e83d7a6df23d36a26569f8bf",
+                  "q-198ac40fb81fdab287a8331c"
+                ],
+                "row_ids": [
+                  "r-52a5cf34823d2402eefd21a2",
+                  "r-b51c23182209fca56b17ea8f",
+                  "r-4a5bc87d70d5d81ca26b27c6"
+                ],
+                "value": {
+                  "datatype": null,
+                  "kind": "uri",
+                  "language": null,
+                  "value": "m.alice"
+                }
+              }
+            ],
+            "event_id": "synthetic-cor-budget-unlimited-execution-2:synthetic-cor-constraint-case-001:000008",
+            "event_type": "terminal_selection",
+            "input_candidate_ids": [
+              "m.alice"
+            ],
+            "method": "cor_with_typed_relational_executor",
+            "observed_values": [
+              {
+                "query_ids": [
+                  "q-2cd78a56d62408b0be962925",
+                  "q-e83d7a6df23d36a26569f8bf",
+                  "q-198ac40fb81fdab287a8331c"
+                ],
+                "row_ids": [
+                  "r-52a5cf34823d2402eefd21a2",
+                  "r-b51c23182209fca56b17ea8f",
+                  "r-4a5bc87d70d5d81ca26b27c6"
+                ],
+                "value": {
+                  "datatype": null,
+                  "kind": "uri",
+                  "language": null,
+                  "value": "m.alice"
+                }
+              }
+            ],
+            "plan_sha256": "63a0f10c4d7c6eb9cc3a2bcef62b8dd13c4294292f670a6a382ea08d08620822",
+            "question_id": "synthetic-cor-constraint-case-001",
+            "run_id": "synthetic-cor-budget-unlimited-execution-2",
+            "selected_ids": [
+              "m.alice"
+            ],
+            "sequence_no": 8,
+            "serialization_error": null,
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "trace_schema_version": "cwq50.trace.v1",
+            "transformations": [
+              {
+                "operation": "typed_answer_emission",
+                "status": "complete"
+              }
+            ]
+          },
+          {
+            "cohort_hash": "synthetic-fixtures-v1",
+            "config_hash": "f80cba53a1cd2198a2659e8293c7b72e86bb2054e3c31e5e4af2fe94a451cbf9",
+            "cost_source": "synthetic_no_external_requests",
+            "cost_usd": 0.0,
+            "dataset": "synthetic_cor_relational_fixture",
+            "event_id": "synthetic-cor-budget-unlimited-execution-2:synthetic-cor-constraint-case-001:000009",
+            "event_type": "operational_accounting",
+            "input_tokens": 0,
+            "latency_ms": 0.0,
+            "llm_requests": 0,
+            "method": "cor_with_typed_relational_executor",
+            "output_tokens": 0,
+            "question_id": "synthetic-cor-constraint-case-001",
+            "retries": 0,
+            "run_id": "synthetic-cor-budget-unlimited-execution-2",
+            "sequence_no": 9,
+            "sparql_attempts": 0,
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "trace_schema_version": "cwq50.trace.v1"
+          },
+          {
+            "cohort_hash": "synthetic-fixtures-v1",
+            "config_hash": "f80cba53a1cd2198a2659e8293c7b72e86bb2054e3c31e5e4af2fe94a451cbf9",
+            "dataset": "synthetic_cor_relational_fixture",
+            "dropped_event_count": 0,
+            "event_id": "synthetic-cor-budget-unlimited-execution-2:synthetic-cor-constraint-case-001:000010",
+            "event_type": "case_end",
+            "method": "cor_with_typed_relational_executor",
+            "observation_error": null,
+            "question_id": "synthetic-cor-constraint-case-001",
+            "run_id": "synthetic-cor-budget-unlimited-execution-2",
+            "sequence_no": 10,
+            "terminal_status": "complete",
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "trace_schema_version": "cwq50.trace.v1"
+          }
+        ]
+      ],
+      "path_candidate_ids": [
+        "m.alice",
+        "m.blair",
+        "m.cara"
+      ],
+      "path_state": "complete",
+      "reasoning_candidates": [
+        "Alice Example",
+        "Blair Example",
+        "Cara Example"
+      ],
+      "request_attempts": [],
+      "request_budget_enabled": false,
+      "reserved_sparql_attempts": null,
+      "scenario_id": "unlimited_reference",
+      "terminal_action": "Stop",
+      "terminal_execution_calls": 1,
+      "trace_validation_errors": [
+        [],
+        []
+      ],
+      "transport_dispatches": 3
+    },
+    {
+      "answer_ids": [],
+      "approved_constraint_ids": [],
+      "attempt_limit": 2,
+      "constraint_state": "failed",
+      "denied_dispatches": 1,
+      "direct_fallback_calls": 0,
+      "execution_query_counts": [
+        1,
+        2
+      ],
+      "execution_traces": [
+        [
+          {
+            "cohort_hash": "synthetic-fixtures-v1",
+            "config_hash": "2495513bd0cd0de5eb09179c6d185d7086d64b8d6c1193114b2400e05de99819",
+            "dataset": "synthetic_cor_relational_fixture",
+            "event_id": "synthetic-cor-budget-2-execution-1:synthetic-cor-constraint-case-001:000001",
+            "event_type": "case_start",
+            "method": "cor_with_typed_relational_executor",
+            "question_id": "synthetic-cor-constraint-case-001",
+            "run_id": "synthetic-cor-budget-2-execution-1",
+            "sequence_no": 1,
+            "source_component": "trace_recorder",
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "trace_schema_version": "cwq50.trace.v1"
+          },
+          {
+            "adapter_snapshot_sha256": "14585fba233ab8140589b27ae9f13f19c2105bbd6f862e2376a28e22557c7e3d",
+            "answer_constraint_count": 0,
+            "baseline_path_candidate_ids": [
+              "m.alice",
+              "m.blair",
+              "m.cara"
+            ],
+            "baseline_path_query_count": 1,
+            "baseline_path_state": "complete",
+            "benchmark_evaluation": false,
+            "cohort_hash": "synthetic-fixtures-v1",
+            "config_hash": "2495513bd0cd0de5eb09179c6d185d7086d64b8d6c1193114b2400e05de99819",
+            "constrained_query_count": 1,
+            "dataset": "synthetic_cor_relational_fixture",
+            "event_id": "synthetic-cor-budget-2-execution-1:synthetic-cor-constraint-case-001:000002",
+            "event_type": "execution_context",
+            "execution_source": "injected_sparql_json_transport",
+            "external_graph_requests": 0,
+            "external_model_requests": 0,
+            "integration_point": "CoRAgent.answer.entity_search",
+            "method": "cor_with_typed_relational_executor",
+            "path_query_count_this_call": 1,
+            "path_seed_execution_plan_sha256": "f63054cfe2e3dcb46ecf4164cd13f95c9d2ef659625b9aec2622f9619646f2da",
+            "path_seed_provided": false,
+            "path_seed_reused": false,
+            "path_seed_row_count": 3,
+            "path_seed_snapshot_sha256": "14585fba233ab8140589b27ae9f13f19c2105bbd6f862e2376a28e22557c7e3d",
+            "path_seed_source_plan_sha256": "f63054cfe2e3dcb46ecf4164cd13f95c9d2ef659625b9aec2622f9619646f2da",
+            "path_seed_source_query_ids": [
+              "q-09650cee1a228bdaa2f09cee"
+            ],
+            "path_seed_source_row_ids": [
+              "r-587af97fdc33197a3edee103",
+              "r-88d6f9350ddd4efeb2f17a6d",
+              "r-3e5811ba951edfe7d0135250"
+            ],
+            "question_id": "synthetic-cor-constraint-case-001",
+            "run_id": "synthetic-cor-budget-2-execution-1",
+            "sequence_no": 2,
+            "snapshot_consistent": null,
+            "terminal_constraints_applied": false,
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "total_adapter_query_count": 1,
+            "trace_schema_version": "cwq50.trace.v1"
+          },
+          {
+            "atom_order": [
+              "13f10650935023287612817f464619526a4a0cd3f9fac6916e9d3f9878fa5e04"
+            ],
+            "candidate_selection_by_step": [
+              {
+                "candidates": [
+                  {
+                    "atom_key": "13f10650935023287612817f464619526a4a0cd3f9fac6916e9d3f9878fa5e04",
+                    "atom_row_estimate": null,
+                    "atom_variables": [
+                      "answer"
+                    ],
+                    "degree_priority": 0,
+                    "estimate_mode": null,
+                    "estimated_join_rows": null,
+                    "frequency_estimate": null,
+                    "relation_id": "rel.employer",
+                    "selected": true,
+                    "selection_key": [
+                      0,
+                      1,
+                      0,
+                      0
+                    ],
+                    "shared_variables": [],
+                    "source_plan_index": 0
+                  }
+                ],
+                "input_rows_estimate": null,
+                "selection_rule": "seed_most_connected_then_smallest_atom_row_estimate",
+                "step_index": 0
+              }
+            ],
+            "cohort_hash": "synthetic-fixtures-v1",
+            "config_hash": "2495513bd0cd0de5eb09179c6d185d7086d64b8d6c1193114b2400e05de99819",
+            "dataset": "synthetic_cor_relational_fixture",
+            "distinct_count_hints_by_atom": {},
+            "estimated_distinct_counts_by_atom_step": [
+              {
+                "atom_key": "13f10650935023287612817f464619526a4a0cd3f9fac6916e9d3f9878fa5e04",
+                "distinct_counts": {}
+              }
+            ],
+            "estimated_intermediate_rows_by_atom": [
+              {
+                "atom_key": "13f10650935023287612817f464619526a4a0cd3f9fac6916e9d3f9878fa5e04",
+                "estimated_rows": null
+              }
+            ],
+            "event_id": "synthetic-cor-budget-2-execution-1:synthetic-cor-constraint-case-001:000003",
+            "event_type": "plan_decision",
+            "frequency_estimates_by_atom_step": [],
+            "hint_source": "none",
+            "method": "cor_with_typed_relational_executor",
+            "planner": "connectivity_cardinality_frequency_v1",
+            "question_id": "synthetic-cor-constraint-case-001",
+            "relation_order": [
+              "rel.employer"
+            ],
+            "row_count_hints_by_atom": {
+              "13f10650935023287612817f464619526a4a0cd3f9fac6916e9d3f9878fa5e04": null
+            },
+            "run_id": "synthetic-cor-budget-2-execution-1",
+            "selected_plan_sha256": "f63054cfe2e3dcb46ecf4164cd13f95c9d2ef659625b9aec2622f9619646f2da",
+            "sequence_no": 3,
+            "source_component": "cor_relational_bridge",
+            "source_plan_sha256": "f63054cfe2e3dcb46ecf4164cd13f95c9d2ef659625b9aec2622f9619646f2da",
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "trace_schema_version": "cwq50.trace.v1"
+          },
+          {
+            "binding_pushdown": {
+              "applied": false,
+              "input_row_count": 0,
+              "reason": "no_complete_binding_input",
+              "strategy": "unbound_atom_query",
+              "unique_binding_count": 0,
+              "variables": []
+            },
+            "branch_id": "b-a058546627311beb3cf2a720",
+            "candidate_provenance": [
+              {
+                "binding_row_ids": [
+                  "r-587af97fdc33197a3edee103"
+                ],
+                "binding_variable": "answer",
+                "branch_id": "b-a058546627311beb3cf2a720",
+                "entity_id": "m.alice",
+                "entity_type": null,
+                "label": null,
+                "producing_query_ids": [
+                  "q-09650cee1a228bdaa2f09cee"
+                ]
+              },
+              {
+                "binding_row_ids": [
+                  "r-88d6f9350ddd4efeb2f17a6d"
+                ],
+                "binding_variable": "answer",
+                "branch_id": "b-a058546627311beb3cf2a720",
+                "entity_id": "m.blair",
+                "entity_type": null,
+                "label": null,
+                "producing_query_ids": [
+                  "q-09650cee1a228bdaa2f09cee"
+                ]
+              },
+              {
+                "binding_row_ids": [
+                  "r-3e5811ba951edfe7d0135250"
+                ],
+                "binding_variable": "answer",
+                "branch_id": "b-a058546627311beb3cf2a720",
+                "entity_id": "m.cara",
+                "entity_type": null,
+                "label": null,
+                "producing_query_ids": [
+                  "q-09650cee1a228bdaa2f09cee"
+                ]
+              }
+            ],
+            "captured_row_count": 3,
+            "cohort_hash": "synthetic-fixtures-v1",
+            "completeness": {
+              "digest_scope": "returned_rows",
+              "failure_reason": null,
+              "limit": 1000,
+              "retry_count": 0,
+              "row_set_sha256": "167929c7e7740c8759a87bc85dad5c72da98e0f525f3ea3108a2b3f6e2dca8f6",
+              "source_state": "complete",
+              "state": "complete",
+              "timed_out": false
+            },
+            "config_hash": "2495513bd0cd0de5eb09179c6d185d7086d64b8d6c1193114b2400e05de99819",
+            "dataset": "synthetic_cor_relational_fixture",
+            "dispatch_evidence": null,
+            "event_id": "synthetic-cor-budget-2-execution-1:synthetic-cor-constraint-case-001:000004",
+            "event_type": "query_completed",
+            "method": "cor_with_typed_relational_executor",
+            "parent_query_id": null,
+            "plan_sha256": "f63054cfe2e3dcb46ecf4164cd13f95c9d2ef659625b9aec2622f9619646f2da",
+            "query_id": "q-09650cee1a228bdaa2f09cee",
+            "question_id": "synthetic-cor-constraint-case-001",
+            "relation_ids": [
+              {
+                "direction": "tail_to_head",
+                "relation_id": "rel.employer"
+              }
+            ],
+            "request_outcome": "completed",
+            "returned_row_count": 3,
+            "returned_row_ids": [
+              "r-587af97fdc33197a3edee103",
+              "r-88d6f9350ddd4efeb2f17a6d",
+              "r-3e5811ba951edfe7d0135250"
+            ],
+            "returned_rows": [
+              {
+                "bindings": {
+                  "answer": {
+                    "datatype": null,
+                    "kind": "uri",
+                    "language": null,
+                    "value": "m.alice"
+                  }
+                },
+                "branch_ids": [
+                  "b-a058546627311beb3cf2a720"
+                ],
+                "row_id": "r-587af97fdc33197a3edee103",
+                "source_query_ids": [
+                  "q-09650cee1a228bdaa2f09cee"
+                ],
+                "source_row_ids": [
+                  "r-587af97fdc33197a3edee103"
+                ]
+              },
+              {
+                "bindings": {
+                  "answer": {
+                    "datatype": null,
+                    "kind": "uri",
+                    "language": null,
+                    "value": "m.blair"
+                  }
+                },
+                "branch_ids": [
+                  "b-a058546627311beb3cf2a720"
+                ],
+                "row_id": "r-88d6f9350ddd4efeb2f17a6d",
+                "source_query_ids": [
+                  "q-09650cee1a228bdaa2f09cee"
+                ],
+                "source_row_ids": [
+                  "r-88d6f9350ddd4efeb2f17a6d"
+                ]
+              },
+              {
+                "bindings": {
+                  "answer": {
+                    "datatype": null,
+                    "kind": "uri",
+                    "language": null,
+                    "value": "m.cara"
+                  }
+                },
+                "branch_ids": [
+                  "b-a058546627311beb3cf2a720"
+                ],
+                "row_id": "r-3e5811ba951edfe7d0135250",
+                "source_query_ids": [
+                  "q-09650cee1a228bdaa2f09cee"
+                ],
+                "source_row_ids": [
+                  "r-3e5811ba951edfe7d0135250"
+                ]
+              }
+            ],
+            "run_id": "synthetic-cor-budget-2-execution-1",
+            "sequence_no": 4,
+            "source_component": "relational_executor",
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "trace_schema_version": "cwq50.trace.v1"
+          },
+          {
+            "cohort_hash": "synthetic-fixtures-v1",
+            "completeness": {
+              "source_state": "complete",
+              "state": "complete"
+            },
+            "config_hash": "2495513bd0cd0de5eb09179c6d185d7086d64b8d6c1193114b2400e05de99819",
+            "dataset": "synthetic_cor_relational_fixture",
+            "emitted_ids": [
+              "m.alice",
+              "m.blair",
+              "m.cara"
+            ],
+            "emitted_values": [
+              {
+                "query_ids": [
+                  "q-09650cee1a228bdaa2f09cee"
+                ],
+                "row_ids": [
+                  "r-587af97fdc33197a3edee103"
+                ],
+                "value": {
+                  "datatype": null,
+                  "kind": "uri",
+                  "language": null,
+                  "value": "m.alice"
+                }
+              },
+              {
+                "query_ids": [
+                  "q-09650cee1a228bdaa2f09cee"
+                ],
+                "row_ids": [
+                  "r-88d6f9350ddd4efeb2f17a6d"
+                ],
+                "value": {
+                  "datatype": null,
+                  "kind": "uri",
+                  "language": null,
+                  "value": "m.blair"
+                }
+              },
+              {
+                "query_ids": [
+                  "q-09650cee1a228bdaa2f09cee"
+                ],
+                "row_ids": [
+                  "r-3e5811ba951edfe7d0135250"
+                ],
+                "value": {
+                  "datatype": null,
+                  "kind": "uri",
+                  "language": null,
+                  "value": "m.cara"
+                }
+              }
+            ],
+            "event_id": "synthetic-cor-budget-2-execution-1:synthetic-cor-constraint-case-001:000005",
+            "event_type": "terminal_selection",
+            "input_candidate_ids": [
+              "m.alice",
+              "m.blair",
+              "m.cara"
+            ],
+            "method": "cor_with_typed_relational_executor",
+            "observed_values": [
+              {
+                "query_ids": [
+                  "q-09650cee1a228bdaa2f09cee"
+                ],
+                "row_ids": [
+                  "r-587af97fdc33197a3edee103"
+                ],
+                "value": {
+                  "datatype": null,
+                  "kind": "uri",
+                  "language": null,
+                  "value": "m.alice"
+                }
+              },
+              {
+                "query_ids": [
+                  "q-09650cee1a228bdaa2f09cee"
+                ],
+                "row_ids": [
+                  "r-88d6f9350ddd4efeb2f17a6d"
+                ],
+                "value": {
+                  "datatype": null,
+                  "kind": "uri",
+                  "language": null,
+                  "value": "m.blair"
+                }
+              },
+              {
+                "query_ids": [
+                  "q-09650cee1a228bdaa2f09cee"
+                ],
+                "row_ids": [
+                  "r-3e5811ba951edfe7d0135250"
+                ],
+                "value": {
+                  "datatype": null,
+                  "kind": "uri",
+                  "language": null,
+                  "value": "m.cara"
+                }
+              }
+            ],
+            "plan_sha256": "f63054cfe2e3dcb46ecf4164cd13f95c9d2ef659625b9aec2622f9619646f2da",
+            "question_id": "synthetic-cor-constraint-case-001",
+            "run_id": "synthetic-cor-budget-2-execution-1",
+            "selected_ids": [
+              "m.alice",
+              "m.blair",
+              "m.cara"
+            ],
+            "sequence_no": 5,
+            "serialization_error": null,
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "trace_schema_version": "cwq50.trace.v1",
+            "transformations": [
+              {
+                "operation": "typed_answer_emission",
+                "status": "complete"
+              }
+            ]
+          },
+          {
+            "attempt_no": 1,
+            "cohort_hash": "synthetic-fixtures-v1",
+            "config_hash": "2495513bd0cd0de5eb09179c6d185d7086d64b8d6c1193114b2400e05de99819",
+            "cost_source": null,
+            "cost_usd": null,
+            "dataset": "synthetic_cor_relational_fixture",
+            "event_id": "synthetic-cor-budget-2-execution-1:synthetic-cor-constraint-case-001:000006",
+            "event_type": "request_attempt",
+            "failure_reason": null,
+            "input_tokens": null,
+            "latency_ms": null,
+            "method": "cor_with_typed_relational_executor",
+            "outcome": "completed",
+            "output_tokens": null,
+            "parent_operation_id": null,
+            "query_sha256": "f155c7795680ef54567ac1099161581ffebc79e5dc126220e3146bdc452fd61f",
+            "question_id": "synthetic-cor-constraint-case-001",
+            "request_id": "offline-sparql-0001",
+            "run_id": "synthetic-cor-budget-2-execution-1",
+            "sequence_no": 6,
+            "service": "sparql",
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "trace_schema_version": "cwq50.trace.v1"
+          },
+          {
+            "cohort_hash": "synthetic-fixtures-v1",
+            "config_hash": "2495513bd0cd0de5eb09179c6d185d7086d64b8d6c1193114b2400e05de99819",
+            "cost_source": "synthetic_no_external_requests",
+            "cost_usd": 0.0,
+            "dataset": "synthetic_cor_relational_fixture",
+            "event_id": "synthetic-cor-budget-2-execution-1:synthetic-cor-constraint-case-001:000007",
+            "event_type": "operational_accounting",
+            "input_tokens": 0,
+            "latency_ms": 0.0,
+            "llm_requests": 0,
+            "method": "cor_with_typed_relational_executor",
+            "output_tokens": 0,
+            "question_id": "synthetic-cor-constraint-case-001",
+            "retries": 0,
+            "run_id": "synthetic-cor-budget-2-execution-1",
+            "sequence_no": 7,
+            "sparql_attempts": 1,
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "trace_schema_version": "cwq50.trace.v1"
+          },
+          {
+            "cohort_hash": "synthetic-fixtures-v1",
+            "config_hash": "2495513bd0cd0de5eb09179c6d185d7086d64b8d6c1193114b2400e05de99819",
+            "dataset": "synthetic_cor_relational_fixture",
+            "dropped_event_count": 0,
+            "event_id": "synthetic-cor-budget-2-execution-1:synthetic-cor-constraint-case-001:000008",
+            "event_type": "case_end",
+            "method": "cor_with_typed_relational_executor",
+            "observation_error": null,
+            "question_id": "synthetic-cor-constraint-case-001",
+            "run_id": "synthetic-cor-budget-2-execution-1",
+            "sequence_no": 8,
+            "terminal_status": "complete",
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "trace_schema_version": "cwq50.trace.v1"
+          }
+        ],
+        [
+          {
+            "cohort_hash": "synthetic-fixtures-v1",
+            "config_hash": "f80cba53a1cd2198a2659e8293c7b72e86bb2054e3c31e5e4af2fe94a451cbf9",
+            "dataset": "synthetic_cor_relational_fixture",
+            "event_id": "synthetic-cor-budget-2-execution-2:synthetic-cor-constraint-case-001:000001",
+            "event_type": "case_start",
+            "method": "cor_with_typed_relational_executor",
+            "question_id": "synthetic-cor-constraint-case-001",
+            "run_id": "synthetic-cor-budget-2-execution-2",
+            "sequence_no": 1,
+            "source_component": "trace_recorder",
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "trace_schema_version": "cwq50.trace.v1"
+          },
+          {
+            "adapter_snapshot_sha256": "14585fba233ab8140589b27ae9f13f19c2105bbd6f862e2376a28e22557c7e3d",
+            "answer_constraint_count": 2,
+            "baseline_path_candidate_ids": [
+              "m.alice",
+              "m.blair",
+              "m.cara"
+            ],
+            "baseline_path_query_count": 1,
+            "baseline_path_state": "complete",
+            "benchmark_evaluation": false,
+            "cohort_hash": "synthetic-fixtures-v1",
+            "config_hash": "f80cba53a1cd2198a2659e8293c7b72e86bb2054e3c31e5e4af2fe94a451cbf9",
+            "constrained_query_count": 1,
+            "dataset": "synthetic_cor_relational_fixture",
+            "event_id": "synthetic-cor-budget-2-execution-2:synthetic-cor-constraint-case-001:000002",
+            "event_type": "execution_context",
+            "execution_source": "injected_sparql_json_transport",
+            "external_graph_requests": 0,
+            "external_model_requests": 0,
+            "integration_point": "CoRAgent.answer.entity_search",
+            "method": "cor_with_typed_relational_executor",
+            "path_query_count_this_call": 0,
+            "path_seed_execution_plan_sha256": "f63054cfe2e3dcb46ecf4164cd13f95c9d2ef659625b9aec2622f9619646f2da",
+            "path_seed_provided": true,
+            "path_seed_reused": true,
+            "path_seed_row_count": 3,
+            "path_seed_snapshot_sha256": "14585fba233ab8140589b27ae9f13f19c2105bbd6f862e2376a28e22557c7e3d",
+            "path_seed_source_plan_sha256": "f63054cfe2e3dcb46ecf4164cd13f95c9d2ef659625b9aec2622f9619646f2da",
+            "path_seed_source_query_ids": [
+              "q-09650cee1a228bdaa2f09cee"
+            ],
+            "path_seed_source_row_ids": [
+              "r-587af97fdc33197a3edee103",
+              "r-88d6f9350ddd4efeb2f17a6d",
+              "r-3e5811ba951edfe7d0135250"
+            ],
+            "question_id": "synthetic-cor-constraint-case-001",
+            "run_id": "synthetic-cor-budget-2-execution-2",
+            "sequence_no": 2,
+            "snapshot_consistent": true,
+            "terminal_constraints_applied": true,
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "total_adapter_query_count": 2,
+            "trace_schema_version": "cwq50.trace.v1"
+          },
+          {
+            "atom_order": [
+              "002e30552d14ab54a70bd4807c69a8d73715672bdebe552c2dd1943179eab4a5",
+              "7a0f1ca294350022d19e165d32a332f043119df5ab3f25d461b6bb39e36883f7"
+            ],
+            "candidate_selection_by_step": [
+              {
+                "candidates": [
+                  {
+                    "atom_key": "002e30552d14ab54a70bd4807c69a8d73715672bdebe552c2dd1943179eab4a5",
+                    "atom_row_estimate": null,
+                    "atom_variables": [
+                      "answer"
+                    ],
+                    "degree_priority": 1,
+                    "estimate_mode": null,
+                    "estimated_join_rows": null,
+                    "frequency_estimate": null,
+                    "relation_id": "rel.nationality",
+                    "selected": true,
+                    "selection_key": [
+                      -1,
+                      1,
+                      0,
+                      0
+                    ],
+                    "shared_variables": [],
+                    "source_plan_index": 0
+                  },
+                  {
+                    "atom_key": "7a0f1ca294350022d19e165d32a332f043119df5ab3f25d461b6bb39e36883f7",
+                    "atom_row_estimate": null,
+                    "atom_variables": [
+                      "answer"
+                    ],
+                    "degree_priority": 1,
+                    "estimate_mode": null,
+                    "estimated_join_rows": null,
+                    "frequency_estimate": null,
+                    "relation_id": "rel.profession",
+                    "selected": false,
+                    "selection_key": [
+                      -1,
+                      1,
+                      0,
+                      1
+                    ],
+                    "shared_variables": [],
+                    "source_plan_index": 1
+                  }
+                ],
+                "input_rows_estimate": null,
+                "selection_rule": "seed_most_connected_then_smallest_atom_row_estimate",
+                "step_index": 0
+              },
+              {
+                "candidates": [
+                  {
+                    "atom_key": "7a0f1ca294350022d19e165d32a332f043119df5ab3f25d461b6bb39e36883f7",
+                    "atom_row_estimate": null,
+                    "atom_variables": [
+                      "answer"
+                    ],
+                    "degree_priority": 1,
+                    "estimate_mode": "unknown_row_estimate",
+                    "estimated_join_rows": null,
+                    "frequency_estimate": {
+                      "atom_key": "7a0f1ca294350022d19e165d32a332f043119df5ab3f25d461b6bb39e36883f7",
+                      "candidate_frequency_sha256": null,
+                      "candidate_frequency_value_count": null,
+                      "candidate_row_count": null,
+                      "estimated_rows": null,
+                      "left_frequency_sha256": null,
+                      "left_frequency_value_count": null,
+                      "left_row_count": null,
+                      "matching_frequency_value_count": null,
+                      "mode": "unknown_row_estimate",
+                      "shared_variables": [
+                        "answer"
+                      ]
+                    },
+                    "relation_id": "rel.profession",
+                    "selected": true,
+                    "selection_key": [
+                      1,
+                      0,
+                      -1,
+                      1,
+                      0,
+                      1
+                    ],
+                    "shared_variables": [
+                      "answer"
+                    ],
+                    "source_plan_index": 1
+                  }
+                ],
+                "input_rows_estimate": null,
+                "selection_rule": "connected_smallest_join_estimate_then_more_shared_variables_then_atom_row_estimate",
+                "step_index": 1
+              }
+            ],
+            "cohort_hash": "synthetic-fixtures-v1",
+            "config_hash": "f80cba53a1cd2198a2659e8293c7b72e86bb2054e3c31e5e4af2fe94a451cbf9",
+            "dataset": "synthetic_cor_relational_fixture",
+            "distinct_count_hints_by_atom": {},
+            "estimated_distinct_counts_by_atom_step": [
+              {
+                "atom_key": "002e30552d14ab54a70bd4807c69a8d73715672bdebe552c2dd1943179eab4a5",
+                "distinct_counts": {}
+              },
+              {
+                "atom_key": "7a0f1ca294350022d19e165d32a332f043119df5ab3f25d461b6bb39e36883f7",
+                "distinct_counts": {}
+              }
+            ],
+            "estimated_intermediate_rows_by_atom": [
+              {
+                "atom_key": "002e30552d14ab54a70bd4807c69a8d73715672bdebe552c2dd1943179eab4a5",
+                "estimated_rows": null
+              },
+              {
+                "atom_key": "7a0f1ca294350022d19e165d32a332f043119df5ab3f25d461b6bb39e36883f7",
+                "estimated_rows": null
+              }
+            ],
+            "event_id": "synthetic-cor-budget-2-execution-2:synthetic-cor-constraint-case-001:000003",
+            "event_type": "plan_decision",
+            "frequency_estimates_by_atom_step": [
+              {
+                "atom_key": "7a0f1ca294350022d19e165d32a332f043119df5ab3f25d461b6bb39e36883f7",
+                "candidate_frequency_sha256": null,
+                "candidate_frequency_value_count": null,
+                "candidate_row_count": null,
+                "estimated_rows": null,
+                "left_frequency_sha256": null,
+                "left_frequency_value_count": null,
+                "left_row_count": null,
+                "matching_frequency_value_count": null,
+                "mode": "unknown_row_estimate",
+                "shared_variables": [
+                  "answer"
+                ]
+              }
+            ],
+            "hint_source": "none",
+            "method": "cor_with_typed_relational_executor",
+            "planner": "connectivity_cardinality_frequency_v1",
+            "question_id": "synthetic-cor-constraint-case-001",
+            "relation_order": [
+              "rel.nationality",
+              "rel.profession"
+            ],
+            "row_count_hints_by_atom": {
+              "002e30552d14ab54a70bd4807c69a8d73715672bdebe552c2dd1943179eab4a5": null,
+              "7a0f1ca294350022d19e165d32a332f043119df5ab3f25d461b6bb39e36883f7": null
+            },
+            "run_id": "synthetic-cor-budget-2-execution-2",
+            "selected_plan_sha256": "63a0f10c4d7c6eb9cc3a2bcef62b8dd13c4294292f670a6a382ea08d08620822",
+            "sequence_no": 3,
+            "source_component": "cor_relational_bridge",
+            "source_plan_sha256": "63a0f10c4d7c6eb9cc3a2bcef62b8dd13c4294292f670a6a382ea08d08620822",
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "trace_schema_version": "cwq50.trace.v1"
+          },
+          {
+            "binding_pushdown": {
+              "applied": true,
+              "attempted_chunk_count": 2,
+              "executed_chunk_count": 1,
+              "input_row_count": 3,
+              "max_values_chunks": 3,
+              "max_values_rows": 1,
+              "planned_chunk_count": 3,
+              "reason": null,
+              "strategy": "typed_values_chunked",
+              "subqueries": [
+                {
+                  "batch_index": 1,
+                  "captured_row_count": 1,
+                  "dispatch_denial_reason": null,
+                  "dispatch_outcome": "transport_invoked",
+                  "failure_code": null,
+                  "input_unique_rows": 1,
+                  "planned_batch_count": 3,
+                  "query_id": "q-948cbb4e7861537fff2348f0-batch-001",
+                  "query_sha256": "94f42343411f614be261dc9b567b622ff5fec91997a90e729815819fa9ee6353",
+                  "returned_row_count": 1,
+                  "state": "complete",
+                  "transport_executed": true
+                },
+                {
+                  "batch_index": 2,
+                  "captured_row_count": 0,
+                  "dispatch_denial_reason": "Run limit reached for sparql_attempts",
+                  "dispatch_outcome": "denied_before_dispatch",
+                  "failure_code": "REQUEST_BUDGET_DENIED",
+                  "input_unique_rows": 1,
+                  "planned_batch_count": 3,
+                  "query_id": "q-948cbb4e7861537fff2348f0-batch-002",
+                  "query_sha256": "a5321924ee1f6f32a24c7fc8a24ca00d7f4bfe140272252b229531bf0133e152",
+                  "returned_row_count": null,
+                  "state": "failed",
+                  "transport_executed": false
+                }
+              ],
+              "unique_binding_count": 3,
+              "variables": [
+                "answer"
+              ]
+            },
+            "branch_id": "b-c63953874766de376b8a0f3c",
+            "candidate_provenance": [
+              {
+                "binding_row_ids": [
+                  "r-ba66968ccdd1ec58708a9a5d"
+                ],
+                "binding_variable": "answer",
+                "branch_id": "b-c63953874766de376b8a0f3c",
+                "entity_id": "m.alice",
+                "entity_type": null,
+                "label": null,
+                "producing_query_ids": [
+                  "q-948cbb4e7861537fff2348f0"
+                ]
+              }
+            ],
+            "captured_row_count": 1,
+            "cohort_hash": "synthetic-fixtures-v1",
+            "completeness": {
+              "digest_scope": "captured_rows",
+              "failure_reason": "REQUEST_BUDGET_DENIED",
+              "limit": 1000,
+              "retry_count": 0,
+              "row_set_sha256": "93d7e52e415de856b0e063ead2b9c83c44efacb4ef4ac7f37b013ac1381402a6",
+              "source_state": "failed",
+              "state": "partial",
+              "timed_out": false
+            },
+            "config_hash": "f80cba53a1cd2198a2659e8293c7b72e86bb2054e3c31e5e4af2fe94a451cbf9",
+            "dataset": "synthetic_cor_relational_fixture",
+            "dispatch_evidence": null,
+            "event_id": "synthetic-cor-budget-2-execution-2:synthetic-cor-constraint-case-001:000004",
+            "event_type": "query_completed",
+            "method": "cor_with_typed_relational_executor",
+            "parent_query_id": null,
+            "plan_sha256": "63a0f10c4d7c6eb9cc3a2bcef62b8dd13c4294292f670a6a382ea08d08620822",
+            "query_id": "q-948cbb4e7861537fff2348f0",
+            "question_id": "synthetic-cor-constraint-case-001",
+            "relation_ids": [
+              {
+                "direction": "head_to_tail",
+                "relation_id": "rel.nationality"
+              }
+            ],
+            "request_outcome": "failed",
+            "returned_row_count": 1,
+            "returned_row_ids": [
+              "r-ba66968ccdd1ec58708a9a5d"
+            ],
+            "returned_rows": [
+              {
+                "bindings": {
+                  "answer": {
+                    "datatype": null,
+                    "kind": "uri",
+                    "language": null,
+                    "value": "m.alice"
+                  }
+                },
+                "branch_ids": [
+                  "b-c63953874766de376b8a0f3c"
+                ],
+                "row_id": "r-ba66968ccdd1ec58708a9a5d",
+                "source_query_ids": [
+                  "q-948cbb4e7861537fff2348f0"
+                ],
+                "source_row_ids": [
+                  "r-ba66968ccdd1ec58708a9a5d"
+                ]
+              }
+            ],
+            "run_id": "synthetic-cor-budget-2-execution-2",
+            "sequence_no": 4,
+            "source_component": "relational_executor",
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "trace_schema_version": "cwq50.trace.v1"
+          },
+          {
+            "cohort_hash": "synthetic-fixtures-v1",
+            "completeness": {
+              "child_states": {
+                "b-9402fc2dddf7df0508d8e125": "unknown",
+                "b-c63953874766de376b8a0f3c": "partial"
+              },
+              "input_rows_scope": "captured",
+              "skipped_branch_reasons": {
+                "b-9402fc2dddf7df0508d8e125": "incomplete_left_input"
+              },
+              "source_state": "failed",
+              "state": "partial",
+              "truncated": false
+            },
+            "config_hash": "f80cba53a1cd2198a2659e8293c7b72e86bb2054e3c31e5e4af2fe94a451cbf9",
+            "dataset": "synthetic_cor_relational_fixture",
+            "elimination_evidence": {
+              "bucket_pair_count": 0,
+              "candidate_pair_count": 0,
+              "eliminated_pair_count": 0,
+              "key_probe_count": 1,
+              "matched_pair_count": 0,
+              "matched_pairs": [],
+              "mode": "exact_shared_key_partitions",
+              "pairwise_elimination_records": false,
+              "partitions": [
+                {
+                  "left_row_ids": [
+                    "r-ba66968ccdd1ec58708a9a5d"
+                  ],
+                  "right_row_ids": [],
+                  "shared_values": [
+                    {
+                      "value": {
+                        "datatype": null,
+                        "kind": "uri",
+                        "language": null,
+                        "value": "m.alice"
+                      },
+                      "variable": "answer"
+                    }
+                  ]
+                }
+              ],
+              "reason": null,
+              "schema": "relational-join-evidence.v1",
+              "unmatched_left_row_ids": [
+                "r-ba66968ccdd1ec58708a9a5d"
+              ],
+              "unmatched_right_row_ids": []
+            },
+            "eliminations": [],
+            "event_id": "synthetic-cor-budget-2-execution-2:synthetic-cor-constraint-case-001:000005",
+            "event_type": "branch_merge",
+            "input_row_counts": {
+              "b-9402fc2dddf7df0508d8e125": 0,
+              "b-c63953874766de376b8a0f3c": 1
+            },
+            "input_rows": {
+              "b-9402fc2dddf7df0508d8e125": [],
+              "b-c63953874766de376b8a0f3c": [
+                {
+                  "bindings": {
+                    "answer": {
+                      "datatype": null,
+                      "kind": "uri",
+                      "language": null,
+                      "value": "m.alice"
+                    }
+                  },
+                  "branch_ids": [
+                    "b-c63953874766de376b8a0f3c"
+                  ],
+                  "row_id": "r-ba66968ccdd1ec58708a9a5d",
+                  "source_query_ids": [
+                    "q-948cbb4e7861537fff2348f0"
+                  ],
+                  "source_row_ids": [
+                    "r-ba66968ccdd1ec58708a9a5d"
+                  ]
+                }
+              ]
+            },
+            "join_keys": [
+              "answer"
+            ],
+            "merge_id": "m-5232b7b116812c85e5daa0ed",
+            "method": "cor_with_typed_relational_executor",
+            "operator": "AND",
+            "output_row_count": 0,
+            "output_rows": [],
+            "question_id": "synthetic-cor-constraint-case-001",
+            "run_id": "synthetic-cor-budget-2-execution-2",
+            "sequence_no": 5,
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "trace_schema_version": "cwq50.trace.v1"
+          },
+          {
+            "cohort_hash": "synthetic-fixtures-v1",
+            "completeness": {
+              "child_states": {
+                "b-a12ae9fa9068722563da682d": "partial",
+                "b-f8354736512b74b4f0722585": "complete"
+              },
+              "input_rows_scope": "captured",
+              "skipped_branch_reasons": {},
+              "source_state": "failed",
+              "state": "partial",
+              "truncated": false
+            },
+            "config_hash": "f80cba53a1cd2198a2659e8293c7b72e86bb2054e3c31e5e4af2fe94a451cbf9",
+            "dataset": "synthetic_cor_relational_fixture",
+            "elimination_evidence": {
+              "bucket_pair_count": 0,
+              "candidate_pair_count": 0,
+              "eliminated_pair_count": 0,
+              "key_probe_count": 3,
+              "matched_pair_count": 0,
+              "matched_pairs": [],
+              "mode": "exact_shared_key_partitions",
+              "pairwise_elimination_records": false,
+              "partitions": [
+                {
+                  "left_row_ids": [
+                    "r-587af97fdc33197a3edee103"
+                  ],
+                  "right_row_ids": [],
+                  "shared_values": [
+                    {
+                      "value": {
+                        "datatype": null,
+                        "kind": "uri",
+                        "language": null,
+                        "value": "m.alice"
+                      },
+                      "variable": "answer"
+                    }
+                  ]
+                },
+                {
+                  "left_row_ids": [
+                    "r-88d6f9350ddd4efeb2f17a6d"
+                  ],
+                  "right_row_ids": [],
+                  "shared_values": [
+                    {
+                      "value": {
+                        "datatype": null,
+                        "kind": "uri",
+                        "language": null,
+                        "value": "m.blair"
+                      },
+                      "variable": "answer"
+                    }
+                  ]
+                },
+                {
+                  "left_row_ids": [
+                    "r-3e5811ba951edfe7d0135250"
+                  ],
+                  "right_row_ids": [],
+                  "shared_values": [
+                    {
+                      "value": {
+                        "datatype": null,
+                        "kind": "uri",
+                        "language": null,
+                        "value": "m.cara"
+                      },
+                      "variable": "answer"
+                    }
+                  ]
+                }
+              ],
+              "reason": null,
+              "schema": "relational-join-evidence.v1",
+              "unmatched_left_row_ids": [
+                "r-587af97fdc33197a3edee103",
+                "r-88d6f9350ddd4efeb2f17a6d",
+                "r-3e5811ba951edfe7d0135250"
+              ],
+              "unmatched_right_row_ids": []
+            },
+            "eliminations": [],
+            "event_id": "synthetic-cor-budget-2-execution-2:synthetic-cor-constraint-case-001:000006",
+            "event_type": "branch_merge",
+            "input_row_counts": {
+              "b-a12ae9fa9068722563da682d": 0,
+              "b-f8354736512b74b4f0722585": 3
+            },
+            "input_rows": {
+              "b-a12ae9fa9068722563da682d": [],
+              "b-f8354736512b74b4f0722585": [
+                {
+                  "bindings": {
+                    "answer": {
+                      "datatype": null,
+                      "kind": "uri",
+                      "language": null,
+                      "value": "m.alice"
+                    }
+                  },
+                  "branch_ids": [
+                    "b-a058546627311beb3cf2a720"
+                  ],
+                  "row_id": "r-587af97fdc33197a3edee103",
+                  "source_query_ids": [
+                    "q-09650cee1a228bdaa2f09cee"
+                  ],
+                  "source_row_ids": [
+                    "r-587af97fdc33197a3edee103"
+                  ]
+                },
+                {
+                  "bindings": {
+                    "answer": {
+                      "datatype": null,
+                      "kind": "uri",
+                      "language": null,
+                      "value": "m.blair"
+                    }
+                  },
+                  "branch_ids": [
+                    "b-a058546627311beb3cf2a720"
+                  ],
+                  "row_id": "r-88d6f9350ddd4efeb2f17a6d",
+                  "source_query_ids": [
+                    "q-09650cee1a228bdaa2f09cee"
+                  ],
+                  "source_row_ids": [
+                    "r-88d6f9350ddd4efeb2f17a6d"
+                  ]
+                },
+                {
+                  "bindings": {
+                    "answer": {
+                      "datatype": null,
+                      "kind": "uri",
+                      "language": null,
+                      "value": "m.cara"
+                    }
+                  },
+                  "branch_ids": [
+                    "b-a058546627311beb3cf2a720"
+                  ],
+                  "row_id": "r-3e5811ba951edfe7d0135250",
+                  "source_query_ids": [
+                    "q-09650cee1a228bdaa2f09cee"
+                  ],
+                  "source_row_ids": [
+                    "r-3e5811ba951edfe7d0135250"
+                  ]
+                }
+              ]
+            },
+            "join_keys": [
+              "answer"
+            ],
+            "merge_id": "m-310c6682b0c52fa7f18fffd4",
+            "method": "cor_with_typed_relational_executor",
+            "operator": "AND",
+            "output_row_count": 0,
+            "output_rows": [],
+            "question_id": "synthetic-cor-constraint-case-001",
+            "run_id": "synthetic-cor-budget-2-execution-2",
+            "sequence_no": 6,
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "trace_schema_version": "cwq50.trace.v1"
+          },
+          {
+            "cohort_hash": "synthetic-fixtures-v1",
+            "completeness": {
+              "source_state": "failed",
+              "state": "partial"
+            },
+            "config_hash": "f80cba53a1cd2198a2659e8293c7b72e86bb2054e3c31e5e4af2fe94a451cbf9",
+            "dataset": "synthetic_cor_relational_fixture",
+            "emitted_ids": [],
+            "emitted_values": [],
+            "event_id": "synthetic-cor-budget-2-execution-2:synthetic-cor-constraint-case-001:000007",
+            "event_type": "terminal_selection",
+            "input_candidate_ids": [],
+            "method": "cor_with_typed_relational_executor",
+            "observed_values": [],
+            "plan_sha256": "63a0f10c4d7c6eb9cc3a2bcef62b8dd13c4294292f670a6a382ea08d08620822",
+            "question_id": "synthetic-cor-constraint-case-001",
+            "run_id": "synthetic-cor-budget-2-execution-2",
+            "selected_ids": [],
+            "sequence_no": 7,
+            "serialization_error": null,
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "trace_schema_version": "cwq50.trace.v1",
+            "transformations": [
+              {
+                "operation": "typed_answer_emission",
+                "status": "suppressed_incomplete_execution"
+              }
+            ]
+          },
+          {
+            "attempt_no": 2,
+            "cohort_hash": "synthetic-fixtures-v1",
+            "config_hash": "f80cba53a1cd2198a2659e8293c7b72e86bb2054e3c31e5e4af2fe94a451cbf9",
+            "cost_source": null,
+            "cost_usd": null,
+            "dataset": "synthetic_cor_relational_fixture",
+            "event_id": "synthetic-cor-budget-2-execution-2:synthetic-cor-constraint-case-001:000008",
+            "event_type": "request_attempt",
+            "failure_reason": null,
+            "input_tokens": null,
+            "latency_ms": null,
+            "method": "cor_with_typed_relational_executor",
+            "outcome": "completed",
+            "output_tokens": null,
+            "parent_operation_id": null,
+            "query_sha256": "94f42343411f614be261dc9b567b622ff5fec91997a90e729815819fa9ee6353",
+            "question_id": "synthetic-cor-constraint-case-001",
+            "request_id": "offline-sparql-0002",
+            "run_id": "synthetic-cor-budget-2-execution-2",
+            "sequence_no": 8,
+            "service": "sparql",
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "trace_schema_version": "cwq50.trace.v1"
+          },
+          {
+            "attempt_no": 3,
+            "cohort_hash": "synthetic-fixtures-v1",
+            "config_hash": "f80cba53a1cd2198a2659e8293c7b72e86bb2054e3c31e5e4af2fe94a451cbf9",
+            "cost_source": null,
+            "cost_usd": null,
+            "dataset": "synthetic_cor_relational_fixture",
+            "event_id": "synthetic-cor-budget-2-execution-2:synthetic-cor-constraint-case-001:000009",
+            "event_type": "request_attempt",
+            "failure_reason": "Run limit reached for sparql_attempts",
+            "input_tokens": null,
+            "latency_ms": null,
+            "method": "cor_with_typed_relational_executor",
+            "outcome": "denied_before_dispatch",
+            "output_tokens": null,
+            "parent_operation_id": null,
+            "query_sha256": "a5321924ee1f6f32a24c7fc8a24ca00d7f4bfe140272252b229531bf0133e152",
+            "question_id": "synthetic-cor-constraint-case-001",
+            "request_id": "offline-sparql-0003",
+            "run_id": "synthetic-cor-budget-2-execution-2",
+            "sequence_no": 9,
+            "service": "sparql",
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "trace_schema_version": "cwq50.trace.v1"
+          },
+          {
+            "cohort_hash": "synthetic-fixtures-v1",
+            "config_hash": "f80cba53a1cd2198a2659e8293c7b72e86bb2054e3c31e5e4af2fe94a451cbf9",
+            "cost_source": "synthetic_no_external_requests",
+            "cost_usd": 0.0,
+            "dataset": "synthetic_cor_relational_fixture",
+            "event_id": "synthetic-cor-budget-2-execution-2:synthetic-cor-constraint-case-001:000010",
+            "event_type": "operational_accounting",
+            "input_tokens": 0,
+            "latency_ms": 0.0,
+            "llm_requests": 0,
+            "method": "cor_with_typed_relational_executor",
+            "output_tokens": 0,
+            "question_id": "synthetic-cor-constraint-case-001",
+            "retries": 0,
+            "run_id": "synthetic-cor-budget-2-execution-2",
+            "sequence_no": 10,
+            "sparql_attempts": 1,
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "trace_schema_version": "cwq50.trace.v1"
+          },
+          {
+            "cohort_hash": "synthetic-fixtures-v1",
+            "config_hash": "f80cba53a1cd2198a2659e8293c7b72e86bb2054e3c31e5e4af2fe94a451cbf9",
+            "dataset": "synthetic_cor_relational_fixture",
+            "dropped_event_count": 0,
+            "event_id": "synthetic-cor-budget-2-execution-2:synthetic-cor-constraint-case-001:000011",
+            "event_type": "case_end",
+            "method": "cor_with_typed_relational_executor",
+            "observation_error": null,
+            "question_id": "synthetic-cor-constraint-case-001",
+            "run_id": "synthetic-cor-budget-2-execution-2",
+            "sequence_no": 11,
+            "terminal_status": "failed",
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "trace_schema_version": "cwq50.trace.v1"
+          }
+        ]
+      ],
+      "path_candidate_ids": [
+        "m.alice",
+        "m.blair",
+        "m.cara"
+      ],
+      "path_state": "complete",
+      "reasoning_candidates": [
+        "Alice Example",
+        "Blair Example",
+        "Cara Example"
+      ],
+      "request_attempts": [
+        {
+          "attempt_no": 1,
+          "failure_reason": null,
+          "outcome": "completed",
+          "query_sha256": "f155c7795680ef54567ac1099161581ffebc79e5dc126220e3146bdc452fd61f",
+          "request_id": "offline-sparql-0001",
+          "reservation_made": true,
+          "service": "sparql"
+        },
+        {
+          "attempt_no": 2,
+          "failure_reason": null,
+          "outcome": "completed",
+          "query_sha256": "94f42343411f614be261dc9b567b622ff5fec91997a90e729815819fa9ee6353",
+          "request_id": "offline-sparql-0002",
+          "reservation_made": true,
+          "service": "sparql"
+        },
+        {
+          "attempt_no": 3,
+          "failure_reason": "Run limit reached for sparql_attempts",
+          "outcome": "denied_before_dispatch",
+          "query_sha256": "a5321924ee1f6f32a24c7fc8a24ca00d7f4bfe140272252b229531bf0133e152",
+          "request_id": "offline-sparql-0003",
+          "reservation_made": false,
+          "service": "sparql"
+        }
+      ],
+      "request_budget_enabled": true,
+      "reserved_sparql_attempts": 2,
+      "scenario_id": "denied_during_terminal_chunking",
+      "terminal_action": "INCOMPLETE_EXECUTION",
+      "terminal_execution_calls": 1,
+      "trace_validation_errors": [
+        [],
+        []
+      ],
+      "transport_dispatches": 2
+    },
+    {
+      "answer_ids": [
+        "m.alice"
+      ],
+      "approved_constraint_ids": [
+        "m.alice"
+      ],
+      "attempt_limit": 6,
+      "constraint_state": "complete",
+      "denied_dispatches": 0,
+      "direct_fallback_calls": 0,
+      "execution_query_counts": [
+        1,
+        5
+      ],
+      "execution_traces": [
+        [
+          {
+            "cohort_hash": "synthetic-fixtures-v1",
+            "config_hash": "2495513bd0cd0de5eb09179c6d185d7086d64b8d6c1193114b2400e05de99819",
+            "dataset": "synthetic_cor_relational_fixture",
+            "event_id": "synthetic-cor-budget-6-execution-1:synthetic-cor-constraint-case-001:000001",
+            "event_type": "case_start",
+            "method": "cor_with_typed_relational_executor",
+            "question_id": "synthetic-cor-constraint-case-001",
+            "run_id": "synthetic-cor-budget-6-execution-1",
+            "sequence_no": 1,
+            "source_component": "trace_recorder",
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "trace_schema_version": "cwq50.trace.v1"
+          },
+          {
+            "adapter_snapshot_sha256": "14585fba233ab8140589b27ae9f13f19c2105bbd6f862e2376a28e22557c7e3d",
+            "answer_constraint_count": 0,
+            "baseline_path_candidate_ids": [
+              "m.alice",
+              "m.blair",
+              "m.cara"
+            ],
+            "baseline_path_query_count": 1,
+            "baseline_path_state": "complete",
+            "benchmark_evaluation": false,
+            "cohort_hash": "synthetic-fixtures-v1",
+            "config_hash": "2495513bd0cd0de5eb09179c6d185d7086d64b8d6c1193114b2400e05de99819",
+            "constrained_query_count": 1,
+            "dataset": "synthetic_cor_relational_fixture",
+            "event_id": "synthetic-cor-budget-6-execution-1:synthetic-cor-constraint-case-001:000002",
+            "event_type": "execution_context",
+            "execution_source": "injected_sparql_json_transport",
+            "external_graph_requests": 0,
+            "external_model_requests": 0,
+            "integration_point": "CoRAgent.answer.entity_search",
+            "method": "cor_with_typed_relational_executor",
+            "path_query_count_this_call": 1,
+            "path_seed_execution_plan_sha256": "f63054cfe2e3dcb46ecf4164cd13f95c9d2ef659625b9aec2622f9619646f2da",
+            "path_seed_provided": false,
+            "path_seed_reused": false,
+            "path_seed_row_count": 3,
+            "path_seed_snapshot_sha256": "14585fba233ab8140589b27ae9f13f19c2105bbd6f862e2376a28e22557c7e3d",
+            "path_seed_source_plan_sha256": "f63054cfe2e3dcb46ecf4164cd13f95c9d2ef659625b9aec2622f9619646f2da",
+            "path_seed_source_query_ids": [
+              "q-75fc3c5cdf6550d3537c9c30"
+            ],
+            "path_seed_source_row_ids": [
+              "r-9add7143b667dc7198d44e8c",
+              "r-9b47d80442966ec549e8ded8",
+              "r-28f8c692f2fca0606b0759ae"
+            ],
+            "question_id": "synthetic-cor-constraint-case-001",
+            "run_id": "synthetic-cor-budget-6-execution-1",
+            "sequence_no": 2,
+            "snapshot_consistent": null,
+            "terminal_constraints_applied": false,
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "total_adapter_query_count": 1,
+            "trace_schema_version": "cwq50.trace.v1"
+          },
+          {
+            "atom_order": [
+              "13f10650935023287612817f464619526a4a0cd3f9fac6916e9d3f9878fa5e04"
+            ],
+            "candidate_selection_by_step": [
+              {
+                "candidates": [
+                  {
+                    "atom_key": "13f10650935023287612817f464619526a4a0cd3f9fac6916e9d3f9878fa5e04",
+                    "atom_row_estimate": null,
+                    "atom_variables": [
+                      "answer"
+                    ],
+                    "degree_priority": 0,
+                    "estimate_mode": null,
+                    "estimated_join_rows": null,
+                    "frequency_estimate": null,
+                    "relation_id": "rel.employer",
+                    "selected": true,
+                    "selection_key": [
+                      0,
+                      1,
+                      0,
+                      0
+                    ],
+                    "shared_variables": [],
+                    "source_plan_index": 0
+                  }
+                ],
+                "input_rows_estimate": null,
+                "selection_rule": "seed_most_connected_then_smallest_atom_row_estimate",
+                "step_index": 0
+              }
+            ],
+            "cohort_hash": "synthetic-fixtures-v1",
+            "config_hash": "2495513bd0cd0de5eb09179c6d185d7086d64b8d6c1193114b2400e05de99819",
+            "dataset": "synthetic_cor_relational_fixture",
+            "distinct_count_hints_by_atom": {},
+            "estimated_distinct_counts_by_atom_step": [
+              {
+                "atom_key": "13f10650935023287612817f464619526a4a0cd3f9fac6916e9d3f9878fa5e04",
+                "distinct_counts": {}
+              }
+            ],
+            "estimated_intermediate_rows_by_atom": [
+              {
+                "atom_key": "13f10650935023287612817f464619526a4a0cd3f9fac6916e9d3f9878fa5e04",
+                "estimated_rows": null
+              }
+            ],
+            "event_id": "synthetic-cor-budget-6-execution-1:synthetic-cor-constraint-case-001:000003",
+            "event_type": "plan_decision",
+            "frequency_estimates_by_atom_step": [],
+            "hint_source": "none",
+            "method": "cor_with_typed_relational_executor",
+            "planner": "connectivity_cardinality_frequency_v1",
+            "question_id": "synthetic-cor-constraint-case-001",
+            "relation_order": [
+              "rel.employer"
+            ],
+            "row_count_hints_by_atom": {
+              "13f10650935023287612817f464619526a4a0cd3f9fac6916e9d3f9878fa5e04": null
+            },
+            "run_id": "synthetic-cor-budget-6-execution-1",
+            "selected_plan_sha256": "f63054cfe2e3dcb46ecf4164cd13f95c9d2ef659625b9aec2622f9619646f2da",
+            "sequence_no": 3,
+            "source_component": "cor_relational_bridge",
+            "source_plan_sha256": "f63054cfe2e3dcb46ecf4164cd13f95c9d2ef659625b9aec2622f9619646f2da",
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "trace_schema_version": "cwq50.trace.v1"
+          },
+          {
+            "binding_pushdown": {
+              "applied": false,
+              "input_row_count": 0,
+              "reason": "no_complete_binding_input",
+              "strategy": "unbound_atom_query",
+              "unique_binding_count": 0,
+              "variables": []
+            },
+            "branch_id": "b-f33c5c224a4dd3876d83f6eb",
+            "candidate_provenance": [
+              {
+                "binding_row_ids": [
+                  "r-9add7143b667dc7198d44e8c"
+                ],
+                "binding_variable": "answer",
+                "branch_id": "b-f33c5c224a4dd3876d83f6eb",
+                "entity_id": "m.alice",
+                "entity_type": null,
+                "label": null,
+                "producing_query_ids": [
+                  "q-75fc3c5cdf6550d3537c9c30"
+                ]
+              },
+              {
+                "binding_row_ids": [
+                  "r-9b47d80442966ec549e8ded8"
+                ],
+                "binding_variable": "answer",
+                "branch_id": "b-f33c5c224a4dd3876d83f6eb",
+                "entity_id": "m.blair",
+                "entity_type": null,
+                "label": null,
+                "producing_query_ids": [
+                  "q-75fc3c5cdf6550d3537c9c30"
+                ]
+              },
+              {
+                "binding_row_ids": [
+                  "r-28f8c692f2fca0606b0759ae"
+                ],
+                "binding_variable": "answer",
+                "branch_id": "b-f33c5c224a4dd3876d83f6eb",
+                "entity_id": "m.cara",
+                "entity_type": null,
+                "label": null,
+                "producing_query_ids": [
+                  "q-75fc3c5cdf6550d3537c9c30"
+                ]
+              }
+            ],
+            "captured_row_count": 3,
+            "cohort_hash": "synthetic-fixtures-v1",
+            "completeness": {
+              "digest_scope": "returned_rows",
+              "failure_reason": null,
+              "limit": 1000,
+              "retry_count": 0,
+              "row_set_sha256": "167929c7e7740c8759a87bc85dad5c72da98e0f525f3ea3108a2b3f6e2dca8f6",
+              "source_state": "complete",
+              "state": "complete",
+              "timed_out": false
+            },
+            "config_hash": "2495513bd0cd0de5eb09179c6d185d7086d64b8d6c1193114b2400e05de99819",
+            "dataset": "synthetic_cor_relational_fixture",
+            "dispatch_evidence": null,
+            "event_id": "synthetic-cor-budget-6-execution-1:synthetic-cor-constraint-case-001:000004",
+            "event_type": "query_completed",
+            "method": "cor_with_typed_relational_executor",
+            "parent_query_id": null,
+            "plan_sha256": "f63054cfe2e3dcb46ecf4164cd13f95c9d2ef659625b9aec2622f9619646f2da",
+            "query_id": "q-75fc3c5cdf6550d3537c9c30",
+            "question_id": "synthetic-cor-constraint-case-001",
+            "relation_ids": [
+              {
+                "direction": "tail_to_head",
+                "relation_id": "rel.employer"
+              }
+            ],
+            "request_outcome": "completed",
+            "returned_row_count": 3,
+            "returned_row_ids": [
+              "r-9add7143b667dc7198d44e8c",
+              "r-9b47d80442966ec549e8ded8",
+              "r-28f8c692f2fca0606b0759ae"
+            ],
+            "returned_rows": [
+              {
+                "bindings": {
+                  "answer": {
+                    "datatype": null,
+                    "kind": "uri",
+                    "language": null,
+                    "value": "m.alice"
+                  }
+                },
+                "branch_ids": [
+                  "b-f33c5c224a4dd3876d83f6eb"
+                ],
+                "row_id": "r-9add7143b667dc7198d44e8c",
+                "source_query_ids": [
+                  "q-75fc3c5cdf6550d3537c9c30"
+                ],
+                "source_row_ids": [
+                  "r-9add7143b667dc7198d44e8c"
+                ]
+              },
+              {
+                "bindings": {
+                  "answer": {
+                    "datatype": null,
+                    "kind": "uri",
+                    "language": null,
+                    "value": "m.blair"
+                  }
+                },
+                "branch_ids": [
+                  "b-f33c5c224a4dd3876d83f6eb"
+                ],
+                "row_id": "r-9b47d80442966ec549e8ded8",
+                "source_query_ids": [
+                  "q-75fc3c5cdf6550d3537c9c30"
+                ],
+                "source_row_ids": [
+                  "r-9b47d80442966ec549e8ded8"
+                ]
+              },
+              {
+                "bindings": {
+                  "answer": {
+                    "datatype": null,
+                    "kind": "uri",
+                    "language": null,
+                    "value": "m.cara"
+                  }
+                },
+                "branch_ids": [
+                  "b-f33c5c224a4dd3876d83f6eb"
+                ],
+                "row_id": "r-28f8c692f2fca0606b0759ae",
+                "source_query_ids": [
+                  "q-75fc3c5cdf6550d3537c9c30"
+                ],
+                "source_row_ids": [
+                  "r-28f8c692f2fca0606b0759ae"
+                ]
+              }
+            ],
+            "run_id": "synthetic-cor-budget-6-execution-1",
+            "sequence_no": 4,
+            "source_component": "relational_executor",
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "trace_schema_version": "cwq50.trace.v1"
+          },
+          {
+            "cohort_hash": "synthetic-fixtures-v1",
+            "completeness": {
+              "source_state": "complete",
+              "state": "complete"
+            },
+            "config_hash": "2495513bd0cd0de5eb09179c6d185d7086d64b8d6c1193114b2400e05de99819",
+            "dataset": "synthetic_cor_relational_fixture",
+            "emitted_ids": [
+              "m.alice",
+              "m.blair",
+              "m.cara"
+            ],
+            "emitted_values": [
+              {
+                "query_ids": [
+                  "q-75fc3c5cdf6550d3537c9c30"
+                ],
+                "row_ids": [
+                  "r-9add7143b667dc7198d44e8c"
+                ],
+                "value": {
+                  "datatype": null,
+                  "kind": "uri",
+                  "language": null,
+                  "value": "m.alice"
+                }
+              },
+              {
+                "query_ids": [
+                  "q-75fc3c5cdf6550d3537c9c30"
+                ],
+                "row_ids": [
+                  "r-9b47d80442966ec549e8ded8"
+                ],
+                "value": {
+                  "datatype": null,
+                  "kind": "uri",
+                  "language": null,
+                  "value": "m.blair"
+                }
+              },
+              {
+                "query_ids": [
+                  "q-75fc3c5cdf6550d3537c9c30"
+                ],
+                "row_ids": [
+                  "r-28f8c692f2fca0606b0759ae"
+                ],
+                "value": {
+                  "datatype": null,
+                  "kind": "uri",
+                  "language": null,
+                  "value": "m.cara"
+                }
+              }
+            ],
+            "event_id": "synthetic-cor-budget-6-execution-1:synthetic-cor-constraint-case-001:000005",
+            "event_type": "terminal_selection",
+            "input_candidate_ids": [
+              "m.alice",
+              "m.blair",
+              "m.cara"
+            ],
+            "method": "cor_with_typed_relational_executor",
+            "observed_values": [
+              {
+                "query_ids": [
+                  "q-75fc3c5cdf6550d3537c9c30"
+                ],
+                "row_ids": [
+                  "r-9add7143b667dc7198d44e8c"
+                ],
+                "value": {
+                  "datatype": null,
+                  "kind": "uri",
+                  "language": null,
+                  "value": "m.alice"
+                }
+              },
+              {
+                "query_ids": [
+                  "q-75fc3c5cdf6550d3537c9c30"
+                ],
+                "row_ids": [
+                  "r-9b47d80442966ec549e8ded8"
+                ],
+                "value": {
+                  "datatype": null,
+                  "kind": "uri",
+                  "language": null,
+                  "value": "m.blair"
+                }
+              },
+              {
+                "query_ids": [
+                  "q-75fc3c5cdf6550d3537c9c30"
+                ],
+                "row_ids": [
+                  "r-28f8c692f2fca0606b0759ae"
+                ],
+                "value": {
+                  "datatype": null,
+                  "kind": "uri",
+                  "language": null,
+                  "value": "m.cara"
+                }
+              }
+            ],
+            "plan_sha256": "f63054cfe2e3dcb46ecf4164cd13f95c9d2ef659625b9aec2622f9619646f2da",
+            "question_id": "synthetic-cor-constraint-case-001",
+            "run_id": "synthetic-cor-budget-6-execution-1",
+            "selected_ids": [
+              "m.alice",
+              "m.blair",
+              "m.cara"
+            ],
+            "sequence_no": 5,
+            "serialization_error": null,
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "trace_schema_version": "cwq50.trace.v1",
+            "transformations": [
+              {
+                "operation": "typed_answer_emission",
+                "status": "complete"
+              }
+            ]
+          },
+          {
+            "attempt_no": 1,
+            "cohort_hash": "synthetic-fixtures-v1",
+            "config_hash": "2495513bd0cd0de5eb09179c6d185d7086d64b8d6c1193114b2400e05de99819",
+            "cost_source": null,
+            "cost_usd": null,
+            "dataset": "synthetic_cor_relational_fixture",
+            "event_id": "synthetic-cor-budget-6-execution-1:synthetic-cor-constraint-case-001:000006",
+            "event_type": "request_attempt",
+            "failure_reason": null,
+            "input_tokens": null,
+            "latency_ms": null,
+            "method": "cor_with_typed_relational_executor",
+            "outcome": "completed",
+            "output_tokens": null,
+            "parent_operation_id": null,
+            "query_sha256": "f155c7795680ef54567ac1099161581ffebc79e5dc126220e3146bdc452fd61f",
+            "question_id": "synthetic-cor-constraint-case-001",
+            "request_id": "offline-sparql-0001",
+            "run_id": "synthetic-cor-budget-6-execution-1",
+            "sequence_no": 6,
+            "service": "sparql",
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "trace_schema_version": "cwq50.trace.v1"
+          },
+          {
+            "cohort_hash": "synthetic-fixtures-v1",
+            "config_hash": "2495513bd0cd0de5eb09179c6d185d7086d64b8d6c1193114b2400e05de99819",
+            "cost_source": "synthetic_no_external_requests",
+            "cost_usd": 0.0,
+            "dataset": "synthetic_cor_relational_fixture",
+            "event_id": "synthetic-cor-budget-6-execution-1:synthetic-cor-constraint-case-001:000007",
+            "event_type": "operational_accounting",
+            "input_tokens": 0,
+            "latency_ms": 0.0,
+            "llm_requests": 0,
+            "method": "cor_with_typed_relational_executor",
+            "output_tokens": 0,
+            "question_id": "synthetic-cor-constraint-case-001",
+            "retries": 0,
+            "run_id": "synthetic-cor-budget-6-execution-1",
+            "sequence_no": 7,
+            "sparql_attempts": 1,
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "trace_schema_version": "cwq50.trace.v1"
+          },
+          {
+            "cohort_hash": "synthetic-fixtures-v1",
+            "config_hash": "2495513bd0cd0de5eb09179c6d185d7086d64b8d6c1193114b2400e05de99819",
+            "dataset": "synthetic_cor_relational_fixture",
+            "dropped_event_count": 0,
+            "event_id": "synthetic-cor-budget-6-execution-1:synthetic-cor-constraint-case-001:000008",
+            "event_type": "case_end",
+            "method": "cor_with_typed_relational_executor",
+            "observation_error": null,
+            "question_id": "synthetic-cor-constraint-case-001",
+            "run_id": "synthetic-cor-budget-6-execution-1",
+            "sequence_no": 8,
+            "terminal_status": "complete",
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "trace_schema_version": "cwq50.trace.v1"
+          }
+        ],
+        [
+          {
+            "cohort_hash": "synthetic-fixtures-v1",
+            "config_hash": "f80cba53a1cd2198a2659e8293c7b72e86bb2054e3c31e5e4af2fe94a451cbf9",
+            "dataset": "synthetic_cor_relational_fixture",
+            "event_id": "synthetic-cor-budget-6-execution-2:synthetic-cor-constraint-case-001:000001",
+            "event_type": "case_start",
+            "method": "cor_with_typed_relational_executor",
+            "question_id": "synthetic-cor-constraint-case-001",
+            "run_id": "synthetic-cor-budget-6-execution-2",
+            "sequence_no": 1,
+            "source_component": "trace_recorder",
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "trace_schema_version": "cwq50.trace.v1"
+          },
+          {
+            "adapter_snapshot_sha256": "14585fba233ab8140589b27ae9f13f19c2105bbd6f862e2376a28e22557c7e3d",
+            "answer_constraint_count": 2,
+            "baseline_path_candidate_ids": [
+              "m.alice",
+              "m.blair",
+              "m.cara"
+            ],
+            "baseline_path_query_count": 1,
+            "baseline_path_state": "complete",
+            "benchmark_evaluation": false,
+            "cohort_hash": "synthetic-fixtures-v1",
+            "config_hash": "f80cba53a1cd2198a2659e8293c7b72e86bb2054e3c31e5e4af2fe94a451cbf9",
+            "constrained_query_count": 2,
+            "dataset": "synthetic_cor_relational_fixture",
+            "event_id": "synthetic-cor-budget-6-execution-2:synthetic-cor-constraint-case-001:000002",
+            "event_type": "execution_context",
+            "execution_source": "injected_sparql_json_transport",
+            "external_graph_requests": 0,
+            "external_model_requests": 0,
+            "integration_point": "CoRAgent.answer.entity_search",
+            "method": "cor_with_typed_relational_executor",
+            "path_query_count_this_call": 0,
+            "path_seed_execution_plan_sha256": "f63054cfe2e3dcb46ecf4164cd13f95c9d2ef659625b9aec2622f9619646f2da",
+            "path_seed_provided": true,
+            "path_seed_reused": true,
+            "path_seed_row_count": 3,
+            "path_seed_snapshot_sha256": "14585fba233ab8140589b27ae9f13f19c2105bbd6f862e2376a28e22557c7e3d",
+            "path_seed_source_plan_sha256": "f63054cfe2e3dcb46ecf4164cd13f95c9d2ef659625b9aec2622f9619646f2da",
+            "path_seed_source_query_ids": [
+              "q-75fc3c5cdf6550d3537c9c30"
+            ],
+            "path_seed_source_row_ids": [
+              "r-9add7143b667dc7198d44e8c",
+              "r-9b47d80442966ec549e8ded8",
+              "r-28f8c692f2fca0606b0759ae"
+            ],
+            "question_id": "synthetic-cor-constraint-case-001",
+            "run_id": "synthetic-cor-budget-6-execution-2",
+            "sequence_no": 2,
+            "snapshot_consistent": true,
+            "terminal_constraints_applied": true,
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "total_adapter_query_count": 5,
+            "trace_schema_version": "cwq50.trace.v1"
+          },
+          {
+            "atom_order": [
+              "002e30552d14ab54a70bd4807c69a8d73715672bdebe552c2dd1943179eab4a5",
+              "7a0f1ca294350022d19e165d32a332f043119df5ab3f25d461b6bb39e36883f7"
+            ],
+            "candidate_selection_by_step": [
+              {
+                "candidates": [
+                  {
+                    "atom_key": "002e30552d14ab54a70bd4807c69a8d73715672bdebe552c2dd1943179eab4a5",
+                    "atom_row_estimate": null,
+                    "atom_variables": [
+                      "answer"
+                    ],
+                    "degree_priority": 1,
+                    "estimate_mode": null,
+                    "estimated_join_rows": null,
+                    "frequency_estimate": null,
+                    "relation_id": "rel.nationality",
+                    "selected": true,
+                    "selection_key": [
+                      -1,
+                      1,
+                      0,
+                      0
+                    ],
+                    "shared_variables": [],
+                    "source_plan_index": 0
+                  },
+                  {
+                    "atom_key": "7a0f1ca294350022d19e165d32a332f043119df5ab3f25d461b6bb39e36883f7",
+                    "atom_row_estimate": null,
+                    "atom_variables": [
+                      "answer"
+                    ],
+                    "degree_priority": 1,
+                    "estimate_mode": null,
+                    "estimated_join_rows": null,
+                    "frequency_estimate": null,
+                    "relation_id": "rel.profession",
+                    "selected": false,
+                    "selection_key": [
+                      -1,
+                      1,
+                      0,
+                      1
+                    ],
+                    "shared_variables": [],
+                    "source_plan_index": 1
+                  }
+                ],
+                "input_rows_estimate": null,
+                "selection_rule": "seed_most_connected_then_smallest_atom_row_estimate",
+                "step_index": 0
+              },
+              {
+                "candidates": [
+                  {
+                    "atom_key": "7a0f1ca294350022d19e165d32a332f043119df5ab3f25d461b6bb39e36883f7",
+                    "atom_row_estimate": null,
+                    "atom_variables": [
+                      "answer"
+                    ],
+                    "degree_priority": 1,
+                    "estimate_mode": "unknown_row_estimate",
+                    "estimated_join_rows": null,
+                    "frequency_estimate": {
+                      "atom_key": "7a0f1ca294350022d19e165d32a332f043119df5ab3f25d461b6bb39e36883f7",
+                      "candidate_frequency_sha256": null,
+                      "candidate_frequency_value_count": null,
+                      "candidate_row_count": null,
+                      "estimated_rows": null,
+                      "left_frequency_sha256": null,
+                      "left_frequency_value_count": null,
+                      "left_row_count": null,
+                      "matching_frequency_value_count": null,
+                      "mode": "unknown_row_estimate",
+                      "shared_variables": [
+                        "answer"
+                      ]
+                    },
+                    "relation_id": "rel.profession",
+                    "selected": true,
+                    "selection_key": [
+                      1,
+                      0,
+                      -1,
+                      1,
+                      0,
+                      1
+                    ],
+                    "shared_variables": [
+                      "answer"
+                    ],
+                    "source_plan_index": 1
+                  }
+                ],
+                "input_rows_estimate": null,
+                "selection_rule": "connected_smallest_join_estimate_then_more_shared_variables_then_atom_row_estimate",
+                "step_index": 1
+              }
+            ],
+            "cohort_hash": "synthetic-fixtures-v1",
+            "config_hash": "f80cba53a1cd2198a2659e8293c7b72e86bb2054e3c31e5e4af2fe94a451cbf9",
+            "dataset": "synthetic_cor_relational_fixture",
+            "distinct_count_hints_by_atom": {},
+            "estimated_distinct_counts_by_atom_step": [
+              {
+                "atom_key": "002e30552d14ab54a70bd4807c69a8d73715672bdebe552c2dd1943179eab4a5",
+                "distinct_counts": {}
+              },
+              {
+                "atom_key": "7a0f1ca294350022d19e165d32a332f043119df5ab3f25d461b6bb39e36883f7",
+                "distinct_counts": {}
+              }
+            ],
+            "estimated_intermediate_rows_by_atom": [
+              {
+                "atom_key": "002e30552d14ab54a70bd4807c69a8d73715672bdebe552c2dd1943179eab4a5",
+                "estimated_rows": null
+              },
+              {
+                "atom_key": "7a0f1ca294350022d19e165d32a332f043119df5ab3f25d461b6bb39e36883f7",
+                "estimated_rows": null
+              }
+            ],
+            "event_id": "synthetic-cor-budget-6-execution-2:synthetic-cor-constraint-case-001:000003",
+            "event_type": "plan_decision",
+            "frequency_estimates_by_atom_step": [
+              {
+                "atom_key": "7a0f1ca294350022d19e165d32a332f043119df5ab3f25d461b6bb39e36883f7",
+                "candidate_frequency_sha256": null,
+                "candidate_frequency_value_count": null,
+                "candidate_row_count": null,
+                "estimated_rows": null,
+                "left_frequency_sha256": null,
+                "left_frequency_value_count": null,
+                "left_row_count": null,
+                "matching_frequency_value_count": null,
+                "mode": "unknown_row_estimate",
+                "shared_variables": [
+                  "answer"
+                ]
+              }
+            ],
+            "hint_source": "none",
+            "method": "cor_with_typed_relational_executor",
+            "planner": "connectivity_cardinality_frequency_v1",
+            "question_id": "synthetic-cor-constraint-case-001",
+            "relation_order": [
+              "rel.nationality",
+              "rel.profession"
+            ],
+            "row_count_hints_by_atom": {
+              "002e30552d14ab54a70bd4807c69a8d73715672bdebe552c2dd1943179eab4a5": null,
+              "7a0f1ca294350022d19e165d32a332f043119df5ab3f25d461b6bb39e36883f7": null
+            },
+            "run_id": "synthetic-cor-budget-6-execution-2",
+            "selected_plan_sha256": "63a0f10c4d7c6eb9cc3a2bcef62b8dd13c4294292f670a6a382ea08d08620822",
+            "sequence_no": 3,
+            "source_component": "cor_relational_bridge",
+            "source_plan_sha256": "63a0f10c4d7c6eb9cc3a2bcef62b8dd13c4294292f670a6a382ea08d08620822",
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "trace_schema_version": "cwq50.trace.v1"
+          },
+          {
+            "binding_pushdown": {
+              "applied": true,
+              "attempted_chunk_count": 3,
+              "executed_chunk_count": 3,
+              "input_row_count": 3,
+              "max_values_chunks": 3,
+              "max_values_rows": 1,
+              "planned_chunk_count": 3,
+              "reason": null,
+              "strategy": "typed_values_chunked",
+              "subqueries": [
+                {
+                  "batch_index": 1,
+                  "captured_row_count": 1,
+                  "dispatch_denial_reason": null,
+                  "dispatch_outcome": "transport_invoked",
+                  "failure_code": null,
+                  "input_unique_rows": 1,
+                  "planned_batch_count": 3,
+                  "query_id": "q-811112d7c63b68808380f188-batch-001",
+                  "query_sha256": "94f42343411f614be261dc9b567b622ff5fec91997a90e729815819fa9ee6353",
+                  "returned_row_count": 1,
+                  "state": "complete",
+                  "transport_executed": true
+                },
+                {
+                  "batch_index": 2,
+                  "captured_row_count": 1,
+                  "dispatch_denial_reason": null,
+                  "dispatch_outcome": "transport_invoked",
+                  "failure_code": null,
+                  "input_unique_rows": 1,
+                  "planned_batch_count": 3,
+                  "query_id": "q-811112d7c63b68808380f188-batch-002",
+                  "query_sha256": "a5321924ee1f6f32a24c7fc8a24ca00d7f4bfe140272252b229531bf0133e152",
+                  "returned_row_count": 1,
+                  "state": "complete",
+                  "transport_executed": true
+                },
+                {
+                  "batch_index": 3,
+                  "captured_row_count": 0,
+                  "dispatch_denial_reason": null,
+                  "dispatch_outcome": "transport_invoked",
+                  "failure_code": null,
+                  "input_unique_rows": 1,
+                  "planned_batch_count": 3,
+                  "query_id": "q-811112d7c63b68808380f188-batch-003",
+                  "query_sha256": "e313ec58a5d94cd938b1b9ae1d269f6ce6f4c80f348e945d5381b0e0f097d4c1",
+                  "returned_row_count": 0,
+                  "state": "complete",
+                  "transport_executed": true
+                }
+              ],
+              "unique_binding_count": 3,
+              "variables": [
+                "answer"
+              ]
+            },
+            "branch_id": "b-2eabfef0083b6c396e93da2a",
+            "candidate_provenance": [
+              {
+                "binding_row_ids": [
+                  "r-f43a89d3cc083d8e38aa25a0"
+                ],
+                "binding_variable": "answer",
+                "branch_id": "b-2eabfef0083b6c396e93da2a",
+                "entity_id": "m.alice",
+                "entity_type": null,
+                "label": null,
+                "producing_query_ids": [
+                  "q-811112d7c63b68808380f188"
+                ]
+              },
+              {
+                "binding_row_ids": [
+                  "r-06013b67d9d95a6152ad95d2"
+                ],
+                "binding_variable": "answer",
+                "branch_id": "b-2eabfef0083b6c396e93da2a",
+                "entity_id": "m.blair",
+                "entity_type": null,
+                "label": null,
+                "producing_query_ids": [
+                  "q-811112d7c63b68808380f188"
+                ]
+              }
+            ],
+            "captured_row_count": 2,
+            "cohort_hash": "synthetic-fixtures-v1",
+            "completeness": {
+              "digest_scope": "returned_rows",
+              "failure_reason": null,
+              "limit": 1000,
+              "retry_count": 0,
+              "row_set_sha256": "e9f12dd57a82a035541b186fc527e28628eda1907620177adfb914100ce3ec09",
+              "source_state": "complete",
+              "state": "complete",
+              "timed_out": false
+            },
+            "config_hash": "f80cba53a1cd2198a2659e8293c7b72e86bb2054e3c31e5e4af2fe94a451cbf9",
+            "dataset": "synthetic_cor_relational_fixture",
+            "dispatch_evidence": null,
+            "event_id": "synthetic-cor-budget-6-execution-2:synthetic-cor-constraint-case-001:000004",
+            "event_type": "query_completed",
+            "method": "cor_with_typed_relational_executor",
+            "parent_query_id": null,
+            "plan_sha256": "63a0f10c4d7c6eb9cc3a2bcef62b8dd13c4294292f670a6a382ea08d08620822",
+            "query_id": "q-811112d7c63b68808380f188",
+            "question_id": "synthetic-cor-constraint-case-001",
+            "relation_ids": [
+              {
+                "direction": "head_to_tail",
+                "relation_id": "rel.nationality"
+              }
+            ],
+            "request_outcome": "completed",
+            "returned_row_count": 2,
+            "returned_row_ids": [
+              "r-f43a89d3cc083d8e38aa25a0",
+              "r-06013b67d9d95a6152ad95d2"
+            ],
+            "returned_rows": [
+              {
+                "bindings": {
+                  "answer": {
+                    "datatype": null,
+                    "kind": "uri",
+                    "language": null,
+                    "value": "m.alice"
+                  }
+                },
+                "branch_ids": [
+                  "b-2eabfef0083b6c396e93da2a"
+                ],
+                "row_id": "r-f43a89d3cc083d8e38aa25a0",
+                "source_query_ids": [
+                  "q-811112d7c63b68808380f188"
+                ],
+                "source_row_ids": [
+                  "r-f43a89d3cc083d8e38aa25a0"
+                ]
+              },
+              {
+                "bindings": {
+                  "answer": {
+                    "datatype": null,
+                    "kind": "uri",
+                    "language": null,
+                    "value": "m.blair"
+                  }
+                },
+                "branch_ids": [
+                  "b-2eabfef0083b6c396e93da2a"
+                ],
+                "row_id": "r-06013b67d9d95a6152ad95d2",
+                "source_query_ids": [
+                  "q-811112d7c63b68808380f188"
+                ],
+                "source_row_ids": [
+                  "r-06013b67d9d95a6152ad95d2"
+                ]
+              }
+            ],
+            "run_id": "synthetic-cor-budget-6-execution-2",
+            "sequence_no": 4,
+            "source_component": "relational_executor",
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "trace_schema_version": "cwq50.trace.v1"
+          },
+          {
+            "binding_pushdown": {
+              "applied": true,
+              "attempted_chunk_count": 2,
+              "executed_chunk_count": 2,
+              "input_row_count": 2,
+              "max_values_chunks": 3,
+              "max_values_rows": 1,
+              "planned_chunk_count": 2,
+              "reason": null,
+              "strategy": "typed_values_chunked",
+              "subqueries": [
+                {
+                  "batch_index": 1,
+                  "captured_row_count": 1,
+                  "dispatch_denial_reason": null,
+                  "dispatch_outcome": "transport_invoked",
+                  "failure_code": null,
+                  "input_unique_rows": 1,
+                  "planned_batch_count": 2,
+                  "query_id": "q-c5e05f04eac85d5b5db62525-batch-001",
+                  "query_sha256": "bd5e5e23512b2d5b8d83aecb603b38820c9f142d373b7ddafc1c7f40db893a9f",
+                  "returned_row_count": 1,
+                  "state": "complete",
+                  "transport_executed": true
+                },
+                {
+                  "batch_index": 2,
+                  "captured_row_count": 0,
+                  "dispatch_denial_reason": null,
+                  "dispatch_outcome": "transport_invoked",
+                  "failure_code": null,
+                  "input_unique_rows": 1,
+                  "planned_batch_count": 2,
+                  "query_id": "q-c5e05f04eac85d5b5db62525-batch-002",
+                  "query_sha256": "1940fcbe5b95046895c038e9a24290d4a7a95a912250ad1406efd9d94e1a5951",
+                  "returned_row_count": 0,
+                  "state": "complete",
+                  "transport_executed": true
+                }
+              ],
+              "unique_binding_count": 2,
+              "variables": [
+                "answer"
+              ]
+            },
+            "branch_id": "b-97f9ffd6d41806e6e290cffa",
+            "candidate_provenance": [
+              {
+                "binding_row_ids": [
+                  "r-48014d0cce67cfc2fc0383b3"
+                ],
+                "binding_variable": "answer",
+                "branch_id": "b-97f9ffd6d41806e6e290cffa",
+                "entity_id": "m.alice",
+                "entity_type": null,
+                "label": null,
+                "producing_query_ids": [
+                  "q-c5e05f04eac85d5b5db62525"
+                ]
+              }
+            ],
+            "captured_row_count": 1,
+            "cohort_hash": "synthetic-fixtures-v1",
+            "completeness": {
+              "digest_scope": "returned_rows",
+              "failure_reason": null,
+              "limit": 1000,
+              "retry_count": 0,
+              "row_set_sha256": "93d7e52e415de856b0e063ead2b9c83c44efacb4ef4ac7f37b013ac1381402a6",
+              "source_state": "complete",
+              "state": "complete",
+              "timed_out": false
+            },
+            "config_hash": "f80cba53a1cd2198a2659e8293c7b72e86bb2054e3c31e5e4af2fe94a451cbf9",
+            "dataset": "synthetic_cor_relational_fixture",
+            "dispatch_evidence": null,
+            "event_id": "synthetic-cor-budget-6-execution-2:synthetic-cor-constraint-case-001:000005",
+            "event_type": "query_completed",
+            "method": "cor_with_typed_relational_executor",
+            "parent_query_id": null,
+            "plan_sha256": "63a0f10c4d7c6eb9cc3a2bcef62b8dd13c4294292f670a6a382ea08d08620822",
+            "query_id": "q-c5e05f04eac85d5b5db62525",
+            "question_id": "synthetic-cor-constraint-case-001",
+            "relation_ids": [
+              {
+                "direction": "head_to_tail",
+                "relation_id": "rel.profession"
+              }
+            ],
+            "request_outcome": "completed",
+            "returned_row_count": 1,
+            "returned_row_ids": [
+              "r-48014d0cce67cfc2fc0383b3"
+            ],
+            "returned_rows": [
+              {
+                "bindings": {
+                  "answer": {
+                    "datatype": null,
+                    "kind": "uri",
+                    "language": null,
+                    "value": "m.alice"
+                  }
+                },
+                "branch_ids": [
+                  "b-97f9ffd6d41806e6e290cffa"
+                ],
+                "row_id": "r-48014d0cce67cfc2fc0383b3",
+                "source_query_ids": [
+                  "q-c5e05f04eac85d5b5db62525"
+                ],
+                "source_row_ids": [
+                  "r-48014d0cce67cfc2fc0383b3"
+                ]
+              }
+            ],
+            "run_id": "synthetic-cor-budget-6-execution-2",
+            "sequence_no": 5,
+            "source_component": "relational_executor",
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "trace_schema_version": "cwq50.trace.v1"
+          },
+          {
+            "cohort_hash": "synthetic-fixtures-v1",
+            "completeness": {
+              "child_states": {
+                "b-2eabfef0083b6c396e93da2a": "complete",
+                "b-97f9ffd6d41806e6e290cffa": "complete"
+              },
+              "input_rows_scope": "complete",
+              "skipped_branch_reasons": {},
+              "source_state": "complete",
+              "state": "complete",
+              "truncated": false
+            },
+            "config_hash": "f80cba53a1cd2198a2659e8293c7b72e86bb2054e3c31e5e4af2fe94a451cbf9",
+            "dataset": "synthetic_cor_relational_fixture",
+            "elimination_evidence": {
+              "bucket_pair_count": 1,
+              "candidate_pair_count": 2,
+              "eliminated_pair_count": 1,
+              "key_probe_count": 2,
+              "matched_pair_count": 1,
+              "matched_pairs": [
+                {
+                  "left_row_id": "r-f43a89d3cc083d8e38aa25a0",
+                  "output_row_id": "r-4ef4e3a7fc87f0333167f39c",
+                  "right_row_id": "r-48014d0cce67cfc2fc0383b3"
+                }
+              ],
+              "mode": "exact_shared_key_partitions",
+              "pairwise_elimination_records": false,
+              "partitions": [
+                {
+                  "left_row_ids": [
+                    "r-f43a89d3cc083d8e38aa25a0"
+                  ],
+                  "right_row_ids": [
+                    "r-48014d0cce67cfc2fc0383b3"
+                  ],
+                  "shared_values": [
+                    {
+                      "value": {
+                        "datatype": null,
+                        "kind": "uri",
+                        "language": null,
+                        "value": "m.alice"
+                      },
+                      "variable": "answer"
+                    }
+                  ]
+                },
+                {
+                  "left_row_ids": [
+                    "r-06013b67d9d95a6152ad95d2"
+                  ],
+                  "right_row_ids": [],
+                  "shared_values": [
+                    {
+                      "value": {
+                        "datatype": null,
+                        "kind": "uri",
+                        "language": null,
+                        "value": "m.blair"
+                      },
+                      "variable": "answer"
+                    }
+                  ]
+                }
+              ],
+              "reason": "JOIN_KEY_MISMATCH",
+              "schema": "relational-join-evidence.v1",
+              "unmatched_left_row_ids": [
+                "r-06013b67d9d95a6152ad95d2"
+              ],
+              "unmatched_right_row_ids": []
+            },
+            "eliminations": [],
+            "event_id": "synthetic-cor-budget-6-execution-2:synthetic-cor-constraint-case-001:000006",
+            "event_type": "branch_merge",
+            "input_row_counts": {
+              "b-2eabfef0083b6c396e93da2a": 2,
+              "b-97f9ffd6d41806e6e290cffa": 1
+            },
+            "input_rows": {
+              "b-2eabfef0083b6c396e93da2a": [
+                {
+                  "bindings": {
+                    "answer": {
+                      "datatype": null,
+                      "kind": "uri",
+                      "language": null,
+                      "value": "m.alice"
+                    }
+                  },
+                  "branch_ids": [
+                    "b-2eabfef0083b6c396e93da2a"
+                  ],
+                  "row_id": "r-f43a89d3cc083d8e38aa25a0",
+                  "source_query_ids": [
+                    "q-811112d7c63b68808380f188"
+                  ],
+                  "source_row_ids": [
+                    "r-f43a89d3cc083d8e38aa25a0"
+                  ]
+                },
+                {
+                  "bindings": {
+                    "answer": {
+                      "datatype": null,
+                      "kind": "uri",
+                      "language": null,
+                      "value": "m.blair"
+                    }
+                  },
+                  "branch_ids": [
+                    "b-2eabfef0083b6c396e93da2a"
+                  ],
+                  "row_id": "r-06013b67d9d95a6152ad95d2",
+                  "source_query_ids": [
+                    "q-811112d7c63b68808380f188"
+                  ],
+                  "source_row_ids": [
+                    "r-06013b67d9d95a6152ad95d2"
+                  ]
+                }
+              ],
+              "b-97f9ffd6d41806e6e290cffa": [
+                {
+                  "bindings": {
+                    "answer": {
+                      "datatype": null,
+                      "kind": "uri",
+                      "language": null,
+                      "value": "m.alice"
+                    }
+                  },
+                  "branch_ids": [
+                    "b-97f9ffd6d41806e6e290cffa"
+                  ],
+                  "row_id": "r-48014d0cce67cfc2fc0383b3",
+                  "source_query_ids": [
+                    "q-c5e05f04eac85d5b5db62525"
+                  ],
+                  "source_row_ids": [
+                    "r-48014d0cce67cfc2fc0383b3"
+                  ]
+                }
+              ]
+            },
+            "join_keys": [
+              "answer"
+            ],
+            "merge_id": "m-251a1f6fa091f940e7ca2291",
+            "method": "cor_with_typed_relational_executor",
+            "operator": "AND",
+            "output_row_count": 1,
+            "output_rows": [
+              {
+                "bindings": {
+                  "answer": {
+                    "datatype": null,
+                    "kind": "uri",
+                    "language": null,
+                    "value": "m.alice"
+                  }
+                },
+                "branch_ids": [
+                  "b-2eabfef0083b6c396e93da2a",
+                  "b-97f9ffd6d41806e6e290cffa"
+                ],
+                "row_id": "r-4ef4e3a7fc87f0333167f39c",
+                "source_query_ids": [
+                  "q-811112d7c63b68808380f188",
+                  "q-c5e05f04eac85d5b5db62525"
+                ],
+                "source_row_ids": [
+                  "r-f43a89d3cc083d8e38aa25a0",
+                  "r-48014d0cce67cfc2fc0383b3"
+                ]
+              }
+            ],
+            "question_id": "synthetic-cor-constraint-case-001",
+            "run_id": "synthetic-cor-budget-6-execution-2",
+            "sequence_no": 6,
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "trace_schema_version": "cwq50.trace.v1"
+          },
+          {
+            "cohort_hash": "synthetic-fixtures-v1",
+            "completeness": {
+              "child_states": {
+                "b-682680232477463edd0c926d": "complete",
+                "b-f9c53ca42745131619b7a54e": "complete"
+              },
+              "input_rows_scope": "complete",
+              "skipped_branch_reasons": {},
+              "source_state": "complete",
+              "state": "complete",
+              "truncated": false
+            },
+            "config_hash": "f80cba53a1cd2198a2659e8293c7b72e86bb2054e3c31e5e4af2fe94a451cbf9",
+            "dataset": "synthetic_cor_relational_fixture",
+            "elimination_evidence": {
+              "bucket_pair_count": 1,
+              "candidate_pair_count": 3,
+              "eliminated_pair_count": 2,
+              "key_probe_count": 3,
+              "matched_pair_count": 1,
+              "matched_pairs": [
+                {
+                  "left_row_id": "r-9add7143b667dc7198d44e8c",
+                  "output_row_id": "r-04d0d629a5785c45f43965f3",
+                  "right_row_id": "r-4ef4e3a7fc87f0333167f39c"
+                }
+              ],
+              "mode": "exact_shared_key_partitions",
+              "pairwise_elimination_records": false,
+              "partitions": [
+                {
+                  "left_row_ids": [
+                    "r-9add7143b667dc7198d44e8c"
+                  ],
+                  "right_row_ids": [
+                    "r-4ef4e3a7fc87f0333167f39c"
+                  ],
+                  "shared_values": [
+                    {
+                      "value": {
+                        "datatype": null,
+                        "kind": "uri",
+                        "language": null,
+                        "value": "m.alice"
+                      },
+                      "variable": "answer"
+                    }
+                  ]
+                },
+                {
+                  "left_row_ids": [
+                    "r-9b47d80442966ec549e8ded8"
+                  ],
+                  "right_row_ids": [],
+                  "shared_values": [
+                    {
+                      "value": {
+                        "datatype": null,
+                        "kind": "uri",
+                        "language": null,
+                        "value": "m.blair"
+                      },
+                      "variable": "answer"
+                    }
+                  ]
+                },
+                {
+                  "left_row_ids": [
+                    "r-28f8c692f2fca0606b0759ae"
+                  ],
+                  "right_row_ids": [],
+                  "shared_values": [
+                    {
+                      "value": {
+                        "datatype": null,
+                        "kind": "uri",
+                        "language": null,
+                        "value": "m.cara"
+                      },
+                      "variable": "answer"
+                    }
+                  ]
+                }
+              ],
+              "reason": "JOIN_KEY_MISMATCH",
+              "schema": "relational-join-evidence.v1",
+              "unmatched_left_row_ids": [
+                "r-9b47d80442966ec549e8ded8",
+                "r-28f8c692f2fca0606b0759ae"
+              ],
+              "unmatched_right_row_ids": []
+            },
+            "eliminations": [],
+            "event_id": "synthetic-cor-budget-6-execution-2:synthetic-cor-constraint-case-001:000007",
+            "event_type": "branch_merge",
+            "input_row_counts": {
+              "b-682680232477463edd0c926d": 3,
+              "b-f9c53ca42745131619b7a54e": 1
+            },
+            "input_rows": {
+              "b-682680232477463edd0c926d": [
+                {
+                  "bindings": {
+                    "answer": {
+                      "datatype": null,
+                      "kind": "uri",
+                      "language": null,
+                      "value": "m.alice"
+                    }
+                  },
+                  "branch_ids": [
+                    "b-f33c5c224a4dd3876d83f6eb"
+                  ],
+                  "row_id": "r-9add7143b667dc7198d44e8c",
+                  "source_query_ids": [
+                    "q-75fc3c5cdf6550d3537c9c30"
+                  ],
+                  "source_row_ids": [
+                    "r-9add7143b667dc7198d44e8c"
+                  ]
+                },
+                {
+                  "bindings": {
+                    "answer": {
+                      "datatype": null,
+                      "kind": "uri",
+                      "language": null,
+                      "value": "m.blair"
+                    }
+                  },
+                  "branch_ids": [
+                    "b-f33c5c224a4dd3876d83f6eb"
+                  ],
+                  "row_id": "r-9b47d80442966ec549e8ded8",
+                  "source_query_ids": [
+                    "q-75fc3c5cdf6550d3537c9c30"
+                  ],
+                  "source_row_ids": [
+                    "r-9b47d80442966ec549e8ded8"
+                  ]
+                },
+                {
+                  "bindings": {
+                    "answer": {
+                      "datatype": null,
+                      "kind": "uri",
+                      "language": null,
+                      "value": "m.cara"
+                    }
+                  },
+                  "branch_ids": [
+                    "b-f33c5c224a4dd3876d83f6eb"
+                  ],
+                  "row_id": "r-28f8c692f2fca0606b0759ae",
+                  "source_query_ids": [
+                    "q-75fc3c5cdf6550d3537c9c30"
+                  ],
+                  "source_row_ids": [
+                    "r-28f8c692f2fca0606b0759ae"
+                  ]
+                }
+              ],
+              "b-f9c53ca42745131619b7a54e": [
+                {
+                  "bindings": {
+                    "answer": {
+                      "datatype": null,
+                      "kind": "uri",
+                      "language": null,
+                      "value": "m.alice"
+                    }
+                  },
+                  "branch_ids": [
+                    "b-2eabfef0083b6c396e93da2a",
+                    "b-97f9ffd6d41806e6e290cffa"
+                  ],
+                  "row_id": "r-4ef4e3a7fc87f0333167f39c",
+                  "source_query_ids": [
+                    "q-811112d7c63b68808380f188",
+                    "q-c5e05f04eac85d5b5db62525"
+                  ],
+                  "source_row_ids": [
+                    "r-f43a89d3cc083d8e38aa25a0",
+                    "r-48014d0cce67cfc2fc0383b3"
+                  ]
+                }
+              ]
+            },
+            "join_keys": [
+              "answer"
+            ],
+            "merge_id": "m-2cf1e6d14e20b59184d50298",
+            "method": "cor_with_typed_relational_executor",
+            "operator": "AND",
+            "output_row_count": 1,
+            "output_rows": [
+              {
+                "bindings": {
+                  "answer": {
+                    "datatype": null,
+                    "kind": "uri",
+                    "language": null,
+                    "value": "m.alice"
+                  }
+                },
+                "branch_ids": [
+                  "b-f33c5c224a4dd3876d83f6eb",
+                  "b-2eabfef0083b6c396e93da2a",
+                  "b-97f9ffd6d41806e6e290cffa"
+                ],
+                "row_id": "r-04d0d629a5785c45f43965f3",
+                "source_query_ids": [
+                  "q-75fc3c5cdf6550d3537c9c30",
+                  "q-811112d7c63b68808380f188",
+                  "q-c5e05f04eac85d5b5db62525"
+                ],
+                "source_row_ids": [
+                  "r-9add7143b667dc7198d44e8c",
+                  "r-f43a89d3cc083d8e38aa25a0",
+                  "r-48014d0cce67cfc2fc0383b3"
+                ]
+              }
+            ],
+            "question_id": "synthetic-cor-constraint-case-001",
+            "run_id": "synthetic-cor-budget-6-execution-2",
+            "sequence_no": 7,
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "trace_schema_version": "cwq50.trace.v1"
+          },
+          {
+            "cohort_hash": "synthetic-fixtures-v1",
+            "completeness": {
+              "source_state": "complete",
+              "state": "complete"
+            },
+            "config_hash": "f80cba53a1cd2198a2659e8293c7b72e86bb2054e3c31e5e4af2fe94a451cbf9",
+            "dataset": "synthetic_cor_relational_fixture",
+            "emitted_ids": [
+              "m.alice"
+            ],
+            "emitted_values": [
+              {
+                "query_ids": [
+                  "q-75fc3c5cdf6550d3537c9c30",
+                  "q-811112d7c63b68808380f188",
+                  "q-c5e05f04eac85d5b5db62525"
+                ],
+                "row_ids": [
+                  "r-9add7143b667dc7198d44e8c",
+                  "r-f43a89d3cc083d8e38aa25a0",
+                  "r-48014d0cce67cfc2fc0383b3"
+                ],
+                "value": {
+                  "datatype": null,
+                  "kind": "uri",
+                  "language": null,
+                  "value": "m.alice"
+                }
+              }
+            ],
+            "event_id": "synthetic-cor-budget-6-execution-2:synthetic-cor-constraint-case-001:000008",
+            "event_type": "terminal_selection",
+            "input_candidate_ids": [
+              "m.alice"
+            ],
+            "method": "cor_with_typed_relational_executor",
+            "observed_values": [
+              {
+                "query_ids": [
+                  "q-75fc3c5cdf6550d3537c9c30",
+                  "q-811112d7c63b68808380f188",
+                  "q-c5e05f04eac85d5b5db62525"
+                ],
+                "row_ids": [
+                  "r-9add7143b667dc7198d44e8c",
+                  "r-f43a89d3cc083d8e38aa25a0",
+                  "r-48014d0cce67cfc2fc0383b3"
+                ],
+                "value": {
+                  "datatype": null,
+                  "kind": "uri",
+                  "language": null,
+                  "value": "m.alice"
+                }
+              }
+            ],
+            "plan_sha256": "63a0f10c4d7c6eb9cc3a2bcef62b8dd13c4294292f670a6a382ea08d08620822",
+            "question_id": "synthetic-cor-constraint-case-001",
+            "run_id": "synthetic-cor-budget-6-execution-2",
+            "selected_ids": [
+              "m.alice"
+            ],
+            "sequence_no": 8,
+            "serialization_error": null,
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "trace_schema_version": "cwq50.trace.v1",
+            "transformations": [
+              {
+                "operation": "typed_answer_emission",
+                "status": "complete"
+              }
+            ]
+          },
+          {
+            "attempt_no": 2,
+            "cohort_hash": "synthetic-fixtures-v1",
+            "config_hash": "f80cba53a1cd2198a2659e8293c7b72e86bb2054e3c31e5e4af2fe94a451cbf9",
+            "cost_source": null,
+            "cost_usd": null,
+            "dataset": "synthetic_cor_relational_fixture",
+            "event_id": "synthetic-cor-budget-6-execution-2:synthetic-cor-constraint-case-001:000009",
+            "event_type": "request_attempt",
+            "failure_reason": null,
+            "input_tokens": null,
+            "latency_ms": null,
+            "method": "cor_with_typed_relational_executor",
+            "outcome": "completed",
+            "output_tokens": null,
+            "parent_operation_id": null,
+            "query_sha256": "94f42343411f614be261dc9b567b622ff5fec91997a90e729815819fa9ee6353",
+            "question_id": "synthetic-cor-constraint-case-001",
+            "request_id": "offline-sparql-0002",
+            "run_id": "synthetic-cor-budget-6-execution-2",
+            "sequence_no": 9,
+            "service": "sparql",
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "trace_schema_version": "cwq50.trace.v1"
+          },
+          {
+            "attempt_no": 3,
+            "cohort_hash": "synthetic-fixtures-v1",
+            "config_hash": "f80cba53a1cd2198a2659e8293c7b72e86bb2054e3c31e5e4af2fe94a451cbf9",
+            "cost_source": null,
+            "cost_usd": null,
+            "dataset": "synthetic_cor_relational_fixture",
+            "event_id": "synthetic-cor-budget-6-execution-2:synthetic-cor-constraint-case-001:000010",
+            "event_type": "request_attempt",
+            "failure_reason": null,
+            "input_tokens": null,
+            "latency_ms": null,
+            "method": "cor_with_typed_relational_executor",
+            "outcome": "completed",
+            "output_tokens": null,
+            "parent_operation_id": null,
+            "query_sha256": "a5321924ee1f6f32a24c7fc8a24ca00d7f4bfe140272252b229531bf0133e152",
+            "question_id": "synthetic-cor-constraint-case-001",
+            "request_id": "offline-sparql-0003",
+            "run_id": "synthetic-cor-budget-6-execution-2",
+            "sequence_no": 10,
+            "service": "sparql",
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "trace_schema_version": "cwq50.trace.v1"
+          },
+          {
+            "attempt_no": 4,
+            "cohort_hash": "synthetic-fixtures-v1",
+            "config_hash": "f80cba53a1cd2198a2659e8293c7b72e86bb2054e3c31e5e4af2fe94a451cbf9",
+            "cost_source": null,
+            "cost_usd": null,
+            "dataset": "synthetic_cor_relational_fixture",
+            "event_id": "synthetic-cor-budget-6-execution-2:synthetic-cor-constraint-case-001:000011",
+            "event_type": "request_attempt",
+            "failure_reason": null,
+            "input_tokens": null,
+            "latency_ms": null,
+            "method": "cor_with_typed_relational_executor",
+            "outcome": "completed",
+            "output_tokens": null,
+            "parent_operation_id": null,
+            "query_sha256": "e313ec58a5d94cd938b1b9ae1d269f6ce6f4c80f348e945d5381b0e0f097d4c1",
+            "question_id": "synthetic-cor-constraint-case-001",
+            "request_id": "offline-sparql-0004",
+            "run_id": "synthetic-cor-budget-6-execution-2",
+            "sequence_no": 11,
+            "service": "sparql",
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "trace_schema_version": "cwq50.trace.v1"
+          },
+          {
+            "attempt_no": 5,
+            "cohort_hash": "synthetic-fixtures-v1",
+            "config_hash": "f80cba53a1cd2198a2659e8293c7b72e86bb2054e3c31e5e4af2fe94a451cbf9",
+            "cost_source": null,
+            "cost_usd": null,
+            "dataset": "synthetic_cor_relational_fixture",
+            "event_id": "synthetic-cor-budget-6-execution-2:synthetic-cor-constraint-case-001:000012",
+            "event_type": "request_attempt",
+            "failure_reason": null,
+            "input_tokens": null,
+            "latency_ms": null,
+            "method": "cor_with_typed_relational_executor",
+            "outcome": "completed",
+            "output_tokens": null,
+            "parent_operation_id": null,
+            "query_sha256": "bd5e5e23512b2d5b8d83aecb603b38820c9f142d373b7ddafc1c7f40db893a9f",
+            "question_id": "synthetic-cor-constraint-case-001",
+            "request_id": "offline-sparql-0005",
+            "run_id": "synthetic-cor-budget-6-execution-2",
+            "sequence_no": 12,
+            "service": "sparql",
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "trace_schema_version": "cwq50.trace.v1"
+          },
+          {
+            "attempt_no": 6,
+            "cohort_hash": "synthetic-fixtures-v1",
+            "config_hash": "f80cba53a1cd2198a2659e8293c7b72e86bb2054e3c31e5e4af2fe94a451cbf9",
+            "cost_source": null,
+            "cost_usd": null,
+            "dataset": "synthetic_cor_relational_fixture",
+            "event_id": "synthetic-cor-budget-6-execution-2:synthetic-cor-constraint-case-001:000013",
+            "event_type": "request_attempt",
+            "failure_reason": null,
+            "input_tokens": null,
+            "latency_ms": null,
+            "method": "cor_with_typed_relational_executor",
+            "outcome": "completed",
+            "output_tokens": null,
+            "parent_operation_id": null,
+            "query_sha256": "1940fcbe5b95046895c038e9a24290d4a7a95a912250ad1406efd9d94e1a5951",
+            "question_id": "synthetic-cor-constraint-case-001",
+            "request_id": "offline-sparql-0006",
+            "run_id": "synthetic-cor-budget-6-execution-2",
+            "sequence_no": 13,
+            "service": "sparql",
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "trace_schema_version": "cwq50.trace.v1"
+          },
+          {
+            "cohort_hash": "synthetic-fixtures-v1",
+            "config_hash": "f80cba53a1cd2198a2659e8293c7b72e86bb2054e3c31e5e4af2fe94a451cbf9",
+            "cost_source": "synthetic_no_external_requests",
+            "cost_usd": 0.0,
+            "dataset": "synthetic_cor_relational_fixture",
+            "event_id": "synthetic-cor-budget-6-execution-2:synthetic-cor-constraint-case-001:000014",
+            "event_type": "operational_accounting",
+            "input_tokens": 0,
+            "latency_ms": 0.0,
+            "llm_requests": 0,
+            "method": "cor_with_typed_relational_executor",
+            "output_tokens": 0,
+            "question_id": "synthetic-cor-constraint-case-001",
+            "retries": 0,
+            "run_id": "synthetic-cor-budget-6-execution-2",
+            "sequence_no": 14,
+            "sparql_attempts": 5,
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "trace_schema_version": "cwq50.trace.v1"
+          },
+          {
+            "cohort_hash": "synthetic-fixtures-v1",
+            "config_hash": "f80cba53a1cd2198a2659e8293c7b72e86bb2054e3c31e5e4af2fe94a451cbf9",
+            "dataset": "synthetic_cor_relational_fixture",
+            "dropped_event_count": 0,
+            "event_id": "synthetic-cor-budget-6-execution-2:synthetic-cor-constraint-case-001:000015",
+            "event_type": "case_end",
+            "method": "cor_with_typed_relational_executor",
+            "observation_error": null,
+            "question_id": "synthetic-cor-constraint-case-001",
+            "run_id": "synthetic-cor-budget-6-execution-2",
+            "sequence_no": 15,
+            "terminal_status": "complete",
+            "timestamp_utc": "2026-12-06T00:00:00+00:00",
+            "trace_schema_version": "cwq50.trace.v1"
+          }
+        ]
+      ],
+      "path_candidate_ids": [
+        "m.alice",
+        "m.blair",
+        "m.cara"
+      ],
+      "path_state": "complete",
+      "reasoning_candidates": [
+        "Alice Example",
+        "Blair Example",
+        "Cara Example"
+      ],
+      "request_attempts": [
+        {
+          "attempt_no": 1,
+          "failure_reason": null,
+          "outcome": "completed",
+          "query_sha256": "f155c7795680ef54567ac1099161581ffebc79e5dc126220e3146bdc452fd61f",
+          "request_id": "offline-sparql-0001",
+          "reservation_made": true,
+          "service": "sparql"
+        },
+        {
+          "attempt_no": 2,
+          "failure_reason": null,
+          "outcome": "completed",
+          "query_sha256": "94f42343411f614be261dc9b567b622ff5fec91997a90e729815819fa9ee6353",
+          "request_id": "offline-sparql-0002",
+          "reservation_made": true,
+          "service": "sparql"
+        },
+        {
+          "attempt_no": 3,
+          "failure_reason": null,
+          "outcome": "completed",
+          "query_sha256": "a5321924ee1f6f32a24c7fc8a24ca00d7f4bfe140272252b229531bf0133e152",
+          "request_id": "offline-sparql-0003",
+          "reservation_made": true,
+          "service": "sparql"
+        },
+        {
+          "attempt_no": 4,
+          "failure_reason": null,
+          "outcome": "completed",
+          "query_sha256": "e313ec58a5d94cd938b1b9ae1d269f6ce6f4c80f348e945d5381b0e0f097d4c1",
+          "request_id": "offline-sparql-0004",
+          "reservation_made": true,
+          "service": "sparql"
+        },
+        {
+          "attempt_no": 5,
+          "failure_reason": null,
+          "outcome": "completed",
+          "query_sha256": "bd5e5e23512b2d5b8d83aecb603b38820c9f142d373b7ddafc1c7f40db893a9f",
+          "request_id": "offline-sparql-0005",
+          "reservation_made": true,
+          "service": "sparql"
+        },
+        {
+          "attempt_no": 6,
+          "failure_reason": null,
+          "outcome": "completed",
+          "query_sha256": "1940fcbe5b95046895c038e9a24290d4a7a95a912250ad1406efd9d94e1a5951",
+          "request_id": "offline-sparql-0006",
+          "reservation_made": true,
+          "service": "sparql"
+        }
+      ],
+      "request_budget_enabled": true,
+      "reserved_sparql_attempts": 6,
+      "scenario_id": "budget_covers_path_and_terminal_chunks",
+      "terminal_action": "Stop",
+      "terminal_execution_calls": 1,
+      "trace_validation_errors": [
+        [],
+        []
+      ],
+      "transport_dispatches": 6
+    }
+  ],
+  "schema": "cor-relational-request-budget.v1"
+}

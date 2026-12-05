@@ -105,4 +105,24 @@ This verifies control flow and typed joins on hand-authored and deterministicall
 
 ## Next authorized work
 
-Run the real CoR answer loop against a fixed mock `KGBackend` JSON transport. Generalize the offline bridge only where the adapter contract supports it, and fail closed on path-seed reuse when no stable backend snapshot token exists. Keep every request mocked and the frozen cohort unchanged.
+Stress-test the integrated CoR path with a candidate binding table larger than the current VALUES bound. Compare chunked pushdown with the unbound fallback under the shared request budget; preserve answer IDs, multiplicity, provenance, and fail-closed completeness behavior, and report returned rows and dispatches separately. Keep every transport mocked and the frozen cohort unchanged.
+
+## Shared request budget through the CoR answer loop
+
+`diagnostics/offline_cor_budget.py` now wraps the injected mock SPARQL JSON transport with the existing run-level `RequestBudget` and passes it into the real `CoRAgent.answer` path. Its deterministic graph has three employer-path candidates. Nationality and profession are separate terminal predicates over the same typed answer variable. The terminal adapter uses one candidate per `VALUES` chunk; no external service client is constructed, and socket connections are forbidden during both fixture runs.
+
+The unlimited reference dispatches three local queries and returns `m.alice`. With a cap of **2**, the path query and first nationality chunk dispatch, the next chunk is denied before transport, and the incomplete constraint plan returns `INCOMPLETE_EXECUTION` with no answer or direct-generation fallback. The trace records the denial and its query hash; both execution traces validate. With a cap of **6**, the path query, all three nationality chunks, and both profession chunks complete. The final `m.alice` URI set matches the unlimited reference; CoR saw the full `[m.alice, m.blair, m.cara]` candidate list before terminal filtering. Request reservations, completed local dispatches, denials, and trace accounting reconcile.
+
+The end-to-end report is `web/cor-budget.v1.json`; the local page is `web/cor-budget.html`. Run `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=.:../.. python3 -m diagnostics.offline_cor_budget --output /private/tmp/cor-budget.json` to create a fresh record. The CLI refuses to overwrite an existing output.
+
+These controls establish that request-budget denial is enforced inside the integrated reasoning path and that sufficient budget preserves this fixture's typed answer. They do not establish any CWQ-50 result, graph coverage, Freebase compatibility, latency or billing, or a live-request policy. `OfflineBudgetedQueryExecutor` remains explicitly limited to deterministic offline transports because the current query interface does not control live timeout, retry, or redirect behavior. The frozen cohort, historical Fresh50 diagnostics, gold data, and holdouts were not read or modified.
+
+### Verification for the request-budget integration
+
+From `research/cwq50-relational-execution`:
+
+```text
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=.:../.. python3 -m unittest tests.test_relational_executor tests.test_memory_adapter tests.test_cor_relational_integration tests.test_sparql_adapter tests.test_binding_pushdown tests.test_composite_binding_pushdown tests.test_chunked_values_pushdown tests.test_chunked_request_budget tests.test_cor_request_budget tests.test_relational_trace_adapter tests.test_trace_contract tests.test_request_budget tests.test_join_planner -q
+```
+
+Result: **137/137 passed**. `node --check web/cor-budget.mjs` and `node --check web/chunk-budget.mjs` passed; `node --test web/cor_budget_smoke_test.mjs web/chunk_budget_smoke_test.mjs web/values_pushdown_smoke_test.mjs web/cor_relational_integration_smoke_test.mjs web/relational_demo_smoke_test.mjs` passed **29/29**. Both JSON records parsed, and fresh create-only CLI output reproduced `web/cor-budget.v1.json` (175,981 bytes) and `web/chunk-budget.v1.json` (124,777 bytes) byte-for-byte. `git diff --check` passed. No test failure remained.

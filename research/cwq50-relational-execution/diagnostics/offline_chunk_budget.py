@@ -130,7 +130,14 @@ def run_case(limit: int) -> dict[str, Any]:
         clock=lambda: datetime(2026, 12, 6, tzinfo=timezone.utc),
     )
     for attempt in budgeted_transport.attempts:
-        trace.record_request_attempt(**attempt)
+        trace.record_request_attempt(
+            service=str(attempt["service"]),
+            request_id=str(attempt["request_id"]),
+            attempt_no=int(attempt["attempt_no"]),
+            outcome=str(attempt["outcome"]),
+            query_sha256=str(attempt["query_sha256"]),
+            failure_reason=attempt["failure_reason"],
+        )
     append_execution_events(result, trace)
     trace.record_accounting(
         llm_requests=0,

@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>Budgeted CoR terminal constraints</title>
+    <link rel="stylesheet" href="./relational-demo.css">
+  </head>
+  <body>
+    <header class="demo-header">
+      <a class="back-link" href="./index.html">← CWQ-50 research workspace</a>
+      <a class="back-link" href="./chunk-budget.html">→ Relational budget controls</a>
+      <a class="back-link" href="./cor-relational-integration.html">→ CoR typed execution</a>
+      <p class="eyebrow">Offline end-to-end control</p>
+      <h1>Budgeted CoR terminal constraints</h1>
+      <p class="lede">The actual CoRAgent answer loop sees the complete path candidates first, then runs typed terminal filters in bounded VALUES chunks under a shared SPARQL request budget.</p>
+    </header>
+
+    <main class="demo-shell">
+      <section class="boundary" aria-labelledby="boundary-title">
+        <div class="boundary-mark" aria-hidden="true">SYNTHETIC</div>
+        <div>
+          <h2 id="boundary-title">No benchmark or live endpoint evidence</h2>
+          <p>CoR reasoning, graph rows, and terminal constraints use deterministic local fixtures. Model, graph, and SPARQL external request counts are zero; CWQ, Fresh50, gold labels, and holdouts are not used.</p>
+        </div>
+      </section>
+
+      <p id="cor-budget-status" class="status" role="status">Loading CoR budget evidence…</p>
+      <div id="cor-budget-error" class="error" role="alert" hidden></div>
+
+      <section aria-labelledby="results-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Same path and answer constraints</p>
+            <h2 id="results-title">Budget outcome through CoRAgent.answer</h2>
+          </div>
+          <span class="scope-pill">3 path candidates · 2 terminal predicates</span>
+        </div>
+        <div id="cor-budget-summary" class="comparison-card"></div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Run cap</th>
+                <th>Reserved</th>
+                <th>Transport dispatches</th>
+                <th>Denied before send</th>
+                <th>Reasoner path candidates</th>
+                <th>Terminal action</th>
+                <th>Answer IDs</th>
+                <th>Direct fallback</th>
+              </tr>
+            </thead>
+            <tbody id="cor-budget-results"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section aria-labelledby="trace-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Per-execution evidence</p>
+            <h2 id="trace-title">Inspect path and terminal traces</h2>
+          </div>
+          <span class="scope-pill">Validated cwq50.trace.v1 records</span>
+        </div>
+        <div id="cor-budget-details" class="scenario-grid"></div>
+      </section>
+    </main>
+
+    <footer class="demo-footer">
+      <span>Reproduce with diagnostics/offline_cor_budget.py</span>
+      <span>Local query counts do not estimate endpoint latency or billing</span>
+    </footer>
+    <script type="module" src="./cor-budget.mjs"></script>
+  </body>
+</html>

@@ -54,6 +54,7 @@ class OfflineBudgetedQueryExecutor:
             attempt_no = self._sequence
         request_id = f"offline-sparql-{attempt_no:04d}"
         dispatched = False
+        reserved_before = self.budget.reserved.sparql_attempts
 
         def send_once(*, timeout_seconds: float) -> Mapping[str, Any] | None:
             nonlocal dispatched
@@ -70,19 +71,25 @@ class OfflineBudgetedQueryExecutor:
             if dispatched:
                 self._record(
                     request_id, attempt_no, query_sha256, "failed", str(exc),
+                    self.budget.reserved.sparql_attempts > reserved_before,
                 )
                 raise
             self.denied_calls += 1
             self._record(
                 request_id, attempt_no, query_sha256, "denied_before_dispatch", str(exc),
+                self.budget.reserved.sparql_attempts > reserved_before,
             )
             raise SparqlDispatchDenied(str(exc)) from exc
         except Exception as exc:
             self._record(
                 request_id, attempt_no, query_sha256, "failed", type(exc).__name__,
+                self.budget.reserved.sparql_attempts > reserved_before,
             )
             raise
-        self._record(request_id, attempt_no, query_sha256, "completed", None)
+        self._record(
+            request_id, attempt_no, query_sha256, "completed", None,
+            self.budget.reserved.sparql_attempts > reserved_before,
+        )
         return result
 
     def _record(
@@ -92,6 +99,7 @@ class OfflineBudgetedQueryExecutor:
         query_sha256: str,
         outcome: str,
         failure_reason: str | None,
+        reservation_made: bool,
     ) -> None:
         self.attempts.append({
             "service": "sparql",
@@ -100,4 +108,5 @@ class OfflineBudgetedQueryExecutor:
             "outcome": outcome,
             "query_sha256": query_sha256,
             "failure_reason": failure_reason,
+            "reservation_made": reservation_made,
         })

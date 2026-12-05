@@ -212,6 +212,8 @@ def execute_cor_constraints(
     source_plan = compile_cor_path(topic_entity, relation_chain)
     adapter_calls = getattr(adapter, "calls", None)
     calls_before = len(adapter_calls) if adapter_calls is not None else None
+    request_attempts = getattr(adapter, "request_attempts", ())
+    attempts_before = len(request_attempts) if isinstance(request_attempts, Sequence) else 0
     seed_provided = path_seed is not None
     terminal_plan = compile_cor_constraints(checked_constraints) if checked_constraints else None
 
@@ -395,9 +397,25 @@ def execute_cor_constraints(
         append_execution_events(path_result, trace)
     trace.emit("plan_decision", **_decision_event(decision, planning_plan, hint_source=hint_source))
     append_execution_events(constrained_result, trace)
+    current_request_attempts = getattr(adapter, "request_attempts", ())
+    if not isinstance(current_request_attempts, Sequence):
+        current_request_attempts = ()
+    new_request_attempts = current_request_attempts[attempts_before:]
+    for attempt in new_request_attempts:
+        trace.record_request_attempt(
+            service=str(attempt["service"]),
+            request_id=str(attempt["request_id"]),
+            attempt_no=int(attempt["attempt_no"]),
+            outcome=str(attempt["outcome"]),
+            query_sha256=attempt.get("query_sha256"),
+            failure_reason=attempt.get("failure_reason"),
+        )
     trace.record_accounting(
         llm_requests=0,
-        sparql_attempts=0,
+        sparql_attempts=sum(
+            attempt.get("reservation_made") is True
+            for attempt in new_request_attempts
+        ),
         retries=0,
         input_tokens=0,
         output_tokens=0,

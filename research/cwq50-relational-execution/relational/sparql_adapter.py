@@ -145,6 +145,14 @@ class RelationalSparqlAdapter:
         self._query_executor = query_executor
 
     @property
+    def request_attempts(self) -> tuple[Mapping[str, object], ...]:
+        """Return optional per-attempt evidence exposed by an injected wrapper."""
+        attempts = getattr(self._query_executor, "attempts", ())
+        if not isinstance(attempts, Sequence) or isinstance(attempts, (str, bytes, bytearray)):
+            return ()
+        return tuple(item for item in attempts if isinstance(item, Mapping))
+
+    @property
     def snapshot_sha256(self) -> str | None:
         """Expose only an explicit backend graph snapshot token, if supplied."""
         token = getattr(self.backend, "snapshot_sha256", None)
