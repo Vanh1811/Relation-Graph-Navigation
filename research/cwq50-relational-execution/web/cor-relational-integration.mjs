@@ -51,6 +51,34 @@ export function summarizeIntegration(record) {
   ) {
     throw new TypeError("Incomplete terminal constraints must suppress CoR answers after a complete path");
   }
+  const selection = record.reasoner_selection_control;
+  const selectionResultIds = (selection?.cor_answer_results ?? []).map((item) => item.id).filter(Boolean);
+  if (
+    selection?.cor_answer_action !== "Stop" ||
+    !Array.isArray(selection.selected_names) ||
+    !Array.isArray(selection.path_candidate_ids) ||
+    !Array.isArray(selection.constraint_approved_ids) ||
+    !Array.isArray(selection.cor_answer_results) ||
+    !selectionResultIds.length ||
+    JSON.stringify(selectionResultIds) !== JSON.stringify(selection.constraint_approved_ids) ||
+    selectionResultIds.some((entityId) => !selection.path_candidate_ids.includes(entityId)) ||
+    selection.trace_validation_errors?.length
+  ) {
+    throw new TypeError("CoR answer selections must remain within complete executor-approved bindings");
+  }
+  const emptyControl = record.empty_constraint_control;
+  if (
+    emptyControl?.path_state !== "complete" ||
+    emptyControl?.execution_state !== "complete" ||
+    !Array.isArray(emptyControl.path_candidate_ids) || !emptyControl.path_candidate_ids.length ||
+    !Array.isArray(emptyControl.emitted_ids) || emptyControl.emitted_ids.length !== 0 ||
+    emptyControl.cor_answer_action !== "NO_RELATIONAL_ANSWER" ||
+    !Array.isArray(emptyControl.cor_answer_results) || emptyControl.cor_answer_results.length !== 0 ||
+    emptyControl.direct_generation_fallback_calls !== 0 ||
+    emptyControl.trace_validation_errors?.length
+  ) {
+    throw new TypeError("A complete empty constrained result must stop without direct generation");
+  }
   const requests = record.external_request_counts;
   if (!requests || requiredRequestKeys.some((key) => requests[key] !== 0)) {
     throw new TypeError("This demonstration must remain fully offline");
@@ -69,6 +97,10 @@ export function summarizeIntegration(record) {
     terminalConstraintTraceEventCount: terminalConstraint.trace.length,
     terminalConstraintObservedCount: terminalConstraint.observed_candidate_ids.length,
     terminalConstraintEmittedCount: terminalConstraint.emitted_ids.length,
+    reasonerSelectionCount: selection.selected_names.length,
+    approvedSelectionResultCount: selectionResultIds.length,
+    emptyConstraintInputCount: emptyControl.path_candidate_ids.length,
+    emptyConstraintOutputCount: emptyControl.emitted_ids.length,
     state: record.constrained_execution.state,
   };
 }
@@ -128,6 +160,26 @@ export function renderIntegration(container, record) {
   flowCard.append(orderLabel, order);
   flowCard.append(node("p", "caveat", record.candidate_reduction.interpreted_as));
   container.append(flowCard);
+
+  const selection = node("section", "card card-content");
+  selection.append(node("h2", "", "Reasoner selection gate"));
+  selection.append(node(
+    "p",
+    "question",
+    `The reasoner selects ${summary.reasonerSelectionCount} names, including a candidate that fails the typed constraints and an unapproved name. CoR returns ${summary.approvedSelectionResultCount} executor-approved result(s).`,
+  ));
+  selection.append(node("p", "caveat", `Final IDs: ${record.reasoner_selection_control.cor_answer_results.map((item) => item.id).join(", ") || "none"}`));
+  container.append(selection);
+
+  const emptyResult = node("section", "card card-content");
+  emptyResult.append(node("h2", "", "Complete empty constraint result"));
+  emptyResult.append(node(
+    "p",
+    "question",
+    `A complete path has ${summary.emptyConstraintInputCount} candidate(s), and the complete typed constraint result has ${summary.emptyConstraintOutputCount}. CoR returns NO_RELATIONAL_ANSWER.`,
+  ));
+  emptyResult.append(node("p", "caveat", "The adapter does not send this case to direct generation, so unsupported free-form answers cannot replace the empty relational result."));
+  container.append(emptyResult);
 
   const incomplete = node("section", "card card-content");
   incomplete.append(node("h2", "", "Incomplete path control"));

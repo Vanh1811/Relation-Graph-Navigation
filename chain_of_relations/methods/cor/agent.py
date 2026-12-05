@@ -552,6 +552,25 @@ class CoRAgent:
 			list(terminal["literal_entities"]),
 		)
 
+	def _no_relational_answer_result(
+		self,
+		question: str,
+		prompt_history: List[Dict[str, Any]],
+		sparql_history: List[Dict[str, Any]],
+		step_history: List[Dict[str, Any]],
+		reason: str,
+	) -> Dict[str, Any]:
+		return {
+			"action": "NO_RELATIONAL_ANSWER",
+			"question": question,
+			"results": [],
+			"reasoning_chains": reason,
+			"prompt_history": prompt_history,
+			"sparql_history": sparql_history,
+			"step_history": step_history,
+			**self._relational_result_fields(),
+		}
+
 	def reasoning(
 		self,
 		question: str,
@@ -900,15 +919,40 @@ class CoRAgent:
 					if reasoner_selected_answers:
 						allowed_names = set(entity_names + literal_candidates)
 						reasoning_answers = [name for name in reasoning_answers if name in allowed_names]
+					if not entity_ids and not literal_candidates:
+						return self._no_relational_answer_result(
+							question,
+							prompt_history,
+							sparql_history,
+							step_history,
+							"The complete terminal constraint result contains no answers.",
+						)
+					if action.lower() == "stop" and reasoner_selected_answers and not reasoning_answers:
+						return self._no_relational_answer_result(
+							question,
+							prompt_history,
+							sparql_history,
+							step_history,
+							"The CoR selections did not match any executor-approved answer bindings.",
+						)
 
 				if action.lower() == "stop":
 					if reasoner_selected_answers:
 						answer = reasoning_answers
-						result_items = self._map_answer_names_to_results(
-							answer_names=reasoning_answers,
-							entity_ids=entity_ids,
-							entity_names=entity_names,
-						)
+						if self._active_relational_constraints:
+							selected_names = set(reasoning_answers)
+							result_items = self._build_result_items(
+								entity_ids=entity_ids,
+								entity_names=entity_names,
+								literal_candidates=literal_candidates,
+							)
+							result_items = [item for item in result_items if item["name"] in selected_names]
+						else:
+							result_items = self._map_answer_names_to_results(
+								answer_names=reasoning_answers,
+								entity_ids=entity_ids,
+								entity_names=entity_names,
+							)
 					else:
 						answer = entity_names + literal_candidates
 						result_items = self._build_result_items(
@@ -962,6 +1006,14 @@ class CoRAgent:
 								for item in mapped_results
 								if (item["id"], item["name"]) in allowed_bindings
 							]
+							if not mapped_results:
+								return self._no_relational_answer_result(
+									question,
+									prompt_history,
+									sparql_history,
+									step_history,
+									"The complete terminal filter selected no executor-approved answer bindings.",
+								)
 						reasoning_chain_str = self._reasoning_path_to_str(
 							topic_entity=root_entity,
 							relation_chain=relation_chain,
@@ -1035,16 +1087,13 @@ class CoRAgent:
 				continue
 
 		if self.relational_executor_adapter is not None:
-			return {
-				"action": "NO_RELATIONAL_ANSWER",
-				"question": question,
-				"results": [],
-				"reasoning_chains": "The complete relational execution returned no final answer.",
-				"prompt_history": prompt_history,
-				"sparql_history": sparql_history,
-				"step_history": step_history,
-				**self._relational_result_fields(),
-			}
+			return self._no_relational_answer_result(
+				question,
+				prompt_history,
+				sparql_history,
+				step_history,
+				"The complete relational execution returned no final answer.",
+			)
 
 		prompt_before = len(prompt_history)
 		logging.info("[CoR] DFS ended without final answer, fallback to generate_directly")

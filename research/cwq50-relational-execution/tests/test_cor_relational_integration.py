@@ -98,6 +98,37 @@ class CoRRelationalIntegrationTests(unittest.TestCase):
             execution.constrained_result.emitted_ids[0],
         )
 
+    def test_reasoner_selected_names_are_restricted_to_executor_approved_bindings(self):
+        run = build_synthetic_run(
+            run_id="synthetic-cor-selection-test-001",
+            reasoning_answer_selection=("Cara Example", "Alice Example", "Unapproved Name"),
+        )
+        self.assertEqual(run.execution.path_result.emitted_ids, ("m.alice", "m.blair", "m.cara"))
+        self.assertEqual(run.execution.constrained_result.emitted_ids, ("m.alice",))
+        self.assertEqual(run.answer["action"], "Stop")
+        self.assertEqual(run.answer["results"], [{"id": "m.alice", "name": "Alice Example"}])
+        self.assertEqual(run.agent.direct_fallback_calls, 0)
+
+    def test_complete_empty_constraint_result_returns_without_direct_generation(self):
+        run = build_synthetic_run(
+            run_id="synthetic-cor-empty-constraint-test-001",
+            answer_constraints=(
+                RelationAtom(
+                    Variable("answer", ValueKind.URI),
+                    "rel.profession",
+                    BindingValue.uri("m.doctor"),
+                ),
+            ),
+        )
+        self.assertEqual(run.execution.path_result.state.value, "complete")
+        self.assertEqual(run.execution.constrained_result.state.value, "complete")
+        self.assertEqual(run.execution.constrained_result.emitted_ids, ())
+        self.assertEqual(run.answer["action"], "NO_RELATIONAL_ANSWER")
+        self.assertEqual(run.answer["results"], [])
+        self.assertEqual(run.answer["relational_execution"]["state"], "complete")
+        self.assertEqual(run.agent.direct_fallback_calls, 0)
+        self.assertEqual(_OfflineLLM.calls, 0)
+
     def test_truncated_path_execution_suppresses_terminal_answers_in_cor_path(self):
         create_connection, socket_connect = _network_forbidden()
         with create_connection, socket_connect:
@@ -356,6 +387,21 @@ class CoRRelationalIntegrationTests(unittest.TestCase):
         self.assertGreaterEqual(terminal_constraint_control["reasoning_calls"], 1)
         self.assertEqual(terminal_constraint_control["direct_generation_fallback_calls"], 0)
         self.assertEqual(terminal_constraint_control["trace_validation_errors"], [])
+        selection_control = record["reasoner_selection_control"]
+        self.assertEqual(selection_control["cor_answer_action"], "Stop")
+        self.assertEqual(selection_control["constraint_approved_ids"], ["m.alice"])
+        self.assertEqual(
+            selection_control["cor_answer_results"],
+            [{"id": "m.alice", "name": "Alice Example"}],
+        )
+        self.assertEqual(selection_control["trace_validation_errors"], [])
+        empty_control = record["empty_constraint_control"]
+        self.assertEqual(empty_control["path_state"], "complete")
+        self.assertEqual(empty_control["execution_state"], "complete")
+        self.assertEqual(empty_control["emitted_ids"], [])
+        self.assertEqual(empty_control["cor_answer_action"], "NO_RELATIONAL_ANSWER")
+        self.assertEqual(empty_control["direct_generation_fallback_calls"], 0)
+        self.assertEqual(empty_control["trace_validation_errors"], [])
         self.assertEqual(
             [event["event_type"] for event in record["trace"]],
             [

@@ -47,7 +47,7 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=research/cwq50-relational-execution:. \
   --output research/cwq50-relational-execution/web/cor-relational-integration.json
 ```
 
-Open `/web/cor-relational-integration.html`. The page shows the three complete CoR path candidates, the one candidate satisfying both answer constraints, the planner's selected atom order, full validated traces, a truncated path control, and a separate case where the path is complete but terminal constraints are truncated. The latter reaches CoR's `Stop` decision and then returns `INCOMPLETE_EXECUTION` without an answer or direct-generation fallback. The JSON file is reproducible synthetic review data and is generated locally.
+Open `/web/cor-relational-integration.html`. The page shows the three complete CoR path candidates, the one candidate satisfying both answer constraints, the planner's selected atom order, full validated traces, a reasoner-selection gate, a complete empty-result case, a truncated path control, and a separate case where the path is complete but terminal constraints are truncated. The latter reaches CoR's `Stop` decision and then returns `INCOMPLETE_EXECUTION` without an answer or direct-generation fallback. The JSON file is reproducible synthetic review data and is generated locally.
 
 ## Offline checks
 
@@ -75,5 +75,7 @@ node --test research/cwq50-relational-execution/web/cor_relational_integration_s
 The integration harness imports the repository's actual `CoRAgent` class and runs its DFS answer loop. It replaces relation discovery, relation pruning, and model reasoning with deterministic fixture services; the configured `entity_search` adapter compiles and executes the path and answer constraints through the relational package. If the optional OpenAI or SPARQL client package is absent, import-only stubs fail if constructed. Tests also forbid socket connections. The optional adapter path is integrated in the CoR source, but this does not establish live backend integration.
 
 On the complete synthetic graph, the CoR path returns **3** candidates to reasoning and the typed conjunction emits **1** after CoR selects `Stop` and the executor checks nationality and profession on the shared answer variable. Exact fixture statistics select estimated intermediate rows `2 → 1 → 1`; the CoR answer IDs match the executor IDs. A mixed-direction two-hop test confirms that answer constraints do not filter the intermediate candidates used for the `Forward` decision. With a two-row cap, an incomplete path stops before reasoning; a second control keeps the path complete but truncates the terminal constraint scan, then suppresses the final answer and direct-generation fallback. Default CoR behavior without an adapter remains on the existing path.
+
+The answer-selection control returns only executor-approved IDs even when the reasoning stub also selects a candidate that fails the constraints and an unknown name. A complete empty constraint result returns `NO_RELATIONAL_ANSWER` without direct generation.
 
 The separate historical `test_i41_runtime.py` depends on a pinned snapshot absent from this checkout and is not part of these focused checks. The synthetic integration establishes control-flow and typed-constraint behavior only; it is not a CWQ/Fresh50 accuracy or cost result.

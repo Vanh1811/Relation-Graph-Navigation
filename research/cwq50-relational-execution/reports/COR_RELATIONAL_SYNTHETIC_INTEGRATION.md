@@ -39,6 +39,10 @@ The real CoR answer loop traverses `rel.employer` in reverse and `rel.manager` f
 - In a separate fixture, the path query is complete but a terminal predicate scan is truncated. CoR reaches its `Stop` decision, then returns `INCOMPLETE_EXECUTION` with no results and no direct-generation fallback. The trace records one observed candidate and zero emitted IDs, and validates.
 - A constraint list without an adapter fails before DFS. With no adapter and no constraints, the existing direct-generation fallback remains available.
 
+### Answer-selection controls
+
+The reasoning stub selects `Cara Example`, `Alice Example`, and an unknown name. The typed constraints approve only `m.alice`; the returned CoR result contains only that URI. A second fixture has a complete path with three candidates and a complete empty constraint result; CoR returns `NO_RELATIONAL_ANSWER` and makes no direct-generation call.
+
 Every fixture uses fixed synthetic triples and deterministic method overrides. Tests forbid socket connections in the integration cases. The reported execution context records zero OpenAI/model, graph, SPARQL, token, and cost requests.
 
 ## Exact checks
@@ -49,13 +53,13 @@ Every fixture uses fixed synthetic triples and deterministic method overrides. T
 - The `test_trace_contract.py` suite — **18/18 passed**.
 - The `test_request_budget.py` suite — **4/4 passed**.
 - The `test_relational_demo.py` suite — **14/14 passed**.
-- `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=research/cwq50-relational-execution:. python3 -m unittest discover -s research/cwq50-relational-execution/tests -p 'test_cor_relational_integration.py' -q` — **9/9 passed**.
+- `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=research/cwq50-relational-execution:. python3 -m unittest discover -s research/cwq50-relational-execution/tests -p 'test_cor_relational_integration.py' -q` — **11/11 passed** after the answer-selection milestone.
 - `node --check` for both relational demo modules — **passed**.
-- `node --test research/cwq50-relational-execution/web/cor_relational_integration_smoke_test.mjs` — **4/4 passed**.
+- `node --test research/cwq50-relational-execution/web/cor_relational_integration_smoke_test.mjs` — **5/5 passed** after adding selection and empty-result validation.
 - `node --test research/cwq50-relational-execution/web/relational_demo_smoke_test.mjs` — **6/6 passed**.
 - `python3 -m diagnostics.offline_cor_integration --output /private/tmp/cor-relational-integration-final-review.json` — **passed**; the web summary validator read the generated record and confirmed 3→1 output, the plan order, and both incomplete controls. The file was created outside the repository.
 
-The first integration run exposed a stale fixture constructor argument and an indentation error during the terminal-hook edit; both were repaired. A web smoke assertion then failed because its expected summary omitted the newly added terminal-constraint metrics; the assertion was updated. All listed final checks pass.
+Initial integration checks exposed a stale fixture constructor argument, an indentation error, a missing fixture import, an outdated prefix-filtering assertion, and web smoke expectations that omitted newly added controls; these were repaired before the final passing runs. All listed final checks pass.
 
 ## Limits and missing evidence
 
@@ -63,4 +67,4 @@ This verifies control flow and typed joins on synthetic in-memory triples. Relat
 
 ## Next authorized work
 
-Test answer-selection boundaries: if CoR's reasoner names a subset, only executor-approved bindings may be returned; and a complete empty constrained result must not fall through to direct generation. Continue with offline fixtures only. Keep the frozen CWQ-50 cohort unchanged and do not make live OpenAI or SPARQL calls without separate explicit approval.
+Audit the preserved local archives for usable frozen CWQ-50 relation chains and output evidence. If suitable archived inputs exist, run a deterministic offline replay without changing cohort IDs or gold answers; keep Fresh50 separate. Continue without live OpenAI or SPARQL calls.

@@ -46,6 +46,24 @@ const sample = {
     trace: [{ event_type: "case_start" }, { event_type: "case_end" }],
     trace_validation_errors: [],
   },
+  reasoner_selection_control: {
+    selected_names: ["Alice Example", "Cara Example", "Unapproved Name"],
+    path_candidate_ids: ["m.alice", "m.blair", "m.cara"],
+    constraint_approved_ids: ["m.alice"],
+    cor_answer_action: "Stop",
+    cor_answer_results: [{ id: "m.alice", name: "Alice Example" }],
+    trace_validation_errors: [],
+  },
+  empty_constraint_control: {
+    path_state: "complete",
+    execution_state: "complete",
+    path_candidate_ids: ["m.alice", "m.blair", "m.cara"],
+    emitted_ids: [],
+    cor_answer_action: "NO_RELATIONAL_ANSWER",
+    cor_answer_results: [],
+    direct_generation_fallback_calls: 0,
+    trace_validation_errors: [],
+  },
   external_request_counts: { openai: 0, graph: 0, sparql: 0 },
 };
 
@@ -64,6 +82,10 @@ test("summary shows the CoR path narrowed by complete typed constraints", () => 
     terminalConstraintTraceEventCount: 2,
     terminalConstraintObservedCount: 1,
     terminalConstraintEmittedCount: 0,
+    reasonerSelectionCount: 3,
+    approvedSelectionResultCount: 1,
+    emptyConstraintInputCount: 3,
+    emptyConstraintOutputCount: 0,
     state: "complete",
   });
 });
@@ -96,5 +118,18 @@ test("rejects a truncated CoR run that reaches direct generation", () => {
       },
     }),
     /Truncated execution/,
+  );
+});
+
+test("rejects reasoner selections outside executor-approved IDs", () => {
+  assert.throws(
+    () => summarizeIntegration({
+      ...sample,
+      reasoner_selection_control: {
+        ...sample.reasoner_selection_control,
+        cor_answer_results: [{ id: "m.cara", name: "Cara Example" }],
+      },
+    }),
+    /executor-approved bindings/,
   );
 });

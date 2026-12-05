@@ -76,10 +76,12 @@ class OfflineConstrainedCoRAgent(CoRAgent):
         entity_names: dict[str, str],
         run_id: str,
         depth: int = 1,
+        reasoning_answer_selection: tuple[str, ...] = (),
     ) -> None:
         self.fixture_adapter = adapter
         self.entity_names = dict(entity_names)
         self.run_id = run_id
+        self.reasoning_answer_selection = tuple(reasoning_answer_selection)
         self.last_execution: CoRRelationalExecution | None = None
         self.executions: list[CoRRelationalExecution] = []
         self.relation_search_calls = 0
@@ -162,7 +164,7 @@ class OfflineConstrainedCoRAgent(CoRAgent):
         self.reasoning_calls += 1
         self.reasoning_candidates = list(target_entity_candidates)
         self.reasoning_candidate_history.append(list(target_entity_candidates))
-        return "Stop", "deterministic synthetic stop", []
+        return "Stop", "deterministic synthetic stop", list(self.reasoning_answer_selection)
 
     def generate_directly(self, question, prompt_history):
         self.direct_fallback_calls += 1
@@ -177,6 +179,8 @@ def build_synthetic_run(
     *,
     row_limit: int | None = None,
     run_id: str = "synthetic-cor-run-001",
+    answer_constraints: tuple[RelationAtom, ...] | None = None,
+    reasoning_answer_selection: tuple[str, ...] = (),
 ) -> SyntheticCoRRun:
     """Execute a company-to-employee path with two answer-side constraints."""
     triples = (
@@ -196,6 +200,8 @@ def build_synthetic_run(
         RelationAtom(answer, "rel.nationality", _uri("m.us")),
         RelationAtom(answer, "rel.profession", _uri("m.actor")),
     )
+    if answer_constraints is not None:
+        constraints = tuple(answer_constraints)
     names = {
         "m.alice": "Alice Example",
         "m.blair": "Blair Example",
@@ -205,6 +211,7 @@ def build_synthetic_run(
         adapter=adapter,
         entity_names=names,
         run_id=run_id,
+        reasoning_answer_selection=reasoning_answer_selection,
     )
     answer_result = agent.answer(
         "Which synthetic employees are from the US and are actors?",
@@ -325,6 +332,33 @@ def run_synthetic_demo() -> dict[str, object]:
         or constraint_trace_errors
     ):
         raise AssertionError("incomplete terminal constraints must suppress CoR answers")
+    selected = build_synthetic_run(
+        run_id="synthetic-cor-selection-001",
+        reasoning_answer_selection=("Cara Example", "Alice Example", "Unapproved Name"),
+    )
+    if selected.answer.get("results") != [{"id": "m.alice", "name": "Alice Example"}]:
+        raise AssertionError("CoR selections must be restricted to typed constraint-approved answer IDs")
+    empty = build_synthetic_run(
+        run_id="synthetic-cor-empty-constraint-001",
+        answer_constraints=(
+            RelationAtom(
+                Variable("answer", ValueKind.URI),
+                "rel.profession",
+                _uri("m.doctor"),
+            ),
+        ),
+    )
+    empty_trace_errors = empty.execution.trace.validate()
+    if (
+        empty.execution.path_result.state.value != "complete"
+        or empty.execution.constrained_result.state.value != "complete"
+        or empty.execution.constrained_result.emitted_ids
+        or empty.answer.get("action") != "NO_RELATIONAL_ANSWER"
+        or empty.answer.get("results")
+        or empty.agent.direct_fallback_calls
+        or empty_trace_errors
+    ):
+        raise AssertionError("complete empty constraints must return no answer without generation fallback")
     return {
         "schema": "cor-relational-integration.v1",
         "evidence_scope": "deterministic synthetic graph; not benchmark or accuracy evidence",
@@ -371,6 +405,24 @@ def run_synthetic_demo() -> dict[str, object]:
             "action": run.answer.get("action"),
             "results": run.answer.get("results", []),
             "reasoning_chain": run.answer.get("reasoning_chains"),
+        },
+        "reasoner_selection_control": {
+            "selected_names": list(selected.agent.reasoning_answer_selection),
+            "path_candidate_ids": list(selected.execution.path_result.emitted_ids),
+            "constraint_approved_ids": list(selected.execution.constrained_result.emitted_ids),
+            "cor_answer_action": selected.answer.get("action"),
+            "cor_answer_results": selected.answer.get("results", []),
+            "trace_validation_errors": selected.execution.trace.validate(),
+        },
+        "empty_constraint_control": {
+            "path_state": empty.execution.path_result.state.value,
+            "execution_state": empty.execution.constrained_result.state.value,
+            "path_candidate_ids": list(empty.execution.path_result.emitted_ids),
+            "emitted_ids": list(empty.execution.constrained_result.emitted_ids),
+            "cor_answer_action": empty.answer.get("action"),
+            "cor_answer_results": empty.answer.get("results", []),
+            "direct_generation_fallback_calls": empty.agent.direct_fallback_calls,
+            "trace_validation_errors": empty_trace_errors,
         },
         "coR_control_flow_calls": complete_control_flow_calls,
         "external_request_counts": {"openai": 0, "graph": 0, "sparql": 0},
