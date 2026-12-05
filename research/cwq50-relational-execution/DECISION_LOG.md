@@ -35,3 +35,10 @@
 - **Observed result:** Fixed synthetic fixtures return identical answer IDs while calls fall from **4→3**, **10→5**, and **18→8** at one, two, and three hops. A graph mutation with unchanged cached path IDs is detected by snapshot hash and causes zero terminal atom calls. Focused Python suites pass (**44** relational, **51** combined executor/adapter/CoR, **40** planner/trace/budget); browser checks pass (**8** CoR, **6** relational demo).
 - **Limits / next:** Synthetic call counts are not benchmark or remote-cost evidence; no CWQ cohort or live endpoint was used. Next, compare seeded execution with an independent deterministic full-path oracle across mixed directions, duplicates, literals, empty results, and incomplete responses.
 - **Restrictions:** Preserve the frozen CWQ-50; keep Fresh50 separate; no holdouts and no live OpenAI/SPARQL without explicit approval.
+
+## 2026-12-06 — Differentially verify path-seed correctness
+
+- **Observed:** Seeded terminal joins match a full-plan reference on every forward/reverse direction pattern for synthetic paths of one, two, and three hops. Typed literal identity, source path lineage, complete-empty behavior, and truncated-result suppression are also exercised.
+- **Decision:** Accept the path-seed integration for continued offline adapter work. Require typed result and lineage parity to remain part of adapter-level tests; do not infer production completeness from the in-memory fixture.
+- **Evidence:** Commit `6742b8fd803e79ea03a16d144f964c02c994319e` ([GitHub](https://github.com/Vanh1811/Relation-Graph-Navigation/commit/6742b8fd803e79ea03a16d144f964c02c994319e)); 46 relational tests, 51 executor/adapter/CoR tests, 40 planner/trace/budget tests, 14 demo tests, and browser checks (8 CoR, 6 relational) passed. No cohort or live endpoint was used.
+- **Next:** Inspect the existing `KGBackend` contract and implement an injected-mock `QueryAdapter` with deterministic query rendering, typed result parsing, and conservative cap/timeout completeness. No network request is authorized by this decision.
