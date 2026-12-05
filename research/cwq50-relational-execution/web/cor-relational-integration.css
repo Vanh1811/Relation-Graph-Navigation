@@ -1,0 +1,73 @@
+:root {
+  color-scheme: light;
+  --ink: #1b2733;
+  --muted: #566574;
+  --line: #d8e1e8;
+  --paper: #f5f8fa;
+  --card: #ffffff;
+  --blue: #155e75;
+  --blue-soft: #e7f4f7;
+  --green: #166534;
+  --green-soft: #e8f6eb;
+  --amber: #854d0e;
+  --amber-soft: #fff5dc;
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  line-height: 1.55;
+}
+
+.page-header,
+.report-root,
+footer {
+  width: min(1080px, calc(100% - 36px));
+  margin-inline: auto;
+}
+
+.page-header { padding: 42px 0 26px; }
+.back-link { color: var(--blue); font-weight: 650; text-decoration-thickness: 1px; }
+.eyebrow { margin: 30px 0 6px; color: var(--blue); font-size: .76rem; font-weight: 750; letter-spacing: .11em; text-transform: uppercase; }
+h1 { max-width: 780px; margin: 0; font-size: clamp(2rem, 5vw, 3.4rem); line-height: 1.08; letter-spacing: -.035em; }
+.lede { max-width: 760px; margin: 18px 0; color: var(--muted); font-size: 1.08rem; }
+.evidence-badge { display: inline-flex; padding: 5px 11px; border: 1px solid #c2e5ed; border-radius: 999px; background: var(--blue-soft); color: var(--blue); font-size: .82rem; font-weight: 700; }
+.report-root { display: grid; gap: 18px; padding-bottom: 48px; }
+.card { border: 1px solid var(--line); border-radius: 14px; background: var(--card); box-shadow: 0 5px 18px rgb(27 39 51 / 4%); }
+.summary-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.metric { padding: 18px; }
+.metric-label { color: var(--muted); font-size: .82rem; font-weight: 650; }
+.metric-value { display: block; margin-top: 4px; font-size: 1.55rem; font-weight: 750; letter-spacing: -.025em; }
+.metric-note { margin: 3px 0 0; color: var(--muted); font-size: .78rem; }
+.card-content { padding: 22px; }
+h2 { margin: 0 0 12px; font-size: 1.18rem; }
+.question { margin: 0 0 14px; color: var(--muted); }
+.flow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.flow-step { padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: #fbfdfe; }
+.step-number { color: var(--blue); font-size: .75rem; font-weight: 750; letter-spacing: .06em; text-transform: uppercase; }
+.flow-step h3 { margin: 5px 0; font-size: 1rem; }
+.flow-step p { margin: 0; color: var(--muted); font-size: .9rem; }
+.id-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 9px 0 0; padding: 0; list-style: none; }
+.id-list li, code { padding: 2px 6px; border-radius: 5px; background: #edf2f5; color: #243949; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .82em; }
+.state { display: inline-flex; margin-top: 10px; padding: 3px 8px; border-radius: 999px; background: var(--green-soft); color: var(--green); font-size: .76rem; font-weight: 750; text-transform: uppercase; }
+.order-list { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; counter-reset: plan; }
+.order-list li { counter-increment: plan; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fbfdfe; }
+.order-list li::before { content: counter(plan) ". "; color: var(--blue); font-weight: 750; }
+.caveat { margin: 14px 0 0; padding: 12px 14px; border-left: 3px solid #e9b341; border-radius: 4px; background: var(--amber-soft); color: var(--amber); }
+details { overflow: hidden; }
+summary { cursor: pointer; padding: 18px 22px; font-weight: 700; }
+details pre { overflow: auto; max-height: 580px; margin: 0; padding: 18px 22px; border-top: 1px solid var(--line); background: #f8fafc; font-size: .76rem; line-height: 1.45; }
+.error { padding: 18px; border: 1px solid #fecaca; border-radius: 10px; background: #fff1f2; color: #991b1b; }
+.loading { padding: 20px 0; color: var(--muted); }
+footer { padding: 0 0 34px; color: var(--muted); font-size: .84rem; }
+footer p { margin: 7px 0; }
+
+@media (max-width: 760px) {
+  .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .flow { grid-template-columns: 1fr; }
+  .page-header { padding-top: 28px; }
+}

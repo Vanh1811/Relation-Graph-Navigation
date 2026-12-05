@@ -1,0 +1,184 @@
+const requiredRequestKeys = ["openai", "graph", "sparql"];
+
+export function summarizeIntegration(record) {
+  if (!record || record.schema !== "cor-relational-integration.v1") {
+    throw new TypeError("Unsupported CoR integration record");
+  }
+  const before = record.path_candidates?.count;
+  const after = record.constrained_execution?.count;
+  if (!Number.isInteger(before) || !Number.isInteger(after) || before < after || after < 0) {
+    throw new TypeError("Candidate counts do not describe a valid constraint subset");
+  }
+  const pathIds = record.path_candidates.ids;
+  const constrainedIds = record.constrained_execution.ids;
+  const corIds = (record.cor_answer?.results ?? []).map((item) => item.id).filter(Boolean);
+  if (
+    !Array.isArray(pathIds) || pathIds.length !== before ||
+    !Array.isArray(constrainedIds) || constrainedIds.length !== after ||
+    JSON.stringify(corIds) !== JSON.stringify(constrainedIds) ||
+    constrainedIds.some((entityId) => !pathIds.includes(entityId))
+  ) {
+    throw new TypeError("CoR output must match the complete constrained executor subset");
+  }
+  if (!Array.isArray(record.trace) || !record.trace.length || record.trace_validation_errors?.length) {
+    throw new TypeError("A complete validated execution trace is required");
+  }
+  const incomplete = record.incomplete_control;
+  if (
+    incomplete?.execution_state !== "truncated" ||
+    !Array.isArray(incomplete.observed_candidate_ids) ||
+    !Array.isArray(incomplete.emitted_ids) || incomplete.emitted_ids.length !== 0 ||
+    !Array.isArray(incomplete.cor_answer_results) || incomplete.cor_answer_results.length !== 0 ||
+    incomplete.cor_answer_action !== "INCOMPLETE_EXECUTION" ||
+    incomplete.direct_generation_fallback_calls !== 0 ||
+    !Array.isArray(incomplete.trace) || !incomplete.trace.length ||
+    incomplete.trace_validation_errors?.length
+  ) {
+    throw new TypeError("Truncated execution must retain observations while emitting no answers");
+  }
+  const terminalConstraint = record.terminal_constraint_incomplete_control;
+  if (
+    terminalConstraint?.path_state !== "complete" ||
+    terminalConstraint?.execution_state !== "truncated" ||
+    !Array.isArray(terminalConstraint.observed_candidate_ids) ||
+    !Array.isArray(terminalConstraint.emitted_ids) || terminalConstraint.emitted_ids.length !== 0 ||
+    terminalConstraint.cor_answer_action !== "INCOMPLETE_EXECUTION" ||
+    !Array.isArray(terminalConstraint.cor_answer_results) || terminalConstraint.cor_answer_results.length !== 0 ||
+    !Number.isInteger(terminalConstraint.reasoning_calls) || terminalConstraint.reasoning_calls < 1 ||
+    terminalConstraint.direct_generation_fallback_calls !== 0 ||
+    !Array.isArray(terminalConstraint.trace) || !terminalConstraint.trace.length ||
+    terminalConstraint.trace_validation_errors?.length
+  ) {
+    throw new TypeError("Incomplete terminal constraints must suppress CoR answers after a complete path");
+  }
+  const requests = record.external_request_counts;
+  if (!requests || requiredRequestKeys.some((key) => requests[key] !== 0)) {
+    throw new TypeError("This demonstration must remain fully offline");
+  }
+  return {
+    before,
+    after,
+    removed: before - after,
+    fractionRemoved: before === 0 ? null : (before - after) / before,
+    relationOrder: record.constrained_execution.planned_relation_order,
+    intermediateRows: record.constrained_execution.estimated_intermediate_rows,
+    traceEventCount: record.trace.length,
+    incompleteTraceEventCount: incomplete.trace.length,
+    incompleteObservedCount: incomplete.observed_candidate_ids.length,
+    incompleteEmittedCount: incomplete.emitted_ids.length,
+    terminalConstraintTraceEventCount: terminalConstraint.trace.length,
+    terminalConstraintObservedCount: terminalConstraint.observed_candidate_ids.length,
+    terminalConstraintEmittedCount: terminalConstraint.emitted_ids.length,
+    state: record.constrained_execution.state,
+  };
+}
+
+function node(tag, className, text) {
+  const item = document.createElement(tag);
+  if (className) item.className = className;
+  if (text !== undefined) item.textContent = String(text);
+  return item;
+}
+
+function metric(label, value, note) {
+  const card = node("section", "card metric");
+  card.append(node("span", "metric-label", label));
+  card.append(node("strong", "metric-value", value));
+  if (note) card.append(node("p", "metric-note", note));
+  return card;
+}
+
+export function renderIntegration(container, record) {
+  const summary = summarizeIntegration(record);
+  container.replaceChildren();
+
+  const metrics = node("div", "summary-grid");
+  metrics.append(metric("CoR path candidates", summary.before, "Complete unconstrained path result"));
+  metrics.append(metric("After typed constraints", summary.after, "Complete relational executor result"));
+  metrics.append(metric("Removed by constraints", summary.removed, "Synthetic candidate-set reduction"));
+  metrics.append(metric("Execution state", summary.state, "Only complete execution emits IDs"));
+  container.append(metrics);
+
+  const flowCard = node("section", "card card-content");
+  flowCard.append(node("h2", "", "End-to-end execution"));
+  flowCard.append(node("p", "question", record.question));
+  const flow = node("div", "flow");
+  const steps = [
+    ["CoR relation path", record.relation_chain.map((item) => `${item.relation_id} (${item.compiled_direction})`).join(" → "), record.path_candidates.ids],
+    ["Shared-answer constraints", record.constraints.map((item) => `${item.relation_id} = ${item.constant}`).join(" AND "), null],
+    ["CoR final answer", `Planner rows ${summary.intermediateRows.map((item) => item.rows).join(" → ")}`, record.constrained_execution.ids],
+  ];
+  steps.forEach(([heading, description, ids], index) => {
+    const step = node("article", "flow-step");
+    step.append(node("span", "step-number", `Step ${index + 1}`));
+    step.append(node("h3", "", heading));
+    step.append(node("p", "", description));
+    if (Array.isArray(ids)) {
+      const list = node("ul", "id-list");
+      ids.forEach((id) => list.append(node("li", "", id)));
+      step.append(list);
+    }
+    flow.append(step);
+  });
+  flowCard.append(flow);
+
+  const order = node("ol", "order-list");
+  summary.relationOrder.forEach((relationId) => order.append(node("li", "", relationId)));
+  const orderLabel = node("h2", "", "Planner's selected relation order");
+  flowCard.append(orderLabel, order);
+  flowCard.append(node("p", "caveat", record.candidate_reduction.interpreted_as));
+  container.append(flowCard);
+
+  const incomplete = node("section", "card card-content");
+  incomplete.append(node("h2", "", "Incomplete path control"));
+  incomplete.append(node(
+    "p",
+    "question",
+    `With a two-row cap, the executor observes ${summary.incompleteObservedCount} matching candidate(s) but emits ${summary.incompleteEmittedCount}. CoR returns ${record.incomplete_control.cor_answer_results.length} result(s).`,
+  ));
+  incomplete.append(node("p", "caveat", "The path query itself is truncated, so the configured CoR adapter stops before reasoning and returns no answer."));
+  const incompleteTrace = node("details", "card");
+  incompleteTrace.append(node("summary", "", `Truncated execution trace (${summary.incompleteTraceEventCount} events)`));
+  incompleteTrace.append(node("pre", "", JSON.stringify(record.incomplete_control.trace, null, 2)));
+  incomplete.append(incompleteTrace);
+  container.append(incomplete);
+
+  const constraintIncomplete = node("section", "card card-content");
+  constraintIncomplete.append(node("h2", "", "Incomplete terminal constraints"));
+  constraintIncomplete.append(node(
+    "p",
+    "question",
+    `The path is complete, but the constraint scan observes ${summary.terminalConstraintObservedCount} candidate(s) and emits ${summary.terminalConstraintEmittedCount}. CoR returns INCOMPLETE_EXECUTION with no final result.`,
+  ));
+  constraintIncomplete.append(node("p", "caveat", "CoR first lets the reasoning path reach its Stop decision, then applies the answer constraints. If that terminal execution is incomplete, the answer is suppressed and direct generation is bypassed."));
+  const constraintTrace = node("details", "card");
+  constraintTrace.append(node("summary", "", `Terminal constraint trace (${summary.terminalConstraintTraceEventCount} events)`));
+  constraintTrace.append(node("pre", "", JSON.stringify(record.terminal_constraint_incomplete_control.trace, null, 2)));
+  constraintIncomplete.append(constraintTrace);
+  container.append(constraintIncomplete);
+
+  const trace = node("details", "card");
+  trace.append(node("summary", "", `Validated cwq50.trace.v1 evidence (${summary.traceEventCount} events)`));
+  trace.append(node("pre", "", JSON.stringify(record.trace, null, 2)));
+  container.append(trace);
+
+  const limits = node("section", "card card-content");
+  limits.append(node("h2", "", "Evidence limits"));
+  const list = node("ul", "");
+  record.limitations.forEach((item) => list.append(node("li", "", item)));
+  limits.append(list);
+  container.append(limits);
+}
+
+async function load() {
+  const root = document.querySelector("#report-root");
+  try {
+    const response = await fetch("./cor-relational-integration.json", { cache: "no-store" });
+    if (!response.ok) throw new Error(`Integration data returned HTTP ${response.status}`);
+    renderIntegration(root, await response.json());
+  } catch (error) {
+    root.replaceChildren(node("p", "error", `${error.message}. Build the JSON using the command in the page footer.`));
+  }
+}
+
+if (typeof document !== "undefined") load();

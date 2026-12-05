@@ -1,0 +1,100 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { summarizeIntegration } from "./cor-relational-integration.mjs";
+
+const sample = {
+  schema: "cor-relational-integration.v1",
+  evidence_scope: "deterministic synthetic graph; not benchmark or accuracy evidence",
+  path_candidates: { ids: ["m.alice", "m.blair", "m.cara"], count: 3 },
+  constraints: [
+    { relation_id: "rel.nationality", constant: "m.us" },
+    { relation_id: "rel.profession", constant: "m.actor" },
+  ],
+  constrained_execution: {
+    ids: ["m.alice"],
+    count: 1,
+    state: "complete",
+    planned_relation_order: ["rel.nationality", "rel.profession", "rel.employer"],
+    estimated_intermediate_rows: [
+      { relation_id: "rel.nationality", rows: 2 },
+      { relation_id: "rel.profession", rows: 1 },
+      { relation_id: "rel.employer", rows: 1 },
+    ],
+  },
+  cor_answer: { results: [{ id: "m.alice", name: "Alice Example" }] },
+  trace: [{ event_type: "case_start" }, { event_type: "case_end" }],
+  trace_validation_errors: [],
+  incomplete_control: {
+    execution_state: "truncated",
+    observed_candidate_ids: ["m.alice"],
+    emitted_ids: [],
+    cor_answer_results: [],
+    cor_answer_action: "INCOMPLETE_EXECUTION",
+    direct_generation_fallback_calls: 0,
+    trace: [{ event_type: "case_start" }, { event_type: "case_end" }],
+    trace_validation_errors: [],
+  },
+  terminal_constraint_incomplete_control: {
+    path_state: "complete",
+    execution_state: "truncated",
+    observed_candidate_ids: ["m.alice"],
+    emitted_ids: [],
+    cor_answer_action: "INCOMPLETE_EXECUTION",
+    cor_answer_results: [],
+    reasoning_calls: 1,
+    direct_generation_fallback_calls: 0,
+    trace: [{ event_type: "case_start" }, { event_type: "case_end" }],
+    trace_validation_errors: [],
+  },
+  external_request_counts: { openai: 0, graph: 0, sparql: 0 },
+};
+
+test("summary shows the CoR path narrowed by complete typed constraints", () => {
+  assert.deepEqual(summarizeIntegration(sample), {
+    before: 3,
+    after: 1,
+    removed: 2,
+    fractionRemoved: 2 / 3,
+    relationOrder: ["rel.nationality", "rel.profession", "rel.employer"],
+    intermediateRows: sample.constrained_execution.estimated_intermediate_rows,
+    traceEventCount: 2,
+    incompleteTraceEventCount: 2,
+    incompleteObservedCount: 1,
+    incompleteEmittedCount: 0,
+    terminalConstraintTraceEventCount: 2,
+    terminalConstraintObservedCount: 1,
+    terminalConstraintEmittedCount: 0,
+    state: "complete",
+  });
+});
+
+test("rejects mismatched CoR output or nonzero external request counts", () => {
+  assert.throws(
+    () => summarizeIntegration({ ...sample, cor_answer: { results: [{ id: "m.blair" }] } }),
+    /CoR output/,
+  );
+  assert.throws(
+    () => summarizeIntegration({ ...sample, external_request_counts: { ...sample.external_request_counts, sparql: 1 } }),
+    /fully offline/,
+  );
+});
+
+test("rejects incomplete trace validation evidence", () => {
+  assert.throws(
+    () => summarizeIntegration({ ...sample, trace_validation_errors: ["case_end_missing"] }),
+    /validated execution trace/,
+  );
+});
+
+test("rejects a truncated CoR run that reaches direct generation", () => {
+  assert.throws(
+    () => summarizeIntegration({
+      ...sample,
+      incomplete_control: {
+        ...sample.incomplete_control,
+        direct_generation_fallback_calls: 1,
+      },
+    }),
+    /Truncated execution/,
+  );
+});

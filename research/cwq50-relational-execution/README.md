@@ -14,9 +14,13 @@ The implementation here is an offline relational-planning and execution prototyp
 - `relational/planner.py` orders conjunctions from supplied row counts, distinct counts, and bounded typed frequencies. Its estimates are only as useful as the supplied summaries; multi-variable joint-frequency estimates are not supported.
 - `relational/trace_adapter.py` projects execution events into the phase's `cwq50.trace.v1` contract.
 - `diagnostics/relational_demo.py` creates deterministic synthetic scenarios and the local demonstration data.
+- `integrations/cor_relational.py` compiles CoR's directed relation chain and answer constraints into one typed plan, gathers fixture statistics, runs the planner/executor, and validates the trace.
+- `diagnostics/offline_cor_integration.py` runs the repository's real `CoRAgent.answer` control flow with deterministic service stubs and the synthetic relational adapter.
+- `chain_of_relations/methods/cor/agent.py` accepts an optional relational executor adapter. When configured, `answer(..., relational_constraints=...)` keeps path candidates intact while CoR decides whether to continue, then applies answer predicates only after a terminal `Stop` or `Constraint` decision. Incomplete path queries stop before reasoning; incomplete terminal constraints suppress answers and direct generation. Without an adapter, the existing answer path remains active.
 - `tests/` contains focused executor, planner, adapter, differential-oracle, and trace-contract checks.
 - `reports/RELATIONAL_*.md` documents controlled synthetic comparisons and their claim limits.
-- `DECISION_LOG.md` records the selected path for the next integration milestone.
+- `reports/COR_RELATIONAL_SYNTHETIC_INTEGRATION.md` documents the end-to-end result and limitations.
+- `DECISION_LOG.md` records the integration decision and its evidence gate.
 
 ## Reproduce the synthetic demonstration
 
@@ -35,6 +39,16 @@ python3 -m http.server 8765 --directory research/cwq50-relational-execution
 
 The generated `web/relational-demo.json` is reproducible synthetic review data and is not needed by the Python test suite.
 
+Build the separate end-to-end CoR integration page data from the repository root:
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=research/cwq50-relational-execution:. \
+  python3 -m diagnostics.offline_cor_integration \
+  --output research/cwq50-relational-execution/web/cor-relational-integration.json
+```
+
+Open `/web/cor-relational-integration.html`. The page shows the three complete CoR path candidates, the one candidate satisfying both answer constraints, the planner's selected atom order, full validated traces, a truncated path control, and a separate case where the path is complete but terminal constraints are truncated. The latter reaches CoR's `Stop` decision and then returns `INCOMPLETE_EXECUTION` without an answer or direct-generation fallback. The JSON file is reproducible synthetic review data and is generated locally.
+
 ## Offline checks
 
 Run the focused suite from the repository root:
@@ -50,8 +64,16 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=research/cwq50-relational-execution \
   python3 -m unittest discover -s research/cwq50-relational-execution/tests -p 'test_trace_contract.py' -q
 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=research/cwq50-relational-execution \
   python3 -m unittest discover -s research/cwq50-relational-execution/tests -p 'test_request_budget.py' -q
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=research/cwq50-relational-execution:. \
+  python3 -m unittest discover -s research/cwq50-relational-execution/tests -p 'test_cor_relational_integration.py' -q
 node --check research/cwq50-relational-execution/web/relational-demo.mjs
 node --test research/cwq50-relational-execution/web/relational_demo_smoke_test.mjs
+node --check research/cwq50-relational-execution/web/cor-relational-integration.mjs
+node --test research/cwq50-relational-execution/web/cor_relational_integration_smoke_test.mjs
 ```
 
-The separate historical `test_i41_runtime.py` depends on a pinned snapshot absent from this checkout and is not part of these focused checks. The upcoming CoR integration will target the repository's existing offline CoR code with injected deterministic services; it will not change the legacy method implementation or use a live backend.
+The integration harness imports the repository's actual `CoRAgent` class and runs its DFS answer loop. It replaces relation discovery, relation pruning, and model reasoning with deterministic fixture services; the configured `entity_search` adapter compiles and executes the path and answer constraints through the relational package. If the optional OpenAI or SPARQL client package is absent, import-only stubs fail if constructed. Tests also forbid socket connections. The optional adapter path is integrated in the CoR source, but this does not establish live backend integration.
+
+On the complete synthetic graph, the CoR path returns **3** candidates to reasoning and the typed conjunction emits **1** after CoR selects `Stop` and the executor checks nationality and profession on the shared answer variable. Exact fixture statistics select estimated intermediate rows `2 → 1 → 1`; the CoR answer IDs match the executor IDs. A mixed-direction two-hop test confirms that answer constraints do not filter the intermediate candidates used for the `Forward` decision. With a two-row cap, an incomplete path stops before reasoning; a second control keeps the path complete but truncates the terminal constraint scan, then suppresses the final answer and direct-generation fallback. Default CoR behavior without an adapter remains on the existing path.
+
+The separate historical `test_i41_runtime.py` depends on a pinned snapshot absent from this checkout and is not part of these focused checks. The synthetic integration establishes control-flow and typed-constraint behavior only; it is not a CWQ/Fresh50 accuracy or cost result.

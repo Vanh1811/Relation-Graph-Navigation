@@ -11,7 +11,7 @@
 from pathlib import Path
 import logging
 import re
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import yaml
 
@@ -47,6 +47,7 @@ class CoRAgent:
 		temperature_reasoning: float = 0.1,
 		max_token: int = 512,
 		backend: Optional[KGBackend] = None,
+		relational_executor_adapter: Optional[Callable[..., Dict[str, Any]]] = None,
 	):
 		self.model_name = model_name
 		self.relation_width = max(1, int(relation_width))
@@ -57,6 +58,12 @@ class CoRAgent:
 		self.temperature_reasoning = temperature_reasoning
 		self.max_token = max_token
 		self.kg_backend = backend or get_default_backend()
+		self.relational_executor_adapter = relational_executor_adapter
+		self._active_relational_constraints: Tuple[Any, ...] = ()
+		self._relational_execution_incomplete = False
+		self._relational_execution_state: Optional[str] = None
+		self._relational_execution_trace: Optional[List[Dict[str, Any]]] = None
+		self._relational_terminal_result: Optional[Dict[str, Any]] = None
 
 		self.llm_api = LLMAPI(model_name=self.model_name)
 		self.prompt_file = str(Path(__file__).resolve().parent / "prompt.yml")
@@ -424,6 +431,69 @@ class CoRAgent:
 		relation_chain: List[Relation],
 		sparql_history: List[Dict[str, Any]],
 	) -> Tuple[List[str], List[str], List[str]]:
+		if self.relational_executor_adapter is not None:
+			out = self.relational_executor_adapter(
+				topic_entity=topic_entity,
+				relation_chain=tuple(relation_chain),
+				constraints=self._active_relational_constraints,
+			)
+			if not isinstance(out, dict):
+				raise TypeError("relational_executor_adapter must return a mapping")
+			complete = out.get("complete")
+			state = out.get("state")
+			trace = out.get("trace")
+			if not isinstance(complete, bool) or not isinstance(state, str) or not state.strip():
+				raise ValueError("relational executor results need explicit complete and state fields")
+			if complete != (state == "complete"):
+				raise ValueError("relational executor complete flag and state disagree")
+			if not isinstance(trace, list) or any(not isinstance(event, dict) for event in trace):
+				raise ValueError("relational executor results need a trace event list")
+			self._relational_execution_state = state
+			self._relational_execution_trace = trace
+			if not complete:
+				self._relational_execution_incomplete = True
+				return [], [], []
+			entity_ids = out.get("entity_ids")
+			entity_names = out.get("entity_names")
+			literal_entities = out.get("literal_entities")
+			if (
+				not isinstance(entity_ids, list)
+				or not isinstance(entity_names, list)
+				or not isinstance(literal_entities, list)
+				or len(entity_ids) != len(entity_names)
+				or any(not isinstance(value, str) for value in entity_ids + entity_names + literal_entities)
+			):
+				raise ValueError("relational executor result bindings must be aligned string lists")
+			if self._active_relational_constraints:
+				constraint_complete = out.get("constraint_complete")
+				constraint_state = out.get("constraint_state")
+				constraint_ids = out.get("constraint_entity_ids")
+				constraint_names = out.get("constraint_entity_names")
+				constraint_literals = out.get("constraint_literal_entities")
+				if (
+					not isinstance(constraint_complete, bool)
+					or not isinstance(constraint_state, str)
+					or not constraint_state.strip()
+					or constraint_complete != (constraint_state == "complete")
+					or not isinstance(constraint_ids, list)
+					or not isinstance(constraint_names, list)
+					or not isinstance(constraint_literals, list)
+					or len(constraint_ids) != len(constraint_names)
+					or any(
+						not isinstance(value, str)
+						for value in constraint_ids + constraint_names + constraint_literals
+					)
+				):
+					raise ValueError("relational executor results need explicit aligned constraint bindings")
+				self._relational_terminal_result = {
+					"complete": constraint_complete,
+					"state": constraint_state,
+					"entity_ids": constraint_ids,
+					"entity_names": constraint_names,
+					"literal_entities": constraint_literals,
+				}
+			return entity_ids, entity_names, literal_entities
+
 		out = entity_search(
 			EntitySearchInput(
 				topic_entity=topic_entity,
@@ -446,6 +516,41 @@ class CoRAgent:
 			)
 		)
 		return out.entity_ids, out.entity_names, out.literal_entities
+
+	def _relational_result_fields(self) -> Dict[str, Any]:
+		if self.relational_executor_adapter is None:
+			return {}
+		return {
+			"relational_execution": {
+				"state": self._relational_execution_state,
+				"trace": self._relational_execution_trace,
+			}
+		}
+
+	def _apply_relational_constraints(
+		self,
+		path_entity_ids: List[str],
+		path_entity_names: List[str],
+		path_literal_entities: List[str],
+	) -> Tuple[List[str], List[str], List[str]]:
+		if not self._active_relational_constraints:
+			return path_entity_ids, path_entity_names, path_literal_entities
+		terminal = self._relational_terminal_result
+		if terminal is None:
+			raise ValueError("the relational adapter did not return terminal constraint results")
+		self._relational_execution_state = terminal["state"]
+		if not terminal["complete"]:
+			self._relational_execution_incomplete = True
+			return [], [], []
+		path_id_set = set(path_entity_ids)
+		constraint_ids = terminal["entity_ids"]
+		if any(entity_id not in path_id_set for entity_id in constraint_ids):
+			raise ValueError("relational constraints emitted an entity outside the current CoR path")
+		return (
+			list(constraint_ids),
+			list(terminal["entity_names"]),
+			list(terminal["literal_entities"]),
+		)
 
 	def reasoning(
 		self,
@@ -594,6 +699,29 @@ class CoRAgent:
 				"reasoning_chains": "Invalid topic_entities format",
 			}
 
+		raw_relational_constraints = kwargs.get("relational_constraints", ())
+		if raw_relational_constraints is None:
+			raw_relational_constraints = ()
+		if not isinstance(raw_relational_constraints, (list, tuple)):
+			return {
+				"action": "ERROR",
+				"question": question,
+				"results": [],
+				"reasoning_chains": "relational_constraints must be a list or tuple",
+			}
+		if raw_relational_constraints and self.relational_executor_adapter is None:
+			return {
+				"action": "ERROR",
+				"question": question,
+				"results": [],
+				"reasoning_chains": "relational_constraints require a relational_executor_adapter",
+			}
+		self._active_relational_constraints = tuple(raw_relational_constraints)
+		self._relational_execution_incomplete = False
+		self._relational_execution_state = None
+		self._relational_execution_trace = None
+		self._relational_terminal_result = None
+
 		prompt_history = kwargs.get("prompt_history", [])
 		sparql_history = kwargs.get("sparql_history", [])
 		step_history = kwargs.get("step_history", [])
@@ -698,6 +826,17 @@ class CoRAgent:
 					step = self._sparql_event_to_step(event)
 					if step is not None:
 						step_history.append(step)
+				if self._relational_execution_incomplete:
+					return {
+						"action": "INCOMPLETE_EXECUTION",
+						"question": question,
+						"results": [],
+						"reasoning_chains": "Relational execution was incomplete; terminal answers were suppressed.",
+						"prompt_history": prompt_history,
+						"sparql_history": sparql_history,
+						"step_history": step_history,
+						**self._relational_result_fields(),
+					}
 
 				if len(entity_ids) + len(literal_candidates) == 0:
 					action = "Backtrack" if current_depth >= self.depth else "Forward"
@@ -737,10 +876,33 @@ class CoRAgent:
 						"prompt_history": prompt_history,
 						"sparql_history": sparql_history,
 						"step_history": step_history,
+						**self._relational_result_fields(),
 					}
 
+				reasoner_selected_answers = bool(reasoning_answers)
+				if action.lower() in ("stop", "constraint") and self._active_relational_constraints:
+					entity_ids, entity_names, literal_candidates = self._apply_relational_constraints(
+						entity_ids,
+						entity_names,
+						literal_candidates,
+					)
+					if self._relational_execution_incomplete:
+						return {
+							"action": "INCOMPLETE_EXECUTION",
+							"question": question,
+							"results": [],
+							"reasoning_chains": "Relational constraints were incomplete; terminal answers were suppressed.",
+							"prompt_history": prompt_history,
+							"sparql_history": sparql_history,
+							"step_history": step_history,
+							**self._relational_result_fields(),
+						}
+					if reasoner_selected_answers:
+						allowed_names = set(entity_names + literal_candidates)
+						reasoning_answers = [name for name in reasoning_answers if name in allowed_names]
+
 				if action.lower() == "stop":
-					if reasoning_answers:
+					if reasoner_selected_answers:
 						answer = reasoning_answers
 						result_items = self._map_answer_names_to_results(
 							answer_names=reasoning_answers,
@@ -767,6 +929,7 @@ class CoRAgent:
 						"prompt_history": prompt_history,
 						"sparql_history": sparql_history,
 						"step_history": step_history,
+						**self._relational_result_fields(),
 					}
 
 				if action.lower() == "constraint":
@@ -792,6 +955,13 @@ class CoRAgent:
 							entity_ids=entity_ids,
 							entity_names=entity_names,
 						)
+						if self._active_relational_constraints:
+							allowed_bindings = set(zip(entity_ids, entity_names))
+							mapped_results = [
+								item
+								for item in mapped_results
+								if (item["id"], item["name"]) in allowed_bindings
+							]
 						reasoning_chain_str = self._reasoning_path_to_str(
 							topic_entity=root_entity,
 							relation_chain=relation_chain,
@@ -805,6 +975,7 @@ class CoRAgent:
 							"prompt_history": prompt_history,
 							"sparql_history": sparql_history,
 							"step_history": step_history,
+							**self._relational_result_fields(),
 						}
 					logging.info("[CoR][depth=%s] filter returned empty, break search | chain=%s", current_depth, chain_sig)
 					break
@@ -862,6 +1033,18 @@ class CoRAgent:
 
 				logging.warning(f"Unknown action from reasoning: {action}, raw={response}")
 				continue
+
+		if self.relational_executor_adapter is not None:
+			return {
+				"action": "NO_RELATIONAL_ANSWER",
+				"question": question,
+				"results": [],
+				"reasoning_chains": "The complete relational execution returned no final answer.",
+				"prompt_history": prompt_history,
+				"sparql_history": sparql_history,
+				"step_history": step_history,
+				**self._relational_result_fields(),
+			}
 
 		prompt_before = len(prompt_history)
 		logging.info("[CoR] DFS ended without final answer, fallback to generate_directly")

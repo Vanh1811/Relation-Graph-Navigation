@@ -1,0 +1,417 @@
+"""End-to-end offline integration checks for the repository's real CoRAgent."""
+
+from __future__ import annotations
+
+import socket
+import json
+import unittest
+from unittest.mock import patch
+
+from chain_of_relations.schema import Entity, Relation
+
+from diagnostics.offline_cor_integration import (
+    OfflineConstrainedCoRAgent,
+    _OfflineLLM,
+    _uri,
+    _cor_agent_module,
+    build_synthetic_run,
+    run_synthetic_demo,
+)
+from integrations.cor_relational import CoRIntegrationError, compile_cor_path
+from relational.bindings import BindingValue, ValueKind
+from relational.memory_adapter import InMemoryGraphAdapter, Triple
+from relational.plan import Direction, RelationAtom, Variable
+
+
+def _network_forbidden():
+    error = AssertionError("offline CoR integration attempted a network connection")
+    return (
+        patch("socket.create_connection", side_effect=error),
+        patch.object(socket.socket, "connect", side_effect=error),
+    )
+
+
+class CoRRelationalIntegrationTests(unittest.TestCase):
+    def test_real_cor_answer_loop_uses_reverse_path_and_shared_answer_constraints(self):
+        create_connection, socket_connect = _network_forbidden()
+        with create_connection, socket_connect:
+            run = build_synthetic_run()
+
+        execution = run.execution
+        self.assertEqual(run.answer["action"], "Stop")
+        self.assertEqual(
+            execution.path_result.emitted_ids,
+            ("m.alice", "m.blair", "m.cara"),
+        )
+        self.assertEqual(execution.constrained_result.emitted_ids, ("m.alice",))
+        self.assertEqual(
+            run.answer["results"],
+            [{"id": "m.alice", "name": "Alice Example"}],
+        )
+        self.assertEqual(
+            run.agent.reasoning_candidates,
+            ["Alice Example", "Blair Example", "Cara Example"],
+        )
+        self.assertEqual(
+            run.answer["relational_execution"]["state"],
+            "complete",
+        )
+        self.assertEqual(
+            (
+                run.agent.relation_search_calls,
+                run.agent.relation_prune_calls,
+                run.agent.entity_search_calls,
+                run.agent.reasoning_calls,
+                run.agent.direct_fallback_calls,
+                _OfflineLLM.calls,
+            ),
+            (1, 1, 1, 1, 0, 0),
+        )
+        self.assertEqual(len(run.adapter.calls), 4)  # one path baseline + three constrained atoms
+
+        query_events = [
+            event for event in execution.trace.events if event["event_type"] == "query_completed"
+        ]
+        merge_events = [
+            event for event in execution.trace.events if event["event_type"] == "branch_merge"
+        ]
+        terminal = next(
+            event for event in execution.trace.events if event["event_type"] == "terminal_selection"
+        )
+        self.assertEqual(len(query_events), 3)
+        self.assertEqual(len(merge_events), 2)
+        self.assertEqual(terminal["emitted_ids"], ["m.alice"])
+        self.assertEqual(execution.trace.validate(), [])
+
+        # The exact fixture scan counts place the two answer filters before the
+        # reverse CoR path. The result demonstrates semantics, not remote cost.
+        self.assertEqual(
+            execution.decision.planned_relation_ids,
+            ("rel.nationality", "rel.profession", "rel.employer"),
+        )
+        self.assertEqual(
+            [rows for _, rows in execution.decision.estimated_intermediate_rows_by_step],
+            [2, 1, 1],
+        )
+        self.assertEqual(
+            run.answer["results"][0]["id"],
+            execution.constrained_result.emitted_ids[0],
+        )
+
+    def test_truncated_path_execution_suppresses_terminal_answers_in_cor_path(self):
+        create_connection, socket_connect = _network_forbidden()
+        with create_connection, socket_connect:
+            run = build_synthetic_run(row_limit=2)
+
+        self.assertEqual(run.execution.path_result.state.value, "truncated")
+        self.assertEqual(run.execution.constrained_result.state.value, "truncated")
+        self.assertEqual(run.execution.constrained_result.observed_answers[0].value.value, "m.alice")
+        self.assertEqual(run.execution.constrained_result.emitted_ids, ())
+        self.assertEqual(run.answer["results"], [])
+        self.assertEqual(run.answer["action"], "INCOMPLETE_EXECUTION")
+        self.assertEqual(run.agent.reasoning_calls, 0)
+        self.assertEqual(run.agent.direct_fallback_calls, 0)
+        self.assertEqual(_OfflineLLM.calls, 0)
+        self.assertEqual(
+            run.answer["relational_execution"]["state"],
+            "truncated",
+        )
+
+        terminal = next(
+            event for event in run.execution.trace.events if event["event_type"] == "terminal_selection"
+        )
+        self.assertEqual(terminal["input_candidate_ids"], ["m.alice"])
+        self.assertEqual(terminal["emitted_ids"], [])
+        self.assertEqual(terminal["completeness"]["state"], "truncated")
+        self.assertEqual(
+            terminal["transformations"][0]["status"],
+            "suppressed_incomplete_execution",
+        )
+        self.assertEqual(run.execution.trace.validate(), [])
+
+    def test_constraints_apply_at_terminal_path_and_preserve_mixed_direction_prefix(self):
+        class TwoHopAgent(OfflineConstrainedCoRAgent):
+            def relation_search(self, topic_entity, relation_chain, sparql_history):
+                self.relation_search_calls += 1
+                if not relation_chain:
+                    return [], ["rel.employer"]
+                if len(relation_chain) == 1:
+                    return ["rel.manager"], []
+                return [], []
+
+            def relation_prune(
+                self,
+                question,
+                topic_entity,
+                relation_chain,
+                head_relations,
+                tail_relations,
+                prompt_history,
+            ):
+                self.relation_prune_calls += 1
+                if not relation_chain and "rel.employer" in tail_relations:
+                    return [Relation(id="rel.employer", score=1.0, left=False)]
+                if len(relation_chain) == 1 and "rel.manager" in head_relations:
+                    return [Relation(id="rel.manager", score=1.0, left=True)]
+                return []
+
+            def reasoning(
+                self,
+                question,
+                topic_entity,
+                relation_chain,
+                target_entity_candidates,
+                prompt_history,
+                candidate_maxsize=None,
+            ):
+                self.reasoning_calls += 1
+                self.reasoning_candidates = list(target_entity_candidates)
+                self.reasoning_candidate_history.append(list(target_entity_candidates))
+                if len(relation_chain) == 1:
+                    return "Forward", "continue along manager relation", []
+                return "Stop", "terminal synthetic answer path", []
+
+        triples = (
+            Triple(_uri("m.alice"), "rel.employer", _uri("m.acme")),
+            Triple(_uri("m.blair"), "rel.employer", _uri("m.acme")),
+            Triple(_uri("m.alice"), "rel.manager", _uri("m.manager1")),
+            Triple(_uri("m.blair"), "rel.manager", _uri("m.manager2")),
+            Triple(_uri("m.alice"), "rel.nationality", _uri("m.us")),
+            Triple(_uri("m.blair"), "rel.nationality", _uri("m.ca")),
+            Triple(_uri("m.manager1"), "rel.nationality", _uri("m.us")),
+            Triple(_uri("m.manager2"), "rel.nationality", _uri("m.ca")),
+            Triple(_uri("m.alice"), "rel.profession", _uri("m.actor")),
+            Triple(_uri("m.blair"), "rel.profession", _uri("m.musician")),
+            Triple(_uri("m.manager1"), "rel.profession", _uri("m.actor")),
+            Triple(_uri("m.manager2"), "rel.profession", _uri("m.musician")),
+        )
+        names = {
+            "m.alice": "Alice Example",
+            "m.blair": "Blair Example",
+            "m.manager1": "Manager One",
+            "m.manager2": "Manager Two",
+        }
+        agent = TwoHopAgent(
+            adapter=InMemoryGraphAdapter(triples),
+            entity_names=names,
+            run_id="synthetic-cor-two-hop-001",
+            depth=2,
+        )
+        constraints = (
+            RelationAtom(
+                Variable("answer", ValueKind.URI),
+                "rel.nationality",
+                BindingValue.uri("m.us"),
+            ),
+            RelationAtom(
+                Variable("answer", ValueKind.URI),
+                "rel.profession",
+                BindingValue.uri("m.actor"),
+            ),
+        )
+
+        create_connection, socket_connect = _network_forbidden()
+        with create_connection, socket_connect:
+            answer = agent.answer(
+                "Which synthetic managers are from the US and are actors?",
+                [Entity(id="m.acme", name="Example Company")],
+                relational_constraints=constraints,
+            )
+
+        self.assertEqual(answer["action"], "Stop")
+        self.assertEqual(answer["results"], [{"id": "m.manager1", "name": "Manager One"}])
+        self.assertEqual(
+            agent.reasoning_candidate_history,
+            [["Alice Example", "Blair Example"], ["Manager One", "Manager Two"]],
+        )
+        self.assertEqual(len(agent.executions), 2)
+        first, terminal = agent.executions
+        self.assertEqual(first.path_result.emitted_ids, ("m.alice", "m.blair"))
+        self.assertEqual(first.constrained_result.emitted_ids, ("m.alice",))
+        self.assertEqual(terminal.path_result.emitted_ids, ("m.manager1", "m.manager2"))
+        self.assertEqual(terminal.constrained_result.emitted_ids, ("m.manager1",))
+        self.assertEqual(terminal.trace.validate(), [])
+
+    def test_incomplete_terminal_constraints_suppress_final_answers(self):
+        triples = (
+            Triple(_uri("m.alice"), "rel.employer", _uri("m.acme")),
+            Triple(_uri("m.blair"), "rel.employer", _uri("m.acme")),
+            Triple(_uri("m.alice"), "rel.nationality", _uri("m.us")),
+            Triple(_uri("m.blair"), "rel.nationality", _uri("m.ca")),
+            Triple(_uri("m.alice"), "rel.profession", _uri("m.actor")),
+            Triple(_uri("m.other1"), "rel.profession", _uri("m.actor")),
+            Triple(_uri("m.other2"), "rel.profession", _uri("m.actor")),
+            Triple(_uri("m.other3"), "rel.profession", _uri("m.actor")),
+        )
+        agent = OfflineConstrainedCoRAgent(
+            adapter=InMemoryGraphAdapter(triples, row_limit=2),
+            entity_names={"m.alice": "Alice Example", "m.blair": "Blair Example"},
+            run_id="synthetic-cor-constraint-truncated-001",
+        )
+        constraints = (
+            RelationAtom(
+                Variable("answer", ValueKind.URI),
+                "rel.nationality",
+                BindingValue.uri("m.us"),
+            ),
+            RelationAtom(
+                Variable("answer", ValueKind.URI),
+                "rel.profession",
+                BindingValue.uri("m.actor"),
+            ),
+        )
+
+        create_connection, socket_connect = _network_forbidden()
+        with create_connection, socket_connect:
+            answer = agent.answer(
+                "Which synthetic employees are from the US and are actors?",
+                [Entity(id="m.acme", name="Example Company")],
+                relational_constraints=constraints,
+            )
+
+        self.assertEqual(agent.last_execution.path_result.state.value, "complete")
+        self.assertEqual(agent.last_execution.constrained_result.state.value, "truncated")
+        self.assertEqual(answer["action"], "INCOMPLETE_EXECUTION")
+        self.assertEqual(answer["results"], [])
+        self.assertEqual(agent.reasoning_calls, 1)
+        self.assertEqual(agent.direct_fallback_calls, 0)
+        self.assertEqual(answer["relational_execution"]["state"], "truncated")
+        self.assertEqual(agent.last_execution.trace.validate(), [])
+
+    def test_path_compiler_preserves_each_cor_direction_and_answer_binding(self):
+        plan = compile_cor_path(
+            Entity(id="m.root", name="Root"),
+            [
+                Relation(id="rel.incoming", left=False),
+                Relation(id="rel.outgoing", left=True),
+            ],
+        )
+        self.assertEqual(plan.answer, Variable("answer", ValueKind.URI))
+        self.assertEqual(
+            plan.to_dict()["root"],
+            {
+                "node": "and",
+                "left": {
+                    "node": "relation",
+                    "left": {
+                        "kind": "constant",
+                        **BindingValue.uri("m.root").to_dict(),
+                    },
+                    "relation_id": "rel.incoming",
+                    "right": {"kind": "variable", "name": "path_1", "expected_kind": "uri"},
+                    "direction": Direction.REVERSE.value,
+                },
+                "right": {
+                    "node": "relation",
+                    "left": {"kind": "variable", "name": "path_1", "expected_kind": "uri"},
+                    "relation_id": "rel.outgoing",
+                    "right": {"kind": "variable", "name": "answer", "expected_kind": "uri"},
+                    "direction": Direction.FORWARD.value,
+                },
+            },
+        )
+
+    def test_constraint_must_join_on_the_compiled_answer_variable(self):
+        with self.assertRaisesRegex(CoRIntegrationError, "answer variable"):
+            compile_cor_path(
+                Entity(id="m.root", name="Root"),
+                [Relation(id="rel.path")],
+                answer_constraints=(
+                    RelationAtom(
+                        Variable("other", ValueKind.URI),
+                        "rel.constraint",
+                        BindingValue.uri("m.value"),
+                    ),
+                ),
+            )
+
+    def test_reproducible_report_is_json_safe_and_separates_synthetic_evidence(self):
+        record = run_synthetic_demo()
+        self.assertEqual(record["schema"], "cor-relational-integration.v1")
+        self.assertIn("not benchmark", record["evidence_scope"])
+        self.assertEqual(
+            record["candidate_reduction"],
+            {
+                "baseline_path_count": 3,
+                "constrained_answer_count": 1,
+                "removed_by_constraints": 2,
+                "fraction_removed": 2 / 3,
+                "interpreted_as": "synthetic candidate-set reduction only; not accuracy or benchmark gain",
+            },
+        )
+        self.assertEqual(record["external_request_counts"], {"openai": 0, "graph": 0, "sparql": 0})
+        self.assertEqual(record["trace_validation_errors"], [])
+        self.assertEqual(record["incomplete_control"]["execution_state"], "truncated")
+        self.assertEqual(record["incomplete_control"]["observed_candidate_ids"], ["m.alice"])
+        self.assertEqual(record["incomplete_control"]["emitted_ids"], [])
+        self.assertEqual(record["incomplete_control"]["cor_answer_results"], [])
+        self.assertEqual(record["incomplete_control"]["cor_answer_action"], "INCOMPLETE_EXECUTION")
+        self.assertEqual(record["incomplete_control"]["direct_generation_fallback_calls"], 0)
+        self.assertEqual(record["incomplete_control"]["trace_validation_errors"], [])
+        terminal_constraint_control = record["terminal_constraint_incomplete_control"]
+        self.assertEqual(terminal_constraint_control["path_state"], "complete")
+        self.assertEqual(terminal_constraint_control["execution_state"], "truncated")
+        self.assertEqual(terminal_constraint_control["cor_answer_action"], "INCOMPLETE_EXECUTION")
+        self.assertEqual(terminal_constraint_control["cor_answer_results"], [])
+        self.assertGreaterEqual(terminal_constraint_control["reasoning_calls"], 1)
+        self.assertEqual(terminal_constraint_control["direct_generation_fallback_calls"], 0)
+        self.assertEqual(terminal_constraint_control["trace_validation_errors"], [])
+        self.assertEqual(
+            [event["event_type"] for event in record["trace"]],
+            [
+                "case_start",
+                "execution_context",
+                "plan_decision",
+                "query_completed",
+                "query_completed",
+                "branch_merge",
+                "query_completed",
+                "branch_merge",
+                "terminal_selection",
+                "operational_accounting",
+                "case_end",
+            ],
+        )
+        # The review artifact can be serialized without a custom encoder.
+        self.assertIn('"emitted_ids"', json.dumps(record, sort_keys=True))
+
+    def test_constraints_without_executor_fail_closed_before_dfs(self):
+        with patch.object(_cor_agent_module, "LLMAPI", _OfflineLLM):
+            agent = _cor_agent_module.CoRAgent(backend=object())
+        answer = agent.answer(
+            "synthetic constrained question",
+            [Entity(id="m.root", name="Root")],
+            relational_constraints=(
+                RelationAtom(
+                    Variable("answer", ValueKind.URI),
+                    "rel.required",
+                    BindingValue.uri("m.value"),
+                ),
+            ),
+        )
+        self.assertEqual(answer["action"], "ERROR")
+        self.assertEqual(answer["results"], [])
+        self.assertIn("require a relational_executor_adapter", answer["reasoning_chains"])
+
+    def test_default_cor_path_without_adapter_keeps_direct_generation_fallback(self):
+        with patch.object(_cor_agent_module, "LLMAPI", _OfflineLLM):
+            agent = _cor_agent_module.CoRAgent(backend=object())
+        agent.relation_search = lambda **kwargs: ([], [])
+        fallback_calls = []
+
+        def direct_generation(*, question, prompt_history):
+            fallback_calls.append(question)
+            return "legacy fallback answer"
+
+        agent.generate_directly = direct_generation
+        answer = agent.answer(
+            "unconstrained default-path question",
+            [Entity(id="m.root", name="Root")],
+        )
+        self.assertEqual(answer["action"], "generate_directly")
+        self.assertEqual(answer["results"], ["legacy fallback answer"])
+        self.assertEqual(fallback_calls, ["unconstrained default-path question"])
+
+
+if __name__ == "__main__":
+    unittest.main()
