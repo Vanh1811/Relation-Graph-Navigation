@@ -99,6 +99,7 @@ const sample = {
         execution_history: mockHistory([1], -1, false),
       },
       truncated_terminal_constraints: {
+        binding_pushdown_enabled: false,
         path_state: "complete",
         execution_state: "truncated",
         cor_answer_action: "INCOMPLETE_EXECUTION",
@@ -106,6 +107,21 @@ const sample = {
         reasoning_calls: 1,
         direct_generation_fallback_calls: 0,
         query_calls_by_cor_execution: [1, 1],
+        transport_response_row_count: 3,
+        trace_validation_errors: [[], []],
+        execution_history: mockHistory([1, 1]),
+      },
+      values_filtered_terminal_constraints: {
+        binding_pushdown_enabled: true,
+        path_state: "complete",
+        execution_state: "complete",
+        cor_answer_action: "Stop",
+        cor_answer_results: [{ id: "m.alice", name: "Alice Example" }],
+        reasoning_calls: 1,
+        direct_generation_fallback_calls: 0,
+        query_calls_by_cor_execution: [1, 1],
+        transport_response_row_count: 2,
+        binding_pushdown_events: [{ applied: true }],
         trace_validation_errors: [[], []],
         execution_history: mockHistory([1, 1]),
       },
@@ -265,6 +281,7 @@ test("summary shows the CoR path narrowed by complete typed constraints", () => 
     mockSparqlThreeHopAnswerIds: ["m.city1"],
     mockSparqlTruncatedPathState: "truncated",
     mockSparqlTruncatedConstraintState: "truncated",
+    mockSparqlValuesFilterRowsSaved: 1,
     state: "complete",
   });
 });

@@ -25,6 +25,18 @@ class QueryAdapter(Protocol):
         """Return typed bindings for an atom; return None when no response exists."""
 
 
+class BoundQueryAdapter(QueryAdapter, Protocol):
+    def query_bound(
+        self,
+        atom: RelationAtom,
+        *,
+        binding_rows: Sequence[Mapping[str, BindingValue]],
+        binding_variables: Sequence[str],
+        query_id: str,
+    ) -> QueryResponse | None:
+        """Query an atom with typed values for the supplied shared variables."""
+
+
 @dataclass(frozen=True, slots=True)
 class AnswerEvidence:
     value: BindingValue
@@ -104,14 +116,47 @@ def _unique_extend(*groups: Sequence[str]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(value for group in groups for value in group))
 
 
+def _unique_typed_binding_rows(
+    rows: Sequence[BindingRow],
+    variable_names: Sequence[str],
+) -> tuple[dict[str, BindingValue], ...]:
+    unique: dict[
+        tuple[tuple[str, tuple[str, str, str | None, str | None]], ...],
+        dict[str, BindingValue],
+    ] = {}
+    for row in rows:
+        bindings = {name: row.bindings[name] for name in variable_names}
+        key = tuple((name, bindings[name].identity_key) for name in variable_names)
+        unique.setdefault(key, bindings)
+
+    def sort_key(
+        key: tuple[tuple[str, tuple[str, str, str | None, str | None]], ...],
+    ) -> tuple[tuple[str, str, str, str, str], ...]:
+        return tuple(
+            (name, identity[0], identity[1], identity[2] or "", identity[3] or "")
+            for name, identity in key
+        )
+
+    return tuple(unique[key] for key in sorted(unique, key=sort_key))
+
+
 class RelationalExecutor:
     """Execute an explicit plan; incomplete evidence never emits answers."""
 
-    def __init__(self, adapter: QueryAdapter, *, execution_id: str = "offline"):
+    def __init__(
+        self,
+        adapter: QueryAdapter,
+        *,
+        execution_id: str = "offline",
+        binding_pushdown: bool = True,
+    ):
         if not execution_id or not execution_id.strip():
             raise ValueError("execution_id must be non-empty")
+        if not isinstance(binding_pushdown, bool):
+            raise TypeError("binding_pushdown must be a boolean")
         self.adapter = adapter
         self.execution_id = execution_id
+        self.binding_pushdown = binding_pushdown
         self._events: list[dict[str, object]] = []
         self._plan: RelationalPlan | None = None
 
@@ -178,7 +223,12 @@ class RelationalExecutor:
                     rows=(),
                 )
             else:
-                plan_result = self._execute_node(plan.root, "root")
+                plan_result = self._execute_node(
+                    plan.root,
+                    "root",
+                    input_rows=seed_rows,
+                    input_variable_names=join_keys,
+                )
                 root = self._execute_and(
                     None,
                     "initial_bindings",
@@ -225,28 +275,129 @@ class RelationalExecutor:
             raise RuntimeError("execute() has not initialized a plan")
         return self._plan
 
-    def _execute_node(self, node: PlanNode, path: str) -> _NodeResult:
+    def _execute_node(
+        self,
+        node: PlanNode,
+        path: str,
+        *,
+        input_rows: Sequence[BindingRow] | None = None,
+        input_variable_names: Sequence[str] = (),
+    ) -> _NodeResult:
         branch_id = self._stable_id("b", path, "branch")
         if isinstance(node, RelationAtom):
-            return self._execute_atom(node, path, branch_id)
+            return self._execute_atom(
+                node,
+                path,
+                branch_id,
+                input_rows=input_rows,
+                input_variable_names=input_variable_names,
+            )
         if isinstance(node, And):
-            left = self._execute_node(node.left, f"{path}.L")
-            right = self._execute_node(node.right, f"{path}.R")
+            left = self._execute_node(
+                node.left,
+                f"{path}.L",
+                input_rows=input_rows,
+                input_variable_names=input_variable_names,
+            )
+            shared_variables = tuple(sorted(
+                set(variables_in(node.left)) & set(variables_in(node.right))
+            ))
+            right_input_rows = left.rows if left.state == CompletenessState.COMPLETE else None
+            right = self._execute_node(
+                node.right,
+                f"{path}.R",
+                input_rows=right_input_rows,
+                input_variable_names=shared_variables if right_input_rows is not None else (),
+            )
             return self._execute_and(node, path, branch_id, left, right)
         if isinstance(node, Or):
-            arms = [self._execute_node(arm, f"{path}.O{index}") for index, arm in enumerate(node.arms)]
+            arms = [
+                self._execute_node(
+                    arm,
+                    f"{path}.O{index}",
+                    input_rows=input_rows,
+                    input_variable_names=input_variable_names,
+                )
+                for index, arm in enumerate(node.arms)
+            ]
             return self._execute_or(node, path, branch_id, arms)
         raise ExecutionContractError(f"unsupported plan node: {type(node).__name__}")
 
-    def _execute_atom(self, atom: RelationAtom, path: str, branch_id: str) -> _NodeResult:
+    def _execute_atom(
+        self,
+        atom: RelationAtom,
+        path: str,
+        branch_id: str,
+        *,
+        input_rows: Sequence[BindingRow] | None = None,
+        input_variable_names: Sequence[str] = (),
+    ) -> _NodeResult:
         query_id = self._stable_id("q", path, {
             "relation_id": atom.relation_id,
             "direction": atom.direction.value,
             "left": self._term_identity(atom.left),
             "right": self._term_identity(atom.right),
         })
+        variable_names = {
+            term.name
+            for term in (atom.left, atom.right)
+            if isinstance(term, Variable)
+        }
+        pushdown_variables = tuple(sorted(set(input_variable_names) & variable_names))
+        pushdown_evidence: dict[str, object] = {
+            "applied": False,
+            "strategy": "unbound_atom_query",
+            "variables": list(pushdown_variables),
+            "input_row_count": len(input_rows) if input_rows is not None else 0,
+            "unique_binding_count": 0,
+        }
+        query_bound = getattr(self.adapter, "query_bound", None)
+        use_bound_query = False
+        bound_rows: tuple[dict[str, BindingValue], ...] = ()
+        if not self.binding_pushdown:
+            pushdown_evidence["reason"] = "disabled"
+        elif input_rows is None:
+            pushdown_evidence["reason"] = "no_complete_binding_input"
+        elif not pushdown_variables:
+            pushdown_evidence["reason"] = "no_shared_atom_variables"
+        elif not callable(query_bound):
+            pushdown_evidence["reason"] = "adapter_has_no_bound_query"
+        elif any(
+            any(name not in row.bindings for name in pushdown_variables)
+            for row in input_rows
+        ):
+            pushdown_evidence["reason"] = "input_rows_missing_shared_binding"
+        else:
+            bound_rows = _unique_typed_binding_rows(input_rows, pushdown_variables)
+            pushdown_evidence["unique_binding_count"] = len(bound_rows)
+            max_values_rows = getattr(self.adapter, "max_values_rows", 256)
+            if (
+                not isinstance(max_values_rows, int)
+                or isinstance(max_values_rows, bool)
+                or max_values_rows < 1
+            ):
+                pushdown_evidence["reason"] = "invalid_adapter_values_row_limit"
+            elif len(bound_rows) > max_values_rows:
+                pushdown_evidence["reason"] = "values_row_limit_exceeded"
+                pushdown_evidence["max_values_rows"] = max_values_rows
+            else:
+                use_bound_query = True
+                pushdown_evidence.update({
+                    "applied": True,
+                    "strategy": "typed_values" if bound_rows else "empty_binding_short_circuit",
+                    "reason": None,
+                })
+
         try:
-            response = self.adapter.query(atom, query_id=query_id)
+            if use_bound_query:
+                response = query_bound(
+                    atom,
+                    binding_rows=bound_rows,
+                    binding_variables=pushdown_variables,
+                    query_id=query_id,
+                )
+            else:
+                response = self.adapter.query(atom, query_id=query_id)
         except TimeoutError:
             response = QueryResponse(state=CompletenessState.TIMEOUT, failure_code="TIMEOUT")
         except Exception as exc:
@@ -257,11 +408,6 @@ class RelationalExecutor:
         if not isinstance(response, QueryResponse):
             raise ExecutionContractError("query adapter must return QueryResponse or None")
 
-        variable_names = {
-            term.name
-            for term in (atom.left, atom.right)
-            if isinstance(term, Variable)
-        }
         rows: list[BindingRow] = []
         for index, raw in enumerate(response.rows):
             if set(raw) != variable_names:
@@ -302,6 +448,7 @@ class RelationalExecutor:
                 "relation_id": atom.relation_id,
                 "direction": atom.direction.value,
                 "request_outcome": response.state.value,
+                "binding_pushdown": pushdown_evidence,
                 "returned_row_count": returned_count,
                 "captured_row_count": observed_count,
                 "returned_row_ids": [row.row_id for row in rows],

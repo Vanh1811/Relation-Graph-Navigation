@@ -381,11 +381,15 @@ class CoRRelationalIntegrationTests(unittest.TestCase):
         self.assertTrue(all(not item.trace.validate() for item in two_hop.agent.executions))
         self.assertTrue(all(not item.trace.validate() for item in three_hop.agent.executions))
 
-    def test_mock_sparql_path_and_terminal_caps_suppress_answers_at_cor_boundary(self):
+    def test_mock_sparql_values_filter_removes_unrelated_rows_and_caps_fail_closed(self):
         create_connection, socket_connect = _network_forbidden()
         with create_connection, socket_connect:
             path_truncated = build_mock_sparql_truncated_path_run()
-            constraint_truncated = build_mock_sparql_truncated_constraint_run()
+            constraint_filtered = build_mock_sparql_truncated_constraint_run()
+            constraint_truncated = build_mock_sparql_truncated_constraint_run(
+                binding_pushdown=False,
+                run_id="synthetic-cor-mock-sparql-unbound-test-control-001",
+            )
 
         self.assertEqual(path_truncated.answer["action"], "INCOMPLETE_EXECUTION")
         self.assertEqual(path_truncated.execution.path_result.state.value, "truncated")
@@ -393,6 +397,23 @@ class CoRRelationalIntegrationTests(unittest.TestCase):
         self.assertEqual(path_truncated.agent.execution_query_counts, [1])
         self.assertEqual(len(path_truncated.adapter.calls), 1)
         self.assertEqual(path_truncated.answer["results"], [])
+
+        self.assertEqual(constraint_filtered.answer["action"], "Stop")
+        self.assertEqual(constraint_filtered.execution.path_result.state.value, "complete")
+        self.assertEqual(constraint_filtered.execution.constrained_result.state.value, "complete")
+        self.assertEqual(
+            constraint_filtered.answer["results"],
+            [{"id": "m.alice", "name": "Alice Example"}],
+        )
+        self.assertEqual(constraint_filtered.agent.reasoning_calls, 1)
+        self.assertEqual(constraint_filtered.agent.execution_query_counts, [1, 1])
+        self.assertEqual(len(constraint_filtered.adapter.calls), 2)
+        pushed_events = [
+            event for event in constraint_filtered.execution.trace.events
+            if event.get("event_type") == "query_completed"
+            and event.get("binding_pushdown", {}).get("applied")
+        ]
+        self.assertEqual(len(pushed_events), 1)
 
         self.assertEqual(constraint_truncated.answer["action"], "INCOMPLETE_EXECUTION")
         self.assertEqual(constraint_truncated.execution.path_result.state.value, "complete")
@@ -403,8 +424,10 @@ class CoRRelationalIntegrationTests(unittest.TestCase):
         self.assertEqual(constraint_truncated.answer["results"], [])
         self.assertEqual(path_truncated.agent.direct_fallback_calls, 0)
         self.assertEqual(constraint_truncated.agent.direct_fallback_calls, 0)
+        self.assertEqual(constraint_filtered.agent.direct_fallback_calls, 0)
         self.assertTrue(all(not item.trace.validate() for item in path_truncated.agent.executions))
         self.assertTrue(all(not item.trace.validate() for item in constraint_truncated.agent.executions))
+        self.assertTrue(all(not item.trace.validate() for item in constraint_filtered.agent.executions))
 
     def test_reasoner_selected_names_are_restricted_to_executor_approved_bindings(self):
         run = build_synthetic_run(

@@ -101,6 +101,7 @@ def append_execution_events(result: ExecutionResult, trace: TraceRecorder) -> No
                 returned_rows=event["returned_rows"],
                 returned_row_ids=event["returned_row_ids"],
                 candidate_provenance=_candidate_provenance(event),
+                binding_pushdown=event.get("binding_pushdown"),
                 completeness={
                     "state": trace_state(source_state),
                     "source_state": source_state.value,

@@ -196,6 +196,7 @@ def execute_cor_constraints(
     *,
     run_id: str = "synthetic-cor-run-001",
     path_seed: CoRPathSeed | None = None,
+    binding_pushdown: bool = True,
 ) -> CoRRelationalExecution:
     """Execute a CoR path and its answer constraints, with a complete trace.
 
@@ -220,7 +221,11 @@ def execute_cor_constraints(
     if path_seed is None:
         path_result = None
         if checked_constraints:
-            path_result = RelationalExecutor(adapter, execution_id=f"{run_id}-path").execute(source_plan)
+            path_result = RelationalExecutor(
+                adapter,
+                execution_id=f"{run_id}-path",
+                binding_pushdown=binding_pushdown,
+            ).execute(source_plan)
         constrained_plan = compile_cor_path(
             topic_entity,
             relation_chain,
@@ -280,6 +285,7 @@ def execute_cor_constraints(
         constrained_result = RelationalExecutor(
             adapter,
             execution_id=f"{run_id}-constrained",
+            binding_pushdown=binding_pushdown,
         ).execute(
             decision.plan,
             initial_rows=path_seed.path_result.rows,
@@ -290,6 +296,7 @@ def execute_cor_constraints(
         constrained_result = RelationalExecutor(
             adapter,
             execution_id=f"{run_id}-constrained",
+            binding_pushdown=binding_pushdown,
         ).execute(decision.plan)
         if path_result is None:
             # A path-only prefix lookup needs one execution; do not repeat the same

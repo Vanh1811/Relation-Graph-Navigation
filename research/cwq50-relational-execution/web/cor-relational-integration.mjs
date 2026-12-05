@@ -32,6 +32,7 @@ export function summarizeIntegration(record) {
     const completeness = mockSparql.completeness_controls;
     const truncatedPath = completeness?.truncated_path;
     const truncatedConstraints = completeness?.truncated_terminal_constraints;
+    const valuesFilteredConstraints = completeness?.values_filtered_terminal_constraints;
     const mockAnswerIds = (mockSparql.cor_answer_results ?? []).map((item) => item.id).filter(Boolean);
     const validTraceHistory = (history, counts, terminalIndex = counts.length - 1, terminalSeedReused = true) =>
       Array.isArray(history) && history.length === counts.length && history.every((item, index) =>
@@ -89,13 +90,25 @@ export function summarizeIntegration(record) {
       JSON.stringify(truncatedPath?.query_calls_by_cor_execution) !== JSON.stringify([1]) ||
       !validTraceHistory(truncatedPath?.execution_history, [1], -1, false) ||
       truncatedConstraints?.path_state !== "complete" ||
+      truncatedConstraints?.binding_pushdown_enabled !== false ||
       truncatedConstraints?.execution_state !== "truncated" ||
       truncatedConstraints?.cor_answer_action !== "INCOMPLETE_EXECUTION" ||
       (truncatedConstraints?.cor_answer_results ?? []).length !== 0 ||
       truncatedConstraints?.reasoning_calls !== 1 ||
       truncatedConstraints?.direct_generation_fallback_calls !== 0 ||
       JSON.stringify(truncatedConstraints?.query_calls_by_cor_execution) !== JSON.stringify([1, 1]) ||
-      !validTraceHistory(truncatedConstraints?.execution_history, [1, 1])
+      !validTraceHistory(truncatedConstraints?.execution_history, [1, 1]) ||
+      valuesFilteredConstraints?.path_state !== "complete" ||
+      valuesFilteredConstraints?.binding_pushdown_enabled !== true ||
+      valuesFilteredConstraints?.execution_state !== "complete" ||
+      valuesFilteredConstraints?.cor_answer_action !== "Stop" ||
+      JSON.stringify((valuesFilteredConstraints?.cor_answer_results ?? []).map((item) => item.id)) !== JSON.stringify(["m.alice"]) ||
+      valuesFilteredConstraints?.direct_generation_fallback_calls !== 0 ||
+      JSON.stringify(valuesFilteredConstraints?.query_calls_by_cor_execution) !== JSON.stringify([1, 1]) ||
+      truncatedConstraints.transport_response_row_count <= valuesFilteredConstraints.transport_response_row_count ||
+      valuesFilteredConstraints?.binding_pushdown_events?.length !== 1 ||
+      valuesFilteredConstraints.binding_pushdown_events[0]?.applied !== true ||
+      !validTraceHistory(valuesFilteredConstraints?.execution_history, [1, 1])
     ) {
       throw new TypeError("Mock SPARQL CoR execution or missing-snapshot suppression evidence is inconsistent");
     }
@@ -293,6 +306,8 @@ export function summarizeIntegration(record) {
     mockSparqlThreeHopAnswerIds: mockSparql?.multi_hop_controls?.three_hop?.constraint_approved_ids ?? [],
     mockSparqlTruncatedPathState: mockSparql?.completeness_controls?.truncated_path?.execution_state ?? null,
     mockSparqlTruncatedConstraintState: mockSparql?.completeness_controls?.truncated_terminal_constraints?.execution_state ?? null,
+    mockSparqlValuesFilterRowsSaved: (mockSparql?.completeness_controls?.truncated_terminal_constraints?.transport_response_row_count ?? 0) -
+      (mockSparql?.completeness_controls?.values_filtered_terminal_constraints?.transport_response_row_count ?? 0),
     state: record.constrained_execution.state,
   };
 }
@@ -399,7 +414,7 @@ export function renderIntegration(container, record) {
     sparqlCard.append(node(
       "p",
       "caveat",
-      `Row-cap controls also pass through this adapter: a truncated path stops before reasoning, and a truncated terminal constraint scan suppresses the answer after reasoning. Both return INCOMPLETE_EXECUTION.`,
+      `A path row cap still stops before reasoning. For terminal constraints, the unbound reference returns ${mockSparql.completeness_controls.truncated_terminal_constraints.transport_response_row_count} rows and truncates; typed VALUES returns ${mockSparql.completeness_controls.values_filtered_terminal_constraints.transport_response_row_count} rows, filters the unrelated result, and completes with the same approved answer.`,
     ));
     sparqlCard.append(node(
       "p",
@@ -502,7 +517,7 @@ export function renderIntegration(container, record) {
 async function load() {
   const root = document.querySelector("#report-root");
   try {
-    const response = await fetch("./cor-relational-integration.v5.json", { cache: "no-store" });
+    const response = await fetch("./cor-relational-integration.v6.json", { cache: "no-store" });
     if (!response.ok) throw new Error(`Integration data returned HTTP ${response.status}`);
     renderIntegration(root, await response.json());
   } catch (error) {

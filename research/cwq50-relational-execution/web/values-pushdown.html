@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>Typed SPARQL VALUES pushdown</title>
+    <link rel="stylesheet" href="./relational-demo.css">
+  </head>
+  <body>
+    <header class="demo-header">
+      <a class="back-link" href="./index.html">← CWQ-50 research workspace</a>
+      <a class="back-link" href="./cor-relational-integration.html">→ CoR and typed SPARQL integration</a>
+      <p class="eyebrow">Offline architecture ablation</p>
+      <h1>Typed SPARQL VALUES pushdown</h1>
+      <p class="lede">The relational executor carries complete typed bindings into the next SPARQL atom query, then checks the result against an unbound reference.</p>
+    </header>
+
+    <main class="demo-shell">
+      <section class="boundary" aria-labelledby="boundary-title">
+        <div class="boundary-mark" aria-hidden="true">SYNTHETIC</div>
+        <div>
+          <h2 id="boundary-title">No benchmark or live endpoint evidence</h2>
+          <p>These one-, two-, and three-hop graphs are generated locally. The injected SPARQL JSON transport makes zero network requests and uses no CWQ, Fresh50, gold answers, or holdouts.</p>
+        </div>
+      </section>
+
+      <p id="pushdown-status" class="status" role="status">Loading synthetic ablation data…</p>
+      <div id="pushdown-error" class="error" role="alert" hidden></div>
+
+      <section aria-labelledby="results-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Same typed graph and complete answers</p>
+            <h2 id="results-title">Rows returned by atom queries</h2>
+          </div>
+          <span class="scope-pill">Unbound reference vs typed VALUES</span>
+        </div>
+        <div id="pushdown-summary" class="comparison-card"></div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Path depth</th>
+                <th>Unbound response rows</th>
+                <th>VALUES response rows</th>
+                <th>Rows avoided</th>
+                <th>SPARQL transport calls</th>
+                <th>Answer IDs</th>
+              </tr>
+            </thead>
+            <tbody id="pushdown-results"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section aria-labelledby="query-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Rendered query and trace evidence</p>
+            <h2 id="query-title">Inspect bound queries and the three-hop trace</h2>
+          </div>
+          <span class="scope-pill">Typed URI terms, query IDs, lineage</span>
+        </div>
+        <div id="pushdown-details" class="scenario-grid"></div>
+      </section>
+    </main>
+
+    <footer class="demo-footer">
+      <span>Reproduce with diagnostics/offline_values_pushdown.py</span>
+      <span>Fewer returned fixture rows; request count is unchanged</span>
+    </footer>
+    <script type="module" src="./values-pushdown.mjs"></script>
+  </body>
+</html>

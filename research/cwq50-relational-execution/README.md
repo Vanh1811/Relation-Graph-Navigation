@@ -9,16 +9,16 @@ The implementation here is an offline relational-planning and execution prototyp
 ## Prototype layout
 
 - `relational/plan.py` defines the strict `relational-plan.v1` typed plan schema.
-- `relational/executor.py` evaluates atoms, natural joins, and OR unions while preserving complete typed rows and source lineage. It accepts runtime `BindingRow` seeds for constraint execution; empty or incomplete seeds skip queries and cannot emit answers.
+- `relational/executor.py` evaluates atoms, natural joins, and OR unions while preserving complete typed rows and source lineage. It accepts runtime `BindingRow` seeds and can pass complete shared bindings to bound-aware adapters. Incomplete inputs never feed pushed values or emit answers.
 - `relational/memory_adapter.py` evaluates fixed synthetic triples with explicit completeness and row-cap evidence.
-- `relational/sparql_adapter.py` renders one typed atom as a deterministic SPARQL query and parses SPARQL JSON bindings through the repository's `KGBackend` methods. It requests one row beyond the configured cap, preserves URI, datatype, and language identity, and maps timeout, malformed, partial, and capped responses to non-complete states. Its default transport delegates to `KGBackend.execute_sparql_with_meta`; all phase tests inject a mock transport and make no endpoint call.
+- `relational/sparql_adapter.py` renders typed atom queries and parses SPARQL JSON bindings through the repository's `KGBackend` methods. It supports a bounded typed `VALUES` table (256 unique rows by default), requests one row beyond the result cap, preserves URI, datatype, and language identity, and maps timeout, malformed, partial, and capped responses to non-complete states. Empty binding inputs short-circuit; oversized tables fall back to the standard unbound atom query, with its usual completeness checks. Its default transport delegates to `KGBackend.execute_sparql_with_meta`; all phase tests inject a mock transport and make no endpoint call.
 - `relational/planner.py` orders conjunctions from supplied row counts, distinct counts, and bounded typed frequencies. Its estimates are only as useful as the supplied summaries; multi-variable joint-frequency estimates are not supported.
 - `relational/trace_adapter.py` projects execution events into the phase's `cwq50.trace.v1` contract.
 - `diagnostics/relational_demo.py` creates deterministic synthetic scenarios and the local demonstration data.
 - `integrations/cor_relational.py` compiles the path and terminal constraints separately for any typed `QueryAdapter`. The terminal plan starts from typed path rows and retains their source query/row lineage through its natural join; seed reuse requires an explicit stable snapshot token.
 - `diagnostics/offline_cor_integration.py` runs the repository's real `CoRAgent.answer` control flow with deterministic service stubs, both the in-memory adapter and an injected mock KGBackend-shaped SPARQL JSON transport.
 - `chain_of_relations/methods/cor/agent.py` accepts an optional relational executor adapter. With `answer(..., relational_constraints=...)`, prefix searches execute the current CoR path and retain an opaque typed path seed. After CoR selects terminal `Stop` or `Constraint`, the adapter joins the constraint-only plan against those same path rows. A deterministic graph snapshot hash plus the compiled path hash and relation directions validate the seed; a mismatch fails closed before terminal atom queries. Per-call traces are retained in order, including the path row references and source query IDs at the seed merge. Incomplete path queries stop before reasoning; incomplete terminal constraints suppress answers and direct generation. Without an adapter, the existing answer path remains active.
-- `tests/` contains focused executor, planner, adapter, differential-oracle, and trace-contract checks.
+- `tests/` contains focused executor, planner, adapter, differential-oracle, binding-pushdown, and trace-contract checks.
 - `reports/RELATIONAL_*.md` documents controlled synthetic comparisons and their claim limits.
 - `reports/COR_RELATIONAL_SYNTHETIC_INTEGRATION.md` documents the end-to-end result and limitations.
 - `tests/test_sparql_adapter.py` exercises atom rendering and typed result parsing through mocked Freebase/Wikidata backends, including a complete executor-level path-and-constraint run. `tests/test_cor_relational_integration.py` also takes the real CoR DFS answer path through the mock SPARQL transport.
@@ -46,10 +46,22 @@ Build the separate end-to-end CoR integration page data from the repository root
 ```sh
 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=research/cwq50-relational-execution:. \
   python3 -m diagnostics.offline_cor_integration \
-  --output research/cwq50-relational-execution/web/cor-relational-integration.v5.json
+  --output research/cwq50-relational-execution/web/cor-relational-integration.v6.json
 ```
 
-Open `/web/cor-relational-integration.html`. The page shows three complete CoR path candidates, the one candidate satisfying both answer constraints, the planner's selected constraint order, per-execution traces, a reasoner-selection gate, a complete empty-result case, truncated-execution controls, and a changed-graph snapshot control. It compares adapter query counts on fixed graphs at one, two, and three hops: **3 vs 4**, **5 vs 10**, and **8 vs 18** seeded terminal-only versus eager calls. Both schedules return the same answer IDs (`m.alice`, `m.manager1`, and `m.city1`); the three-hop fixture avoids **10/18 (55.6%)** of adapter atom queries. It also records the real CoR answer loop running over a typed SPARQL adapter with a fixed mock JSON transport: the one-hop case emits `m.alice` in 3 calls, the mixed-direction two-hop case emits `m.manager1` in 5, and the three-hop case emits `m.city1` in 8. A control without a snapshot token retains path candidates for reasoning, then returns `INCOMPLETE_EXECUTION` before any terminal atom query. Path and terminal row-cap controls also suppress answers when transport results are truncated. The positive cases use a content hash of their fixed synthetic graph; the current KGBackend does not supply one. All fixture counts are local synthetic adapter calls, not remote latency or cost estimates. The versioned JSON file is reproducible synthetic review data and is generated locally.
+Open `/web/cor-relational-integration.html`. The page shows three complete CoR path candidates, the one candidate satisfying both answer constraints, the planner's selected constraint order, per-execution traces, a reasoner-selection gate, a complete empty-result case, incomplete-execution controls, and a changed-graph snapshot control. It compares adapter query counts on fixed graphs at one, two, and three hops: **3 vs 4**, **5 vs 10**, and **8 vs 18** seeded terminal-only versus eager calls. Both schedules return the same answer IDs (`m.alice`, `m.manager1`, and `m.city1`); the three-hop fixture avoids **10/18 (55.6%)** of adapter atom queries. It also records the real CoR answer loop running over a typed SPARQL adapter with a fixed mock JSON transport: the one-hop case emits `m.alice` in 3 calls, the mixed-direction two-hop case emits `m.manager1` in 5, and the three-hop case emits `m.city1` in 8. A control without a snapshot token retains path candidates for reasoning, then returns `INCOMPLETE_EXECUTION` before any terminal atom query. A path row cap still suppresses reasoning. A terminal unbound reference is truncated by unrelated rows; typed `VALUES` filters those rows and returns the same complete approved answer. A separate unbound in-memory control verifies that incomplete terminal execution suppresses output. These runs use a content hash of their fixed synthetic graph; the current KGBackend does not supply one. Counts are synthetic fixture rows and adapter calls, not remote latency or cost estimates. The versioned JSON file is reproducible and generated locally.
+
+### Binding-aware SPARQL ablation
+
+Generate the controlled one-, two-, and three-hop comparison from the repository root:
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=research/cwq50-relational-execution:. \
+  python3 -m diagnostics.offline_values_pushdown \
+  --output research/cwq50-relational-execution/web/values-pushdown.v1.json
+```
+
+Open `/web/values-pushdown.html`. The unbound and pushdown schedules preserve the same answer IDs, path candidates, completeness, and answer query provenance, with the same number of mock SPARQL calls. On the fixed graph, returned JSON rows fall from **105 to 5** at one hop, **121 to 21** at two hops, and **185 to 85** at three hops. The reductions are exactly the 100 unrelated positive filter rows excluded by binding-aware `VALUES`; they measure fixture result transfer only. The page includes the rendered queries and a complete validated three-hop pushdown trace. It does not measure endpoint-side graph scans, remote latency, or CWQ accuracy.
 
 ## Offline checks
 
@@ -65,6 +77,8 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=research/cwq50-relational-execution \
 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=research/cwq50-relational-execution \
   python3 -m unittest discover -s research/cwq50-relational-execution/tests -p 'test_sparql_adapter.py' -q
 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=research/cwq50-relational-execution \
+  python3 -m unittest discover -s research/cwq50-relational-execution/tests -p 'test_binding_pushdown.py' -q
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=research/cwq50-relational-execution \
   python3 -m unittest discover -s research/cwq50-relational-execution/tests -p 'test_trace_contract.py' -q
 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=research/cwq50-relational-execution \
   python3 -m unittest discover -s research/cwq50-relational-execution/tests -p 'test_request_budget.py' -q
@@ -74,6 +88,8 @@ node --check research/cwq50-relational-execution/web/relational-demo.mjs
 node --test research/cwq50-relational-execution/web/relational_demo_smoke_test.mjs
 node --check research/cwq50-relational-execution/web/cor-relational-integration.mjs
 node --test research/cwq50-relational-execution/web/cor_relational_integration_smoke_test.mjs
+node --check research/cwq50-relational-execution/web/values-pushdown.mjs
+node --test research/cwq50-relational-execution/web/values_pushdown_smoke_test.mjs
 ```
 
 The integration harness imports the repository's actual `CoRAgent` class and runs its DFS answer loop. It replaces relation discovery, relation pruning, and model reasoning with deterministic fixture services; the configured `entity_search` adapter compiles the path and terminal constraints through the relational package. The CoR prefix stores typed path rows, and the terminal constraint-only plan joins against that seed. If the optional OpenAI or SPARQL client package is absent, import-only stubs fail if constructed. Tests also forbid socket connections. This verifies offline control flow and adapter contracts, not live backend integration.

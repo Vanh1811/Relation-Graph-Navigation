@@ -36,6 +36,7 @@ DEFAULT_PREFIXES: Mapping[str, str] = {
     "wdt": "http://www.wikidata.org/prop/direct/",
     "xsd": "http://www.w3.org/2001/XMLSchema#",
 }
+DEFAULT_MAX_VALUES_ROWS = 256
 
 _PREFIX_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_-]*\Z")
 _LOCAL_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*\Z")
@@ -84,16 +85,24 @@ class RelationalSparqlAdapter:
         backend: SparqlBackend,
         *,
         row_limit: int = 1000,
+        max_values_rows: int = DEFAULT_MAX_VALUES_ROWS,
         query_executor: QueryExecutor | None = None,
         prefixes: Mapping[str, str] | None = None,
     ) -> None:
         if not isinstance(row_limit, int) or isinstance(row_limit, bool) or row_limit < 0:
             raise ValueError("row_limit must be a non-negative integer")
+        if (
+            not isinstance(max_values_rows, int)
+            or isinstance(max_values_rows, bool)
+            or max_values_rows < 1
+        ):
+            raise ValueError("max_values_rows must be a positive integer")
         if backend is None:
             raise TypeError("backend is required")
 
         self.backend = backend
         self.row_limit = row_limit
+        self.max_values_rows = max_values_rows
         self.execution_source = (
             "injected_sparql_json_transport"
             if query_executor is not None
@@ -128,10 +137,32 @@ class RelationalSparqlAdapter:
             return token
         return None
 
-    def render_query(self, atom: RelationAtom) -> str:
-        """Render one atom as a stable DISTINCT SELECT with a cap lookahead."""
+    def render_query(
+        self,
+        atom: RelationAtom,
+        *,
+        binding_rows: Sequence[Mapping[str, BindingValue]] | None = None,
+        binding_variables: Sequence[str] = (),
+    ) -> str:
+        """Render an atom SELECT, optionally constraining it with typed VALUES."""
         if not isinstance(atom, RelationAtom):
             raise TypeError("atom must be a RelationAtom")
+
+        values_clause = ""
+        if binding_rows is not None:
+            value_variables, normalized = self._normalize_binding_rows(
+                atom,
+                binding_rows,
+                binding_variables,
+            )
+            if not normalized:
+                raise SparqlRenderingError("empty binding input must be short-circuited without a query")
+            rows_text = "\n".join(
+                "    (" + " ".join(self._render_term(row[name]) for name in value_variables) + ")"
+                for row in normalized
+            )
+            variables_text = " ".join(f"?{name}" for name in value_variables)
+            values_clause = f"  VALUES ({variables_text}) {{\n{rows_text}\n  }}\n"
 
         variables = sorted({
             term.name
@@ -159,26 +190,84 @@ class RelationalSparqlAdapter:
         return (
             f"{prefix_lines}\n"
             f"SELECT DISTINCT {projection}\n"
-            f"WHERE {{\n  {subject} {relation} {object_value} .\n}}"
+            f"WHERE {{\n{values_clause}  {subject} {relation} {object_value} .\n}}"
             f"{ordering}\nLIMIT {self.row_limit + 1}"
         )
 
     def query(self, atom: RelationAtom, *, query_id: str) -> QueryResponse:
-        """Run one atom and map transport and row-cap evidence conservatively."""
+        """Run one unbound atom and map completeness evidence conservatively."""
+        return self._query(atom, query_id=query_id)
+
+    def query_bound(
+        self,
+        atom: RelationAtom,
+        *,
+        binding_rows: Sequence[Mapping[str, BindingValue]],
+        binding_variables: Sequence[str],
+        query_id: str,
+    ) -> QueryResponse:
+        """Run an atom constrained by a bounded typed SPARQL VALUES table."""
+        return self._query(
+            atom,
+            query_id=query_id,
+            binding_rows=binding_rows,
+            binding_variables=binding_variables,
+        )
+
+    def _query(
+        self,
+        atom: RelationAtom,
+        *,
+        query_id: str,
+        binding_rows: Sequence[Mapping[str, BindingValue]] | None = None,
+        binding_variables: Sequence[str] = (),
+    ) -> QueryResponse:
         if not isinstance(atom, RelationAtom):
             raise TypeError("atom must be a RelationAtom")
         if not isinstance(query_id, str) or not query_id.strip():
             raise ValueError("query_id must be non-empty")
-        self.calls.append(
-            {
-                "query_id": query_id,
-                "relation_id": atom.relation_id,
-                "direction": atom.direction.value,
-            }
-        )
+
+        call = {
+            "query_id": query_id,
+            "relation_id": atom.relation_id,
+            "direction": atom.direction.value,
+        }
+        self.calls.append(call)
         try:
-            sparql = self.render_query(atom)
+            normalized_rows: tuple[dict[str, BindingValue], ...] | None = None
+            normalized_variables: tuple[str, ...] = ()
+            if binding_rows is not None:
+                normalized_variables, normalized_rows = self._normalize_binding_rows(
+                    atom,
+                    binding_rows,
+                    binding_variables,
+                )
+                call["binding_variables"] = ",".join(normalized_variables)
+                call["binding_row_count"] = str(len(normalized_rows))
+                if len(normalized_rows) > self.max_values_rows:
+                    call["transport_executed"] = "false"
+                    return QueryResponse(
+                        state=CompletenessState.FAILED,
+                        failure_code="VALUES_LIMIT_EXCEEDED",
+                    )
+                if not normalized_rows:
+                    call["transport_executed"] = "false"
+                    return QueryResponse(
+                        rows=(),
+                        state=CompletenessState.COMPLETE,
+                        reported_row_count=0,
+                        row_limit=self.row_limit,
+                    )
+                sparql = self.render_query(
+                    atom,
+                    binding_rows=normalized_rows,
+                    binding_variables=normalized_variables,
+                )
+            else:
+                sparql = self.render_query(atom)
+            call["transport_executed"] = "true"
         except Exception as exc:
+            call["transport_executed"] = "false"
             return QueryResponse(state=CompletenessState.FAILED, failure_code=self._failure_code(exc))
 
         try:
@@ -204,6 +293,7 @@ class RelationalSparqlAdapter:
             return QueryResponse(state=CompletenessState.FAILED, failure_code="MISSING_ROWS")
 
         raw_row_count = len(raw_rows)
+        call["response_row_count"] = str(raw_row_count)
         try:
             rows = self._parse_rows(atom, raw_rows[: self.row_limit + 1])
         except Exception as exc:
@@ -239,6 +329,65 @@ class RelationalSparqlAdapter:
                 else self._status_code(status, timed_out)
             ),
         )
+
+    def _normalize_binding_rows(
+        self,
+        atom: RelationAtom,
+        binding_rows: Sequence[Mapping[str, BindingValue]],
+        binding_variables: Sequence[str],
+    ) -> tuple[tuple[str, ...], tuple[dict[str, BindingValue], ...]]:
+        if not isinstance(binding_rows, Sequence) or isinstance(binding_rows, (str, bytes, bytearray)):
+            raise SparqlRenderingError("binding_rows must be a sequence of typed rows")
+        if not isinstance(binding_variables, Sequence) or isinstance(
+            binding_variables, (str, bytes, bytearray)
+        ):
+            raise SparqlRenderingError("binding_variables must be a sequence of variable names")
+        if any(not isinstance(name, str) for name in binding_variables):
+            raise SparqlRenderingError("VALUES variable names must be strings")
+        variables = tuple(sorted(binding_variables))
+        if not variables or any(
+            not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", name)
+            for name in variables
+        ):
+            raise SparqlRenderingError("VALUES needs valid bound variable names")
+        if len(set(variables)) != len(variables):
+            raise SparqlRenderingError("VALUES variable names must be unique")
+        atom_variables = {
+            term.name: term
+            for term in (atom.left, atom.right)
+            if isinstance(term, Variable)
+        }
+        if not set(variables) <= set(atom_variables):
+            raise SparqlRenderingError("VALUES may bind only variables in the atom")
+
+        unique: dict[
+            tuple[tuple[str, tuple[str, str, str | None, str | None]], ...],
+            dict[str, BindingValue],
+        ] = {}
+        for index, raw_row in enumerate(binding_rows):
+            if not isinstance(raw_row, Mapping) or set(raw_row) != set(variables):
+                raise SparqlRenderingError(f"VALUES row {index} does not match its variable schema")
+            row: dict[str, BindingValue] = {}
+            for name in variables:
+                value = raw_row[name]
+                if not isinstance(value, BindingValue):
+                    raise SparqlRenderingError("VALUES rows must contain BindingValue objects")
+                expected_kind = atom_variables[name].expected_kind
+                if expected_kind is not None and value.kind != expected_kind:
+                    raise SparqlRenderingError(f"VALUES value has the wrong kind for {name!r}")
+                row[name] = value
+            key = tuple((name, row[name].identity_key) for name in variables)
+            unique.setdefault(key, row)
+
+        def stable_key(
+            key: tuple[tuple[str, tuple[str, str, str | None, str | None]], ...],
+        ) -> tuple[tuple[str, str, str, str, str], ...]:
+            return tuple(
+                (name, value[0], value[1], value[2] or "", value[3] or "")
+                for name, value in key
+            )
+
+        return variables, tuple(unique[key] for key in sorted(unique, key=stable_key))
 
     def _render_relation(self, relation_id: str) -> str:
         if self._is_absolute_iri(relation_id):

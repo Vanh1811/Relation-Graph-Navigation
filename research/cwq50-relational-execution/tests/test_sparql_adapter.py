@@ -369,6 +369,115 @@ class RelationalSparqlAdapterTests(unittest.TestCase):
         self.assertIn("PREFIX wdt: <http://www.wikidata.org/prop/direct/>", query)
         self.assertIn("wd:Q42 wdt:P31 ?answer .", query)
 
+    def test_typed_values_query_preserves_uri_and_literal_identity(self):
+        transport = QueueTransport({
+            "status": "ok",
+            "rows": [
+                {
+                    "answer": uri_binding("m.a"),
+                    "score": literal_binding("7", datatype=XSD_INTEGER),
+                },
+                {
+                    "answer": uri_binding("m.b"),
+                    "score": literal_binding("7", datatype=XSD_STRING),
+                },
+            ],
+        })
+        adapter = RelationalSparqlAdapter(self.backend, query_executor=transport)
+        atom = RelationAtom(
+            Variable("answer", ValueKind.URI),
+            "people.person.score",
+            Variable("score", ValueKind.LITERAL),
+        )
+        binding_rows = (
+            {
+                "answer": BindingValue.uri("m.b"),
+                "score": BindingValue.literal("7", datatype=XSD_STRING),
+            },
+            {
+                "answer": BindingValue.uri("m.a"),
+                "score": BindingValue.literal("7", datatype=XSD_INTEGER),
+            },
+            {
+                "answer": BindingValue.uri("m.a"),
+                "score": BindingValue.literal("7", datatype=XSD_INTEGER),
+            },
+        )
+
+        query = adapter.render_query(
+            atom,
+            binding_rows=binding_rows,
+            binding_variables=("score", "answer"),
+        )
+        self.assertIn("VALUES (?answer ?score)", query)
+        self.assertIn('(ns:m.a "7"^^<http://www.w3.org/2001/XMLSchema#integer>)', query)
+        self.assertIn('(ns:m.b "7"^^<http://www.w3.org/2001/XMLSchema#string>)', query)
+
+        result = adapter.query_bound(
+            atom,
+            binding_rows=binding_rows,
+            binding_variables=("score", "answer"),
+            query_id="q-values-typed",
+        )
+        self.assertEqual(result.state, CompletenessState.COMPLETE)
+        self.assertEqual(len(result.rows), 2)
+        self.assertIn(BindingValue.literal("7", datatype=XSD_INTEGER), [row["score"] for row in result.rows])
+        self.assertIn(BindingValue.literal("7", datatype=XSD_STRING), [row["score"] for row in result.rows])
+        self.assertEqual(adapter.calls[0]["binding_row_count"], "2")
+        self.assertEqual(len(transport.queries), 1)
+
+    def test_empty_values_short_circuits_without_transport_and_oversized_values_fail_closed(self):
+        transport = QueueTransport({"status": "ok", "rows": []})
+        atom = RelationAtom(
+            Variable("answer", ValueKind.URI),
+            "people.person.child",
+            BindingValue.uri("m.root"),
+        )
+        adapter = RelationalSparqlAdapter(self.backend, query_executor=transport, max_values_rows=1)
+        empty = adapter.query_bound(
+            atom,
+            binding_rows=(),
+            binding_variables=("answer",),
+            query_id="q-values-empty",
+        )
+        oversized = adapter.query_bound(
+            atom,
+            binding_rows=({"answer": BindingValue.uri("m.a")}, {"answer": BindingValue.uri("m.b")}),
+            binding_variables=("answer",),
+            query_id="q-values-oversized",
+        )
+
+        self.assertEqual(empty.state, CompletenessState.COMPLETE)
+        self.assertEqual(empty.reported_row_count, 0)
+        self.assertEqual(oversized.state, CompletenessState.FAILED)
+        self.assertEqual(oversized.failure_code, "VALUES_LIMIT_EXCEEDED")
+        self.assertEqual(transport.queries, [])
+
+    def test_bound_values_reject_undeclared_variables_and_wrong_expected_kind(self):
+        transport = QueueTransport({"status": "ok", "rows": []})
+        adapter = RelationalSparqlAdapter(self.backend, query_executor=transport)
+        atom = RelationAtom(
+            Variable("answer", ValueKind.URI),
+            "people.person.child",
+            BindingValue.uri("m.root"),
+        )
+        undeclared = adapter.query_bound(
+            atom,
+            binding_rows=({"other": BindingValue.uri("m.a")},),
+            binding_variables=("other",),
+            query_id="q-values-undeclared",
+        )
+        wrong_kind = adapter.query_bound(
+            atom,
+            binding_rows=({"answer": BindingValue.literal("m.a")},),
+            binding_variables=("answer",),
+            query_id="q-values-wrong-kind",
+        )
+
+        self.assertEqual(undeclared.state, CompletenessState.FAILED)
+        self.assertEqual(wrong_kind.state, CompletenessState.FAILED)
+        self.assertEqual(transport.queries, [])
+
 
 if __name__ == "__main__":
     unittest.main()

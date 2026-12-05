@@ -3,6 +3,7 @@
 from .bindings import BindingRow, BindingValue, CompletenessState, QueryResponse, ValueKind
 from .executor import (
     AnswerEvidence,
+    BoundQueryAdapter,
     ExecutionContractError,
     ExecutionResult,
     QueryAdapter,
@@ -25,6 +26,7 @@ __all__ = [
     "AnswerEvidence",
     "BindingRow",
     "BindingValue",
+    "BoundQueryAdapter",
     "CompletenessState",
     "Direction",
     "ExecutionContractError",

@@ -80,11 +80,13 @@ class OfflineConstrainedCoRAgent(CoRAgent):
         run_id: str,
         depth: int = 1,
         reasoning_answer_selection: tuple[str, ...] = (),
+        binding_pushdown: bool = True,
     ) -> None:
         self.fixture_adapter = adapter
         self.entity_names = dict(entity_names)
         self.run_id = run_id
         self.reasoning_answer_selection = tuple(reasoning_answer_selection)
+        self.binding_pushdown = binding_pushdown
         self.last_execution: CoRRelationalExecution | None = None
         self.executions: list[CoRRelationalExecution] = []
         self.execution_invocation = 0
@@ -150,6 +152,7 @@ class OfflineConstrainedCoRAgent(CoRAgent):
             self.fixture_adapter,
             run_id=f"{self.run_id}-execution-{self.execution_invocation}",
             path_seed=path_seed,
+            binding_pushdown=self.binding_pushdown,
         )
         current_calls = getattr(self.fixture_adapter, "calls", None)
         if calls_before is not None and current_calls is not None:
@@ -322,6 +325,10 @@ _MOCK_TRIPLE_PATTERN = re.compile(
     r"(ns:[A-Za-z0-9_.-]+)\s+"
     r"(\?[A-Za-z_][A-Za-z0-9_]*|ns:[A-Za-z0-9_.-]+)\s+\.\s*$"
 )
+_MOCK_VALUES_PATTERN = re.compile(
+    r"\bVALUES\s+\(([^)]*)\)\s*\{(.*?)\}",
+    re.DOTALL,
+)
 
 
 class _SyntheticSparqlBackend:
@@ -346,6 +353,7 @@ class _SyntheticSparqlJsonTransport:
     def __init__(self, triples: tuple[Triple, ...]) -> None:
         self.triples = triples
         self.queries: list[str] = []
+        self.returned_row_counts: list[int] = []
 
     def __call__(self, query: str) -> dict[str, object]:
         self.queries.append(query)
@@ -353,6 +361,22 @@ class _SyntheticSparqlJsonTransport:
         if match is None:
             raise AssertionError("mock transport received an unsupported SPARQL pattern")
         subject_term, relation_term, object_term = match.groups()
+        values_match = _MOCK_VALUES_PATTERN.search(query)
+        values_rows: list[dict[str, str]] = []
+        if values_match is not None:
+            value_variables = [
+                item.removeprefix("?")
+                for item in values_match.group(1).split()
+                if item.startswith("?")
+            ]
+            for raw_row in re.findall(r"\(([^()]*)\)", values_match.group(2)):
+                terms = raw_row.split()
+                if len(terms) != len(value_variables) or any(not term.startswith("ns:") for term in terms):
+                    raise AssertionError("synthetic VALUES transport supports URI fixtures only")
+                values_rows.append({
+                    variable: term.removeprefix("ns:")
+                    for variable, term in zip(value_variables, terms)
+                })
         relation_id = relation_term.removeprefix("ns:")
         rows: list[dict[str, dict[str, str]]] = []
         for triple in self.triples:
@@ -375,7 +399,17 @@ class _SyntheticSparqlJsonTransport:
                     "type": "uri",
                     "value": f"{_SYNTHETIC_FREEBASE_NS}{object_id}",
                 }
+            if values_match is not None and not any(
+                all(
+                    variable in row
+                    and row[variable]["value"].removeprefix(_SYNTHETIC_FREEBASE_NS) == value
+                    for variable, value in values_row.items()
+                )
+                for values_row in values_rows
+            ):
+                continue
             rows.append(row)
+        self.returned_row_counts.append(len(rows))
         return {"status": "ok", "rows": rows}
 
 
@@ -389,6 +423,7 @@ def _run_mock_sparql_cor(
     depth: int = 1,
     include_snapshot_token: bool = True,
     row_limit: int = 1000,
+    binding_pushdown: bool = True,
 ) -> SyntheticCoRRun:
     backend = _SyntheticSparqlBackend(
         snapshot_sha256=InMemoryGraphAdapter(triples).snapshot_sha256
@@ -401,6 +436,7 @@ def _run_mock_sparql_cor(
         entity_names=names,
         run_id=run_id,
         depth=depth,
+        binding_pushdown=binding_pushdown,
     )
     answer = agent.answer(
         "Which synthetic entities satisfy the typed path and answer constraints?",
@@ -472,9 +508,11 @@ def build_mock_sparql_truncated_path_run(
 
 
 def build_mock_sparql_truncated_constraint_run(
-    *, run_id: str = "synthetic-cor-mock-sparql-truncated-constraint-001"
+    *,
+    run_id: str = "synthetic-cor-mock-sparql-truncated-constraint-001",
+    binding_pushdown: bool = True,
 ) -> SyntheticCoRRun:
-    """Keep the path complete while a terminal atom exceeds its row cap."""
+    """Compare path-bound and unbound terminal scans under a small row cap."""
     triples = (
         Triple(_uri("m.alice"), "rel.employer", _uri("m.acme")),
         Triple(_uri("m.alice"), "rel.nationality", _uri("m.us")),
@@ -489,6 +527,7 @@ def build_mock_sparql_truncated_constraint_run(
         {"m.alice": "Alice Example"},
         run_id=run_id,
         row_limit=1,
+        binding_pushdown=binding_pushdown,
     )
 
 
@@ -1070,14 +1109,29 @@ def run_synthetic_demo() -> dict[str, object]:
     mock_two_hop = build_mock_sparql_two_hop_run()
     mock_three_hop = build_mock_sparql_three_hop_run()
     mock_path_truncated = build_mock_sparql_truncated_path_run()
-    mock_constraint_truncated = build_mock_sparql_truncated_constraint_run()
+    mock_constraint_pushdown = build_mock_sparql_truncated_constraint_run(
+        run_id="synthetic-cor-mock-sparql-values-filter-001",
+    )
+    mock_constraint_unbound = build_mock_sparql_truncated_constraint_run(
+        run_id="synthetic-cor-mock-sparql-unbound-control-001",
+        binding_pushdown=False,
+    )
     mock_two_hop_errors = [execution.trace.validate() for execution in mock_two_hop.agent.executions]
     mock_three_hop_errors = [execution.trace.validate() for execution in mock_three_hop.agent.executions]
     mock_path_truncated_errors = [
         execution.trace.validate() for execution in mock_path_truncated.agent.executions
     ]
-    mock_constraint_truncated_errors = [
-        execution.trace.validate() for execution in mock_constraint_truncated.agent.executions
+    mock_constraint_pushdown_errors = [
+        execution.trace.validate() for execution in mock_constraint_pushdown.agent.executions
+    ]
+    mock_constraint_unbound_errors = [
+        execution.trace.validate() for execution in mock_constraint_unbound.agent.executions
+    ]
+    mock_constraint_pushed_query_events = [
+        event for event in mock_constraint_pushdown.execution.trace.events
+        if event.get("event_type") == "query_completed"
+        and isinstance(event.get("binding_pushdown"), dict)
+        and event["binding_pushdown"].get("applied")
     ]
     if (
         mock_sparql.answer.get("action") != "Stop"
@@ -1104,11 +1158,19 @@ def run_synthetic_demo() -> dict[str, object]:
         or mock_path_truncated.execution.path_result.state.value != "truncated"
         or mock_path_truncated.agent.reasoning_calls != 0
         or mock_path_truncated_errors != [[]]
-        or mock_constraint_truncated.answer.get("action") != "INCOMPLETE_EXECUTION"
-        or mock_constraint_truncated.execution.path_result.state.value != "complete"
-        or mock_constraint_truncated.execution.constrained_result.state.value != "truncated"
-        or mock_constraint_truncated.agent.reasoning_calls != 1
-        or mock_constraint_truncated_errors != [[], []]
+        or mock_constraint_pushdown.answer.get("action") != "Stop"
+        or mock_constraint_pushdown.answer.get("results") != [{"id": "m.alice", "name": "Alice Example"}]
+        or mock_constraint_pushdown.execution.path_result.state.value != "complete"
+        or mock_constraint_pushdown.execution.constrained_result.state.value != "complete"
+        or mock_constraint_pushdown.agent.reasoning_calls != 1
+        or mock_constraint_pushdown_errors != [[], []]
+        or len(mock_constraint_pushed_query_events) != 1
+        or mock_constraint_unbound.answer.get("action") != "INCOMPLETE_EXECUTION"
+        or mock_constraint_unbound.execution.path_result.state.value != "complete"
+        or mock_constraint_unbound.execution.constrained_result.state.value != "truncated"
+        or mock_constraint_unbound.agent.reasoning_calls != 1
+        or mock_constraint_unbound.answer.get("results")
+        or mock_constraint_unbound_errors != [[], []]
     ):
         raise AssertionError("mock SPARQL CoR flow or missing-snapshot suppression failed")
     return {
@@ -1256,15 +1318,39 @@ def run_synthetic_demo() -> dict[str, object]:
                     "execution_history": _serialize_mock_execution_history(mock_path_truncated),
                 },
                 "truncated_terminal_constraints": {
-                    "path_state": mock_constraint_truncated.execution.path_result.state.value,
-                    "execution_state": mock_constraint_truncated.execution.constrained_result.state.value,
-                    "cor_answer_action": mock_constraint_truncated.answer.get("action"),
-                    "cor_answer_results": mock_constraint_truncated.answer.get("results", []),
-                    "reasoning_calls": mock_constraint_truncated.agent.reasoning_calls,
-                    "direct_generation_fallback_calls": mock_constraint_truncated.agent.direct_fallback_calls,
-                    "query_calls_by_cor_execution": list(mock_constraint_truncated.agent.execution_query_counts),
-                    "trace_validation_errors": mock_constraint_truncated_errors,
-                    "execution_history": _serialize_mock_execution_history(mock_constraint_truncated),
+                    "binding_pushdown_enabled": False,
+                    "path_state": mock_constraint_unbound.execution.path_result.state.value,
+                    "execution_state": mock_constraint_unbound.execution.constrained_result.state.value,
+                    "cor_answer_action": mock_constraint_unbound.answer.get("action"),
+                    "cor_answer_results": mock_constraint_unbound.answer.get("results", []),
+                    "reasoning_calls": mock_constraint_unbound.agent.reasoning_calls,
+                    "direct_generation_fallback_calls": mock_constraint_unbound.agent.direct_fallback_calls,
+                    "query_calls_by_cor_execution": list(mock_constraint_unbound.agent.execution_query_counts),
+                    "transport_response_row_count": sum(
+                        int(call.get("response_row_count", "0"))
+                        for call in mock_constraint_unbound.adapter.calls
+                    ),
+                    "trace_validation_errors": mock_constraint_unbound_errors,
+                    "execution_history": _serialize_mock_execution_history(mock_constraint_unbound),
+                },
+                "values_filtered_terminal_constraints": {
+                    "binding_pushdown_enabled": True,
+                    "path_state": mock_constraint_pushdown.execution.path_result.state.value,
+                    "execution_state": mock_constraint_pushdown.execution.constrained_result.state.value,
+                    "cor_answer_action": mock_constraint_pushdown.answer.get("action"),
+                    "cor_answer_results": mock_constraint_pushdown.answer.get("results", []),
+                    "reasoning_calls": mock_constraint_pushdown.agent.reasoning_calls,
+                    "direct_generation_fallback_calls": mock_constraint_pushdown.agent.direct_fallback_calls,
+                    "query_calls_by_cor_execution": list(mock_constraint_pushdown.agent.execution_query_counts),
+                    "transport_response_row_count": sum(
+                        int(call.get("response_row_count", "0"))
+                        for call in mock_constraint_pushdown.adapter.calls
+                    ),
+                    "binding_pushdown_events": [
+                        event["binding_pushdown"] for event in mock_constraint_pushed_query_events
+                    ],
+                    "trace_validation_errors": mock_constraint_pushdown_errors,
+                    "execution_history": _serialize_mock_execution_history(mock_constraint_pushdown),
                 },
             },
         },
