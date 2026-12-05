@@ -23,6 +23,83 @@ export function summarizeIntegration(record) {
   if (!Array.isArray(record.trace) || !record.trace.length || record.trace_validation_errors?.length) {
     throw new TypeError("A complete validated execution trace is required");
   }
+  const mockSparql = record.mock_sparql_adapter_integration;
+  if (mockSparql) {
+    const noSnapshot = mockSparql.no_snapshot_control;
+    const multiHop = mockSparql.multi_hop_controls;
+    const twoHop = multiHop?.two_hop;
+    const threeHop = multiHop?.three_hop;
+    const completeness = mockSparql.completeness_controls;
+    const truncatedPath = completeness?.truncated_path;
+    const truncatedConstraints = completeness?.truncated_terminal_constraints;
+    const mockAnswerIds = (mockSparql.cor_answer_results ?? []).map((item) => item.id).filter(Boolean);
+    const validTraceHistory = (history, counts, terminalIndex = counts.length - 1, terminalSeedReused = true) =>
+      Array.isArray(history) && history.length === counts.length && history.every((item, index) =>
+        item.query_count === counts[index] &&
+        item.terminal_constraints_applied === (index === terminalIndex) &&
+        item.path_seed_reused === (index === terminalIndex && terminalSeedReused) &&
+        Array.isArray(item.trace) &&
+        item.trace.filter((event) => event.event_type === "query_completed").length === counts[index] &&
+        Array.isArray(item.trace_validation_errors) && item.trace_validation_errors.length === 0
+      );
+    if (
+      mockSparql.execution_source !== "injected_sparql_json_transport" ||
+      mockSparql.snapshot_token_source !== "typed synthetic graph content hash" ||
+      JSON.stringify(mockSparql.path_candidate_ids) !== JSON.stringify(["m.alice", "m.blair", "m.cara"]) ||
+      JSON.stringify(mockSparql.constraint_approved_ids) !== JSON.stringify(["m.alice"]) ||
+      mockSparql.cor_answer_action !== "Stop" ||
+      JSON.stringify(mockAnswerIds) !== JSON.stringify(mockSparql.constraint_approved_ids) ||
+      mockSparql.adapter_query_count !== 3 ||
+      JSON.stringify(mockSparql.query_calls_by_cor_execution) !== JSON.stringify([1, 2]) ||
+      mockSparql.path_seed_reused !== true || mockSparql.snapshot_consistent !== true ||
+      !Array.isArray(mockSparql.trace_validation_errors) ||
+      mockSparql.trace_validation_errors.some((errors) => !Array.isArray(errors) || errors.length) ||
+      !validTraceHistory(mockSparql.execution_history, [1, 2]) ||
+      JSON.stringify(noSnapshot.path_candidate_ids) !== JSON.stringify(["m.alice", "m.blair", "m.cara"]) ||
+      noSnapshot.constraint_state !== "failed" ||
+      noSnapshot.cor_answer_action !== "INCOMPLETE_EXECUTION" ||
+      (noSnapshot.cor_answer_results ?? []).length !== 0 ||
+      noSnapshot.adapter_query_count !== 1 ||
+      JSON.stringify(noSnapshot.query_calls_by_cor_execution) !== JSON.stringify([1, 0]) ||
+      noSnapshot.path_seed_reused !== false || noSnapshot.snapshot_consistent !== false ||
+      noSnapshot.terminal_query_event_count !== 0 ||
+      !Array.isArray(noSnapshot.trace_validation_errors) ||
+      noSnapshot.trace_validation_errors.some((errors) => !Array.isArray(errors) || errors.length) ||
+      !validTraceHistory(noSnapshot.execution_history, [1, 0], 1, false) ||
+      JSON.stringify(twoHop?.constraint_approved_ids) !== JSON.stringify(["m.manager1"]) ||
+      JSON.stringify((twoHop?.cor_answer_results ?? []).map((item) => item.id)) !== JSON.stringify(["m.manager1"]) ||
+      JSON.stringify(twoHop?.query_calls_by_cor_execution) !== JSON.stringify([1, 2, 2]) ||
+      twoHop?.adapter_query_count !== 5 ||
+      !twoHop?.directions?.includes("rel.employer:reverse") ||
+      !twoHop?.directions?.includes("rel.manager:forward") ||
+      !validTraceHistory(twoHop?.execution_history, [1, 2, 2]) ||
+      JSON.stringify(threeHop?.constraint_approved_ids) !== JSON.stringify(["m.city1"]) ||
+      JSON.stringify((threeHop?.cor_answer_results ?? []).map((item) => item.id)) !== JSON.stringify(["m.city1"]) ||
+      JSON.stringify(threeHop?.query_calls_by_cor_execution) !== JSON.stringify([1, 2, 3, 2]) ||
+      threeHop?.adapter_query_count !== 8 ||
+      !threeHop?.directions?.includes("rel.employer:reverse") ||
+      !threeHop?.directions?.includes("rel.manager:forward") ||
+      !threeHop?.directions?.includes("rel.located_in:forward") ||
+      !validTraceHistory(threeHop?.execution_history, [1, 2, 3, 2]) ||
+      truncatedPath?.execution_state !== "truncated" ||
+      truncatedPath?.cor_answer_action !== "INCOMPLETE_EXECUTION" ||
+      (truncatedPath?.cor_answer_results ?? []).length !== 0 ||
+      truncatedPath?.reasoning_calls !== 0 ||
+      truncatedPath?.direct_generation_fallback_calls !== 0 ||
+      JSON.stringify(truncatedPath?.query_calls_by_cor_execution) !== JSON.stringify([1]) ||
+      !validTraceHistory(truncatedPath?.execution_history, [1], -1, false) ||
+      truncatedConstraints?.path_state !== "complete" ||
+      truncatedConstraints?.execution_state !== "truncated" ||
+      truncatedConstraints?.cor_answer_action !== "INCOMPLETE_EXECUTION" ||
+      (truncatedConstraints?.cor_answer_results ?? []).length !== 0 ||
+      truncatedConstraints?.reasoning_calls !== 1 ||
+      truncatedConstraints?.direct_generation_fallback_calls !== 0 ||
+      JSON.stringify(truncatedConstraints?.query_calls_by_cor_execution) !== JSON.stringify([1, 1]) ||
+      !validTraceHistory(truncatedConstraints?.execution_history, [1, 1])
+    ) {
+      throw new TypeError("Mock SPARQL CoR execution or missing-snapshot suppression evidence is inconsistent");
+    }
+  }
   const history = record.execution_history;
   if (
     !Array.isArray(history) || history.length !== 2 ||
@@ -207,6 +284,15 @@ export function summarizeIntegration(record) {
     threeHopAnswerIds: threeHopDeferred.answer_ids,
     snapshotPathCandidateCount: snapshot.reasoner_path_ids.length,
     snapshotTerminalCandidateCount: snapshot.terminal_seed_path_ids.length,
+    mockSparqlQueryCount: mockSparql?.adapter_query_count ?? null,
+    mockSparqlAnswerIds: mockSparql?.constraint_approved_ids ?? [],
+    mockSparqlNoTokenQueryCount: mockSparql?.no_snapshot_control?.adapter_query_count ?? null,
+    mockSparqlTwoHopQueryCount: mockSparql?.multi_hop_controls?.two_hop?.adapter_query_count ?? null,
+    mockSparqlTwoHopAnswerIds: mockSparql?.multi_hop_controls?.two_hop?.constraint_approved_ids ?? [],
+    mockSparqlThreeHopQueryCount: mockSparql?.multi_hop_controls?.three_hop?.adapter_query_count ?? null,
+    mockSparqlThreeHopAnswerIds: mockSparql?.multi_hop_controls?.three_hop?.constraint_approved_ids ?? [],
+    mockSparqlTruncatedPathState: mockSparql?.completeness_controls?.truncated_path?.execution_state ?? null,
+    mockSparqlTruncatedConstraintState: mockSparql?.completeness_controls?.truncated_terminal_constraints?.execution_state ?? null,
     state: record.constrained_execution.state,
   };
 }
@@ -301,6 +387,37 @@ export function renderIntegration(container, record) {
   ));
   container.append(flowCard);
 
+  const mockSparql = record.mock_sparql_adapter_integration;
+  if (mockSparql) {
+    const sparqlCard = node("section", "card card-content");
+    sparqlCard.append(node("h2", "", "Real CoR loop through mock SPARQL JSON"));
+    sparqlCard.append(node(
+      "p",
+      "question",
+      `The typed adapter executes the real CoR path with ${summary.mockSparqlQueryCount} injected mock queries: one path atom and two terminal constraints. CoR returns ${summary.mockSparqlAnswerIds.join(", ")}.`,
+    ));
+    sparqlCard.append(node(
+      "p",
+      "caveat",
+      `Row-cap controls also pass through this adapter: a truncated path stops before reasoning, and a truncated terminal constraint scan suppresses the answer after reasoning. Both return INCOMPLETE_EXECUTION.`,
+    ));
+    sparqlCard.append(node(
+      "p",
+      "question",
+      `Mixed-direction controls preserve the same typed behavior at depth two (${summary.mockSparqlTwoHopQueryCount} atom calls → ${summary.mockSparqlTwoHopAnswerIds.join(", ")}) and depth three (${summary.mockSparqlThreeHopQueryCount} atom calls → ${summary.mockSparqlThreeHopAnswerIds.join(", ")}).`,
+    ));
+    sparqlCard.append(node(
+      "p",
+      "caveat",
+      `Without a snapshot token, CoR keeps the same path candidates for reasoning, then fails closed after ${summary.mockSparqlNoTokenQueryCount} total mock query. The terminal pass makes no query and emits no answer. The positive token is synthetic fixture metadata; the current KGBackend does not supply one.`,
+    ));
+    const sparqlTrace = node("details", "card");
+    sparqlTrace.append(node("summary", "", "Mock adapter and no-snapshot control evidence"));
+    sparqlTrace.append(node("pre", "", JSON.stringify(mockSparql, null, 2)));
+    sparqlCard.append(sparqlTrace);
+    container.append(sparqlCard);
+  }
+
   const selection = node("section", "card card-content");
   selection.append(node("h2", "", "Reasoner selection gate"));
   selection.append(node(
@@ -385,7 +502,7 @@ export function renderIntegration(container, record) {
 async function load() {
   const root = document.querySelector("#report-root");
   try {
-    const response = await fetch("./cor-relational-integration.json", { cache: "no-store" });
+    const response = await fetch("./cor-relational-integration.v5.json", { cache: "no-store" });
     if (!response.ok) throw new Error(`Integration data returned HTTP ${response.status}`);
     renderIntegration(root, await response.json());
   } catch (error) {

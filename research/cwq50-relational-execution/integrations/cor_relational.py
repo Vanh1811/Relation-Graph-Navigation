@@ -12,7 +12,7 @@ from chain_of_relations.schema import Entity, Relation
 
 from diagnostics.trace_contract import TraceContractError, TraceRecorder
 from relational.bindings import BindingValue, CompletenessState, ValueKind
-from relational.executor import ExecutionResult, RelationalExecutor
+from relational.executor import ExecutionResult, QueryAdapter, RelationalExecutor
 from relational.memory_adapter import InMemoryGraphAdapter
 from relational.plan import (
     And,
@@ -42,17 +42,20 @@ class CoRPathSeed:
     path_result: ExecutionResult
     source_plan_sha256: str
     relation_ids: tuple[str, ...]
-    snapshot_sha256: str
+    snapshot_sha256: str | None
 
     def __post_init__(self) -> None:
         if not isinstance(self.path_result, ExecutionResult):
             raise TypeError("path_result must be an ExecutionResult")
-        for name, value in (
-            ("source_plan_sha256", self.source_plan_sha256),
-            ("snapshot_sha256", self.snapshot_sha256),
-        ):
+        for name, value in (("source_plan_sha256", self.source_plan_sha256),):
             if not isinstance(value, str) or len(value) != 64 or any(char not in "0123456789abcdef" for char in value):
                 raise ValueError(f"{name} must be a lowercase SHA-256 digest")
+        if self.snapshot_sha256 is not None and (
+            not isinstance(self.snapshot_sha256, str)
+            or len(self.snapshot_sha256) != 64
+            or any(char not in "0123456789abcdef" for char in self.snapshot_sha256)
+        ):
+            raise ValueError("snapshot_sha256 must be a lowercase SHA-256 digest or None")
         if isinstance(self.relation_ids, str):
             raise TypeError("relation_ids must be a sequence of relation IDs, not a string")
         relation_ids = tuple(self.relation_ids)
@@ -151,7 +154,12 @@ def compile_cor_constraints(answer_constraints: Sequence[RelationAtom]) -> Relat
     return RelationalPlan(root=_and_all(checked_constraints), answer=ANSWER_VARIABLE)
 
 
-def _decision_event(decision: JoinOrderDecision, source_plan: RelationalPlan) -> dict[str, object]:
+def _decision_event(
+    decision: JoinOrderDecision,
+    source_plan: RelationalPlan,
+    *,
+    hint_source: str,
+) -> dict[str, object]:
     selected_atoms = _flatten_atoms(decision.plan.root)
     return {
         "source_component": "cor_relational_bridge",
@@ -176,7 +184,7 @@ def _decision_event(decision: JoinOrderDecision, source_plan: RelationalPlan) ->
         "frequency_estimates_by_atom_step": [
             item.to_dict() for item in decision.frequency_estimates_by_atom_step
         ],
-        "hint_source": "InMemoryGraphAdapter.statistics_for",
+        "hint_source": hint_source,
     }
 
 
@@ -184,25 +192,25 @@ def execute_cor_constraints(
     topic_entity: Entity,
     relation_chain: Sequence[Relation],
     answer_constraints: Sequence[RelationAtom],
-    adapter: InMemoryGraphAdapter,
+    adapter: QueryAdapter,
     *,
     run_id: str = "synthetic-cor-run-001",
     path_seed: CoRPathSeed | None = None,
 ) -> CoRRelationalExecution:
     """Execute a CoR path and its answer constraints, with a complete trace.
 
-    The adapter is explicitly in-memory for this prototype. Statistics come
-    from the same fixed graph and are exact for that fixture; no external
-    backend, model, or cohort data is consulted.
+    Any adapter satisfying the typed query contract can execute the plan. Exact
+    fixture statistics are used when the adapter provides ``statistics_for``;
+    otherwise the planner receives no selectivity hints. Seed reuse requires
+    the adapter to expose a stable SHA-256 snapshot token.
     """
-    if not isinstance(adapter, InMemoryGraphAdapter):
-        raise TypeError("offline CoR integration requires an InMemoryGraphAdapter")
     if not isinstance(run_id, str) or not run_id.strip():
         raise ValueError("run_id must be a non-empty string")
 
     checked_constraints = tuple(answer_constraints)
     source_plan = compile_cor_path(topic_entity, relation_chain)
-    calls_before = len(adapter.calls)
+    adapter_calls = getattr(adapter, "calls", None)
+    calls_before = len(adapter_calls) if adapter_calls is not None else None
     seed_provided = path_seed is not None
     terminal_plan = compile_cor_constraints(checked_constraints) if checked_constraints else None
 
@@ -229,15 +237,19 @@ def execute_cor_constraints(
     row_estimates: dict[str, int] = {}
     distinct_estimates: dict[str, dict[str, int]] = {}
     frequency_estimates = {}
-    for atom in _flatten_atoms(planning_plan.root):
-        atom_key = relation_atom_key(atom)
-        stats = adapter.statistics_for(atom)
-        row_estimates[atom_key] = stats.row_count
-        distinct_estimates[atom_key] = dict(stats.distinct_values_by_variable)
-        frequency_estimates[atom_key] = {
-            variable: dict(counts)
-            for variable, counts in stats.value_frequencies_by_variable.items()
-        }
+    statistics_for = getattr(adapter, "statistics_for", None)
+    hint_source = "none"
+    if callable(statistics_for):
+        hint_source = f"{type(adapter).__name__}.statistics_for"
+        for atom in _flatten_atoms(planning_plan.root):
+            atom_key = relation_atom_key(atom)
+            stats = statistics_for(atom)
+            row_estimates[atom_key] = stats.row_count
+            distinct_estimates[atom_key] = dict(stats.distinct_values_by_variable)
+            frequency_estimates[atom_key] = {
+                variable: dict(counts)
+                for variable, counts in stats.value_frequencies_by_variable.items()
+            }
 
     decision = optimize_conjunction(
         planning_plan,
@@ -245,13 +257,21 @@ def execute_cor_constraints(
         distinct_counts_by_atom=distinct_estimates,
         value_frequencies_by_atom=frequency_estimates,
     )
-    snapshot_sha256 = adapter.snapshot_sha256
+    snapshot_sha256 = getattr(adapter, "snapshot_sha256", None)
+    if callable(snapshot_sha256):
+        snapshot_sha256 = snapshot_sha256()
+    if not isinstance(snapshot_sha256, str) or len(snapshot_sha256) != 64 or any(
+        character not in "0123456789abcdef" for character in snapshot_sha256
+    ):
+        snapshot_sha256 = None
     snapshot_consistent: bool | None = None
     if path_seed is not None:
         expected_relation_ids = tuple(relation.id for relation in relation_chain)
         snapshot_consistent = (
             path_seed.source_plan_sha256 == source_plan.sha256
             and path_seed.relation_ids == expected_relation_ids
+            and path_seed.snapshot_sha256 is not None
+            and snapshot_sha256 is not None
             and path_seed.snapshot_sha256 == snapshot_sha256
         )
         initial_state = path_seed.path_result.state
@@ -310,7 +330,15 @@ def execute_cor_constraints(
     constrained_query_count = sum(
         event["event_type"] == "query_completed" for event in constrained_result.events
     )
-    total_adapter_query_count = len(adapter.calls) - calls_before
+    current_calls = getattr(adapter, "calls", None)
+    if calls_before is not None and current_calls is not None:
+        total_adapter_query_count = len(current_calls) - calls_before
+    elif seed_provided:
+        total_adapter_query_count = constrained_query_count
+    elif path_result is constrained_result:
+        total_adapter_query_count = constrained_query_count
+    else:
+        total_adapter_query_count = source_path_query_count + constrained_query_count
     trace = TraceRecorder(
         dataset="synthetic_cor_relational_fixture",
         question_id="synthetic-cor-constraint-case-001",
@@ -323,7 +351,13 @@ def execute_cor_constraints(
     trace.emit(
         "execution_context",
         integration_point="CoRAgent.answer.entity_search",
-        execution_source="fixed_in_memory_synthetic_triples",
+        execution_source=getattr(
+            adapter,
+            "execution_source",
+            "fixed_in_memory_synthetic_triples"
+            if isinstance(adapter, InMemoryGraphAdapter)
+            else "typed_query_adapter",
+        ),
         baseline_path_candidate_ids=list(path_result.emitted_ids),
         baseline_path_state=path_result.state.value,
         baseline_path_query_count=source_path_query_count,
@@ -352,7 +386,7 @@ def execute_cor_constraints(
     )
     if not seed_provided and path_result is not constrained_result:
         append_execution_events(path_result, trace)
-    trace.emit("plan_decision", **_decision_event(decision, planning_plan))
+    trace.emit("plan_decision", **_decision_event(decision, planning_plan, hint_source=hint_source))
     append_execution_events(constrained_result, trace)
     trace.record_accounting(
         llm_requests=0,

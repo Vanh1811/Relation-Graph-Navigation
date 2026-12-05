@@ -14,6 +14,11 @@ from diagnostics.offline_cor_integration import (
     _OfflineLLM,
     _uri,
     _cor_agent_module,
+    build_mock_sparql_cor_run,
+    build_mock_sparql_three_hop_run,
+    build_mock_sparql_truncated_constraint_run,
+    build_mock_sparql_truncated_path_run,
+    build_mock_sparql_two_hop_run,
     build_synthetic_run,
     build_synthetic_three_hop_run,
     run_synthetic_demo,
@@ -251,6 +256,155 @@ class CoRRelationalIntegrationTests(unittest.TestCase):
             run.answer["results"][0]["id"],
             execution.constrained_result.emitted_ids[0],
         )
+
+    def test_real_cor_loop_uses_mock_sparql_json_adapter_with_snapshot_seed(self):
+        create_connection, socket_connect = _network_forbidden()
+        with create_connection, socket_connect:
+            run = build_mock_sparql_cor_run()
+
+        self.assertEqual(run.answer["action"], "Stop")
+        self.assertEqual(
+            run.agent.reasoning_candidates,
+            ["Alice Example", "Blair Example", "Cara Example"],
+        )
+        self.assertEqual(run.execution.path_result.emitted_ids, ("m.alice", "m.blair", "m.cara"))
+        self.assertEqual(run.execution.constrained_result.emitted_ids, ("m.alice",))
+        self.assertEqual(run.answer["results"], [{"id": "m.alice", "name": "Alice Example"}])
+        self.assertEqual(len(run.adapter.calls), 3)
+        self.assertEqual(
+            sorted(call["relation_id"] for call in run.adapter.calls),
+            ["rel.employer", "rel.nationality", "rel.profession"],
+        )
+        self.assertEqual(run.agent.execution_query_counts, [1, 2])
+        self.assertEqual(run.agent.direct_fallback_calls, 0)
+        self.assertEqual(_OfflineLLM.calls, 0)
+
+        terminal = run.execution
+        context = next(
+            event for event in terminal.trace.events
+            if event["event_type"] == "execution_context"
+        )
+        self.assertEqual(context["execution_source"], "injected_sparql_json_transport")
+        decision_event = next(
+            event for event in terminal.trace.events
+            if event["event_type"] == "plan_decision"
+        )
+        self.assertEqual(decision_event["hint_source"], "none")
+        self.assertTrue(context["snapshot_consistent"])
+        self.assertTrue(context["path_seed_reused"])
+        self.assertEqual(context["path_query_count_this_call"], 0)
+        self.assertEqual(context["total_adapter_query_count"], 2)
+        self.assertEqual(
+            sum(event["event_type"] == "query_completed" for event in terminal.trace.events),
+            2,
+        )
+        self.assertEqual(terminal.trace.validate(), [])
+        self.assertEqual(
+            run.answer["relational_execution"]["snapshot_consistency"]["status"],
+            "consistent",
+        )
+
+    def test_mock_sparql_seed_without_snapshot_token_fails_closed_before_terminal_queries(self):
+        create_connection, socket_connect = _network_forbidden()
+        with create_connection, socket_connect:
+            run = build_mock_sparql_cor_run(
+                include_snapshot_token=False,
+                run_id="synthetic-cor-mock-sparql-no-snapshot-001",
+            )
+
+        self.assertEqual(run.answer["action"], "INCOMPLETE_EXECUTION")
+        self.assertEqual(run.answer["results"], [])
+        self.assertEqual(
+            run.agent.reasoning_candidates,
+            ["Alice Example", "Blair Example", "Cara Example"],
+        )
+        self.assertEqual(run.execution.path_result.emitted_ids, ("m.alice", "m.blair", "m.cara"))
+        self.assertEqual(run.execution.constrained_result.state.value, "failed")
+        self.assertEqual(run.execution.constrained_result.emitted_ids, ())
+        self.assertEqual(len(run.adapter.calls), 1)
+        self.assertEqual(run.agent.execution_query_counts, [1, 0])
+        self.assertEqual(run.agent.direct_fallback_calls, 0)
+        self.assertEqual(_OfflineLLM.calls, 0)
+
+        context = next(
+            event for event in run.execution.trace.events
+            if event["event_type"] == "execution_context"
+        )
+        self.assertIsNone(context["adapter_snapshot_sha256"])
+        self.assertFalse(context["snapshot_consistent"])
+        self.assertFalse(context["path_seed_reused"])
+        self.assertEqual(context["total_adapter_query_count"], 0)
+        self.assertEqual(
+            sum(event["event_type"] == "query_completed" for event in run.execution.trace.events),
+            0,
+        )
+        self.assertEqual(run.execution.trace.validate(), [])
+
+    def test_mock_sparql_transport_executes_mixed_direction_two_and_three_hop_paths(self):
+        create_connection, socket_connect = _network_forbidden()
+        with create_connection, socket_connect:
+            two_hop = build_mock_sparql_two_hop_run()
+            three_hop = build_mock_sparql_three_hop_run()
+
+        self.assertEqual(two_hop.answer["action"], "Stop")
+        self.assertEqual(two_hop.execution.path_result.emitted_ids, ("m.manager1", "m.manager2"))
+        self.assertEqual(two_hop.execution.constrained_result.emitted_ids, ("m.manager1",))
+        self.assertEqual(two_hop.answer["results"], [{"id": "m.manager1", "name": "Manager One"}])
+        self.assertEqual(two_hop.agent.execution_query_counts, [1, 2, 2])
+        self.assertEqual(len(two_hop.adapter.calls), 5)
+        self.assertIn(
+            ("rel.employer", "reverse"),
+            {(call["relation_id"], call["direction"]) for call in two_hop.adapter.calls},
+        )
+        self.assertIn(
+            ("rel.manager", "forward"),
+            {(call["relation_id"], call["direction"]) for call in two_hop.adapter.calls},
+        )
+
+        self.assertEqual(three_hop.answer["action"], "Stop")
+        self.assertEqual(three_hop.execution.path_result.emitted_ids, ("m.city1", "m.city2"))
+        self.assertEqual(three_hop.execution.constrained_result.emitted_ids, ("m.city1",))
+        self.assertEqual(three_hop.answer["results"], [{"id": "m.city1", "name": "City One"}])
+        self.assertEqual(three_hop.agent.execution_query_counts, [1, 2, 3, 2])
+        self.assertEqual(len(three_hop.adapter.calls), 8)
+        three_hop_directions = {
+            (call["relation_id"], call["direction"]) for call in three_hop.adapter.calls
+        }
+        self.assertTrue({
+            ("rel.employer", "reverse"),
+            ("rel.manager", "forward"),
+            ("rel.located_in", "forward"),
+        }.issubset(three_hop_directions))
+        self.assertEqual(_OfflineLLM.calls, 0)
+        self.assertEqual(two_hop.agent.direct_fallback_calls, 0)
+        self.assertEqual(three_hop.agent.direct_fallback_calls, 0)
+        self.assertTrue(all(not item.trace.validate() for item in two_hop.agent.executions))
+        self.assertTrue(all(not item.trace.validate() for item in three_hop.agent.executions))
+
+    def test_mock_sparql_path_and_terminal_caps_suppress_answers_at_cor_boundary(self):
+        create_connection, socket_connect = _network_forbidden()
+        with create_connection, socket_connect:
+            path_truncated = build_mock_sparql_truncated_path_run()
+            constraint_truncated = build_mock_sparql_truncated_constraint_run()
+
+        self.assertEqual(path_truncated.answer["action"], "INCOMPLETE_EXECUTION")
+        self.assertEqual(path_truncated.execution.path_result.state.value, "truncated")
+        self.assertEqual(path_truncated.agent.reasoning_calls, 0)
+        self.assertEqual(path_truncated.agent.execution_query_counts, [1])
+        self.assertEqual(len(path_truncated.adapter.calls), 1)
+        self.assertEqual(path_truncated.answer["results"], [])
+
+        self.assertEqual(constraint_truncated.answer["action"], "INCOMPLETE_EXECUTION")
+        self.assertEqual(constraint_truncated.execution.path_result.state.value, "complete")
+        self.assertEqual(constraint_truncated.execution.constrained_result.state.value, "truncated")
+        self.assertEqual(constraint_truncated.agent.reasoning_calls, 1)
+        self.assertEqual(constraint_truncated.agent.execution_query_counts, [1, 1])
+        self.assertEqual(len(constraint_truncated.adapter.calls), 2)
+        self.assertEqual(constraint_truncated.answer["results"], [])
+        self.assertEqual(path_truncated.agent.direct_fallback_calls, 0)
+        self.assertEqual(constraint_truncated.agent.direct_fallback_calls, 0)
+        self.assertTrue(all(not item.trace.validate() for item in path_truncated.agent.executions))
+        self.assertTrue(all(not item.trace.validate() for item in constraint_truncated.agent.executions))
 
     def test_reasoner_selected_names_are_restricted_to_executor_approved_bindings(self):
         run = build_synthetic_run(

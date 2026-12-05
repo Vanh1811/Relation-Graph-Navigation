@@ -13,7 +13,7 @@
       <a class="back-link" href="./relational-demo.html">Relational executor demo</a>
       <p class="eyebrow">Offline architecture fixture</p>
       <h1>CoR path with typed answer constraints</h1>
-      <p class="lede">The repository's CoR DFS keeps typed path rows and their provenance while it decides whether to continue. When it stops, a constraint-only relational plan joins those existing answer bindings, avoiding a second path read. A graph snapshot check rejects stale seeds before terminal queries.</p>
+      <p class="lede">The repository's CoR DFS keeps typed path rows and their provenance while it decides whether to continue. When it stops, a constraint-only relational plan joins those existing answer bindings. The review record includes both a synthetic in-memory run and the real CoR answer loop through a fixed mock SPARQL JSON transport.</p>
       <span class="evidence-badge">Synthetic evidence only</span>
     </header>
 
@@ -22,8 +22,8 @@
     </main>
 
     <footer>
-      <p>No model, SPARQL, Freebase, or other graph request is made. The complete and incomplete execution traces are synthetic local evidence.</p>
-      <p>Run <code>python3 -m diagnostics.offline_cor_integration --output web/cor-relational-integration.json</code> from the phase directory to build the data file.</p>
+      <p>No model, SPARQL endpoint, Freebase, or other graph request is made. The mock adapter produces SPARQL JSON locally from fixed synthetic triples; the complete and incomplete execution traces are synthetic evidence.</p>
+      <p>Run <code>python3 -m diagnostics.offline_cor_integration --output web/cor-relational-integration.v5.json</code> from the phase directory to build this versioned review record.</p>
     </footer>
   </body>
 </html>

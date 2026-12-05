@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 import argparse
 import importlib.util
 import json
+import re
 import sys
 import types
 from pathlib import Path
@@ -16,8 +17,10 @@ from chain_of_relations.schema import Entity, Relation
 
 from integrations.cor_relational import CoRRelationalExecution, execute_cor_constraints
 from relational.bindings import BindingValue, ValueKind
+from relational.executor import QueryAdapter
 from relational.memory_adapter import InMemoryGraphAdapter, Triple
 from relational.plan import RelationAtom, Variable
+from relational.sparql_adapter import RelationalSparqlAdapter
 
 
 class _ForbiddenExternalClient:
@@ -60,7 +63,7 @@ class _OfflineLLM:
 
 @dataclass(frozen=True, slots=True)
 class SyntheticCoRRun:
-    adapter: InMemoryGraphAdapter
+    adapter: QueryAdapter
     agent: "OfflineConstrainedCoRAgent"
     answer: dict[str, object]
     execution: CoRRelationalExecution
@@ -72,7 +75,7 @@ class OfflineConstrainedCoRAgent(CoRAgent):
     def __init__(
         self,
         *,
-        adapter: InMemoryGraphAdapter,
+        adapter: QueryAdapter,
         entity_names: dict[str, str],
         run_id: str,
         depth: int = 1,
@@ -138,7 +141,8 @@ class OfflineConstrainedCoRAgent(CoRAgent):
         self.execution_invocation += 1
         if terminal:
             self.terminal_execution_calls += 1
-        calls_before = len(self.fixture_adapter.calls)
+        adapter_calls = getattr(self.fixture_adapter, "calls", None)
+        calls_before = len(adapter_calls) if adapter_calls is not None else None
         self.last_execution = execute_cor_constraints(
             topic_entity,
             relation_chain,
@@ -147,7 +151,15 @@ class OfflineConstrainedCoRAgent(CoRAgent):
             run_id=f"{self.run_id}-execution-{self.execution_invocation}",
             path_seed=path_seed,
         )
-        self.execution_query_counts.append(len(self.fixture_adapter.calls) - calls_before)
+        current_calls = getattr(self.fixture_adapter, "calls", None)
+        if calls_before is not None and current_calls is not None:
+            query_count = len(current_calls) - calls_before
+        else:
+            query_count = sum(
+                event["event_type"] == "query_completed"
+                for event in self.last_execution.trace.events
+            )
+        self.execution_query_counts.append(query_count)
         self.executions.append(self.last_execution)
         path_result = self.last_execution.path_result
         entity_ids = list(path_result.emitted_ids)
@@ -304,6 +316,182 @@ def _uri(value: str) -> BindingValue:
     return BindingValue.uri(value)
 
 
+_SYNTHETIC_FREEBASE_NS = "http://rdf.freebase.com/ns/"
+_MOCK_TRIPLE_PATTERN = re.compile(
+    r"(?m)^\s{2}(\?[A-Za-z_][A-Za-z0-9_]*|ns:[A-Za-z0-9_.-]+)\s+"
+    r"(ns:[A-Za-z0-9_.-]+)\s+"
+    r"(\?[A-Za-z_][A-Za-z0-9_]*|ns:[A-Za-z0-9_.-]+)\s+\.\s*$"
+)
+
+
+class _SyntheticSparqlBackend:
+    """KGBackend-shaped formatter for an injected, in-process graph transport."""
+
+    def __init__(self, *, snapshot_sha256: str | None) -> None:
+        self.snapshot_sha256 = snapshot_sha256
+
+    def format_entity_node(self, entity_id: str) -> str:
+        return entity_id if entity_id.startswith("ns:") else f"ns:{entity_id}"
+
+    def format_relation_node(self, relation_id: str) -> str:
+        return relation_id if relation_id.startswith("ns:") else f"ns:{relation_id}"
+
+    def normalize_uri(self, value: str) -> str:
+        return value.removeprefix(_SYNTHETIC_FREEBASE_NS)
+
+
+class _SyntheticSparqlJsonTransport:
+    """Evaluate the adapter's rendered triple patterns against fixed triples."""
+
+    def __init__(self, triples: tuple[Triple, ...]) -> None:
+        self.triples = triples
+        self.queries: list[str] = []
+
+    def __call__(self, query: str) -> dict[str, object]:
+        self.queries.append(query)
+        match = _MOCK_TRIPLE_PATTERN.search(query)
+        if match is None:
+            raise AssertionError("mock transport received an unsupported SPARQL pattern")
+        subject_term, relation_term, object_term = match.groups()
+        relation_id = relation_term.removeprefix("ns:")
+        rows: list[dict[str, dict[str, str]]] = []
+        for triple in self.triples:
+            subject_id = triple.subject.value
+            object_id = triple.object.value
+            if triple.relation_id != relation_id:
+                continue
+            if subject_term.startswith("ns:") and subject_term.removeprefix("ns:") != subject_id:
+                continue
+            if object_term.startswith("ns:") and object_term.removeprefix("ns:") != object_id:
+                continue
+            row: dict[str, dict[str, str]] = {}
+            if subject_term.startswith("?"):
+                row[subject_term.removeprefix("?")] = {
+                    "type": "uri",
+                    "value": f"{_SYNTHETIC_FREEBASE_NS}{subject_id}",
+                }
+            if object_term.startswith("?"):
+                row[object_term.removeprefix("?")] = {
+                    "type": "uri",
+                    "value": f"{_SYNTHETIC_FREEBASE_NS}{object_id}",
+                }
+            rows.append(row)
+        return {"status": "ok", "rows": rows}
+
+
+def _run_mock_sparql_cor(
+    triples: tuple[Triple, ...],
+    constraints: tuple[RelationAtom, ...],
+    names: dict[str, str],
+    *,
+    run_id: str,
+    agent_class: type[OfflineConstrainedCoRAgent] = OfflineConstrainedCoRAgent,
+    depth: int = 1,
+    include_snapshot_token: bool = True,
+    row_limit: int = 1000,
+) -> SyntheticCoRRun:
+    backend = _SyntheticSparqlBackend(
+        snapshot_sha256=InMemoryGraphAdapter(triples).snapshot_sha256
+        if include_snapshot_token else None
+    )
+    transport = _SyntheticSparqlJsonTransport(triples)
+    adapter = RelationalSparqlAdapter(backend, query_executor=transport, row_limit=row_limit)
+    agent = agent_class(
+        adapter=adapter,
+        entity_names=names,
+        run_id=run_id,
+        depth=depth,
+    )
+    answer = agent.answer(
+        "Which synthetic entities satisfy the typed path and answer constraints?",
+        [Entity(id="m.acme", name="Example Company")],
+        relational_constraints=constraints,
+    )
+    if agent.last_execution is None:
+        raise AssertionError("CoRAgent did not reach its mock-SPARQL integration seam")
+    return SyntheticCoRRun(adapter, agent, answer, agent.last_execution)
+
+
+def build_mock_sparql_cor_run(
+    *,
+    include_snapshot_token: bool = True,
+    row_limit: int = 1000,
+    run_id: str = "synthetic-cor-mock-sparql-001",
+) -> SyntheticCoRRun:
+    """Run real CoRAgent control flow over mock KGBackend SPARQL JSON rows."""
+    triples = (
+        Triple(_uri("m.alice"), "rel.employer", _uri("m.acme")),
+        Triple(_uri("m.blair"), "rel.employer", _uri("m.acme")),
+        Triple(_uri("m.cara"), "rel.employer", _uri("m.acme")),
+        Triple(_uri("m.alice"), "rel.nationality", _uri("m.us")),
+        Triple(_uri("m.blair"), "rel.nationality", _uri("m.us")),
+        Triple(_uri("m.cara"), "rel.nationality", _uri("m.ca")),
+        Triple(_uri("m.alice"), "rel.profession", _uri("m.actor")),
+        Triple(_uri("m.blair"), "rel.profession", _uri("m.musician")),
+        Triple(_uri("m.cara"), "rel.profession", _uri("m.actor")),
+    )
+    constraints = (
+        RelationAtom(Variable("answer", ValueKind.URI), "rel.nationality", _uri("m.us")),
+        RelationAtom(Variable("answer", ValueKind.URI), "rel.profession", _uri("m.actor")),
+    )
+    names = {
+        "m.alice": "Alice Example",
+        "m.blair": "Blair Example",
+        "m.cara": "Cara Example",
+    }
+    return _run_mock_sparql_cor(
+        triples,
+        constraints,
+        names,
+        run_id=run_id,
+        include_snapshot_token=include_snapshot_token,
+        row_limit=row_limit,
+    )
+
+
+def build_mock_sparql_truncated_path_run(
+    *, run_id: str = "synthetic-cor-mock-sparql-truncated-path-001"
+) -> SyntheticCoRRun:
+    """Cap the CoR path atom before its candidates reach reasoning."""
+    triples = (
+        Triple(_uri("m.alice"), "rel.employer", _uri("m.acme")),
+        Triple(_uri("m.blair"), "rel.employer", _uri("m.acme")),
+        Triple(_uri("m.cara"), "rel.employer", _uri("m.acme")),
+        Triple(_uri("m.alice"), "rel.nationality", _uri("m.us")),
+    )
+    constraints = (
+        RelationAtom(Variable("answer", ValueKind.URI), "rel.nationality", _uri("m.us")),
+    )
+    return _run_mock_sparql_cor(
+        triples,
+        constraints,
+        {"m.alice": "Alice Example", "m.blair": "Blair Example", "m.cara": "Cara Example"},
+        run_id=run_id,
+        row_limit=2,
+    )
+
+
+def build_mock_sparql_truncated_constraint_run(
+    *, run_id: str = "synthetic-cor-mock-sparql-truncated-constraint-001"
+) -> SyntheticCoRRun:
+    """Keep the path complete while a terminal atom exceeds its row cap."""
+    triples = (
+        Triple(_uri("m.alice"), "rel.employer", _uri("m.acme")),
+        Triple(_uri("m.alice"), "rel.nationality", _uri("m.us")),
+        Triple(_uri("m.outside"), "rel.nationality", _uri("m.us")),
+    )
+    constraints = (
+        RelationAtom(Variable("answer", ValueKind.URI), "rel.nationality", _uri("m.us")),
+    )
+    return _run_mock_sparql_cor(
+        triples,
+        constraints,
+        {"m.alice": "Alice Example"},
+        run_id=run_id,
+        row_limit=1,
+    )
+
+
 def _two_hop_fixture():
     triples = (
         Triple(_uri("m.alice"), "rel.employer", _uri("m.acme")),
@@ -345,6 +533,20 @@ def _two_hop_fixture():
         "m.manager2": "Manager Two",
     }
     return triples, constraints, chains, names
+
+
+def build_mock_sparql_two_hop_run(
+    *, run_id: str = "synthetic-cor-mock-sparql-two-hop-001"
+) -> SyntheticCoRRun:
+    triples, constraints, _, names = _two_hop_fixture()
+    return _run_mock_sparql_cor(
+        triples,
+        constraints,
+        names,
+        run_id=run_id,
+        agent_class=OfflineTwoHopCoRAgent,
+        depth=2,
+    )
 
 
 def build_synthetic_two_hop_run(*, run_id: str = "synthetic-cor-two-hop-001") -> SyntheticCoRRun:
@@ -436,6 +638,20 @@ def _three_hop_fixture():
         "m.city2": "City Two",
     }
     return triples, constraints, prefixes, names
+
+
+def build_mock_sparql_three_hop_run(
+    *, run_id: str = "synthetic-cor-mock-sparql-three-hop-001"
+) -> SyntheticCoRRun:
+    triples, constraints, _, names = _three_hop_fixture()
+    return _run_mock_sparql_cor(
+        triples,
+        constraints,
+        names,
+        run_id=run_id,
+        agent_class=OfflineThreeHopCoRAgent,
+        depth=3,
+    )
 
 
 def build_synthetic_three_hop_run(*, run_id: str = "synthetic-cor-three-hop-001") -> SyntheticCoRRun:
@@ -701,6 +917,25 @@ def build_terminal_constraint_truncated_run(
     )
 
 
+def _serialize_mock_execution_history(run: SyntheticCoRRun) -> list[dict[str, object]]:
+    history: list[dict[str, object]] = []
+    for index, execution in enumerate(run.agent.executions):
+        context = next(
+            event for event in execution.trace.events
+            if event["event_type"] == "execution_context"
+        )
+        history.append(
+            {
+                "terminal_constraints_applied": context["terminal_constraints_applied"],
+                "path_seed_reused": context["path_seed_reused"],
+                "query_count": run.agent.execution_query_counts[index],
+                "trace": list(execution.trace.events),
+                "trace_validation_errors": execution.trace.validate(),
+            }
+        )
+    return history
+
+
 def run_synthetic_demo() -> dict[str, object]:
     """Return a stable, JSON-serializable integration record and full trace."""
     run = build_synthetic_run()
@@ -825,6 +1060,57 @@ def run_synthetic_demo() -> dict[str, object]:
         or snapshot_mismatch_errors != [[], []]
     ):
         raise AssertionError("a changed path between reasoning and terminal execution must fail closed")
+    mock_sparql = build_mock_sparql_cor_run()
+    mock_sparql_errors = [execution.trace.validate() for execution in mock_sparql.agent.executions]
+    mock_no_snapshot = build_mock_sparql_cor_run(
+        include_snapshot_token=False,
+        run_id="synthetic-cor-mock-sparql-no-snapshot-001",
+    )
+    mock_no_snapshot_errors = [execution.trace.validate() for execution in mock_no_snapshot.agent.executions]
+    mock_two_hop = build_mock_sparql_two_hop_run()
+    mock_three_hop = build_mock_sparql_three_hop_run()
+    mock_path_truncated = build_mock_sparql_truncated_path_run()
+    mock_constraint_truncated = build_mock_sparql_truncated_constraint_run()
+    mock_two_hop_errors = [execution.trace.validate() for execution in mock_two_hop.agent.executions]
+    mock_three_hop_errors = [execution.trace.validate() for execution in mock_three_hop.agent.executions]
+    mock_path_truncated_errors = [
+        execution.trace.validate() for execution in mock_path_truncated.agent.executions
+    ]
+    mock_constraint_truncated_errors = [
+        execution.trace.validate() for execution in mock_constraint_truncated.agent.executions
+    ]
+    if (
+        mock_sparql.answer.get("action") != "Stop"
+        or mock_sparql.execution.path_result.emitted_ids != ("m.alice", "m.blair", "m.cara")
+        or mock_sparql.execution.constrained_result.emitted_ids != ("m.alice",)
+        or mock_sparql.agent.execution_query_counts != [1, 2]
+        or len(mock_sparql.adapter.calls) != 3
+        or mock_sparql_errors != [[], []]
+        or mock_no_snapshot.answer.get("action") != "INCOMPLETE_EXECUTION"
+        or mock_no_snapshot.answer.get("results")
+        or mock_no_snapshot.execution.constrained_result.state.value != "failed"
+        or mock_no_snapshot.agent.execution_query_counts != [1, 0]
+        or len(mock_no_snapshot.adapter.calls) != 1
+        or mock_no_snapshot_errors != [[], []]
+        or mock_two_hop.answer.get("results") != [{"id": "m.manager1", "name": "Manager One"}]
+        or mock_two_hop.agent.execution_query_counts != [1, 2, 2]
+        or len(mock_two_hop.adapter.calls) != 5
+        or mock_two_hop_errors != [[], [], []]
+        or mock_three_hop.answer.get("results") != [{"id": "m.city1", "name": "City One"}]
+        or mock_three_hop.agent.execution_query_counts != [1, 2, 3, 2]
+        or len(mock_three_hop.adapter.calls) != 8
+        or mock_three_hop_errors != [[], [], [], []]
+        or mock_path_truncated.answer.get("action") != "INCOMPLETE_EXECUTION"
+        or mock_path_truncated.execution.path_result.state.value != "truncated"
+        or mock_path_truncated.agent.reasoning_calls != 0
+        or mock_path_truncated_errors != [[]]
+        or mock_constraint_truncated.answer.get("action") != "INCOMPLETE_EXECUTION"
+        or mock_constraint_truncated.execution.path_result.state.value != "complete"
+        or mock_constraint_truncated.execution.constrained_result.state.value != "truncated"
+        or mock_constraint_truncated.agent.reasoning_calls != 1
+        or mock_constraint_truncated_errors != [[], []]
+    ):
+        raise AssertionError("mock SPARQL CoR flow or missing-snapshot suppression failed")
     return {
         "schema": "cor-relational-integration.v2",
         "evidence_scope": "deterministic synthetic graph; not benchmark or accuracy evidence",
@@ -880,6 +1166,107 @@ def run_synthetic_demo() -> dict[str, object]:
             "cor_answer_results": snapshot_mismatch.answer.get("results", []),
             "direct_generation_fallback_calls": snapshot_mismatch.agent.direct_fallback_calls,
             "trace_validation_errors": snapshot_mismatch_errors,
+        },
+        "mock_sparql_adapter_integration": {
+            "execution_source": next(
+                event["execution_source"]
+                for event in mock_sparql.execution.trace.events
+                if event["event_type"] == "execution_context"
+            ),
+            "snapshot_token_source": "typed synthetic graph content hash",
+            "path_candidate_ids": list(mock_sparql.execution.path_result.emitted_ids),
+            "constraint_approved_ids": list(mock_sparql.execution.constrained_result.emitted_ids),
+            "cor_answer_action": mock_sparql.answer.get("action"),
+            "cor_answer_results": mock_sparql.answer.get("results", []),
+            "adapter_query_count": len(mock_sparql.adapter.calls),
+            "query_calls_by_cor_execution": list(mock_sparql.agent.execution_query_counts),
+            "path_seed_reused": next(
+                event["path_seed_reused"]
+                for event in mock_sparql.execution.trace.events
+                if event["event_type"] == "execution_context"
+            ),
+            "snapshot_consistent": next(
+                event["snapshot_consistent"]
+                for event in mock_sparql.execution.trace.events
+                if event["event_type"] == "execution_context"
+            ),
+            "trace_validation_errors": mock_sparql_errors,
+            "execution_history": _serialize_mock_execution_history(mock_sparql),
+            "no_snapshot_control": {
+                "path_candidate_ids": list(mock_no_snapshot.execution.path_result.emitted_ids),
+                "constraint_state": mock_no_snapshot.execution.constrained_result.state.value,
+                "cor_answer_action": mock_no_snapshot.answer.get("action"),
+                "cor_answer_results": mock_no_snapshot.answer.get("results", []),
+                "adapter_query_count": len(mock_no_snapshot.adapter.calls),
+                "query_calls_by_cor_execution": list(mock_no_snapshot.agent.execution_query_counts),
+                "path_seed_reused": next(
+                    event["path_seed_reused"]
+                    for event in mock_no_snapshot.execution.trace.events
+                    if event["event_type"] == "execution_context"
+                ),
+                "snapshot_consistent": next(
+                    event["snapshot_consistent"]
+                    for event in mock_no_snapshot.execution.trace.events
+                    if event["event_type"] == "execution_context"
+                ),
+                "terminal_query_event_count": sum(
+                    event["event_type"] == "query_completed"
+                    for event in mock_no_snapshot.execution.trace.events
+                ),
+                "trace_validation_errors": mock_no_snapshot_errors,
+                "execution_history": _serialize_mock_execution_history(mock_no_snapshot),
+            },
+            "multi_hop_controls": {
+                "two_hop": {
+                    "path_candidate_ids": list(mock_two_hop.execution.path_result.emitted_ids),
+                    "constraint_approved_ids": list(mock_two_hop.execution.constrained_result.emitted_ids),
+                    "cor_answer_results": mock_two_hop.answer.get("results", []),
+                    "query_calls_by_cor_execution": list(mock_two_hop.agent.execution_query_counts),
+                    "adapter_query_count": len(mock_two_hop.adapter.calls),
+                    "directions": sorted({
+                        f"{call['relation_id']}:{call['direction']}"
+                        for call in mock_two_hop.adapter.calls
+                    }),
+                    "trace_validation_errors": mock_two_hop_errors,
+                    "execution_history": _serialize_mock_execution_history(mock_two_hop),
+                },
+                "three_hop": {
+                    "path_candidate_ids": list(mock_three_hop.execution.path_result.emitted_ids),
+                    "constraint_approved_ids": list(mock_three_hop.execution.constrained_result.emitted_ids),
+                    "cor_answer_results": mock_three_hop.answer.get("results", []),
+                    "query_calls_by_cor_execution": list(mock_three_hop.agent.execution_query_counts),
+                    "adapter_query_count": len(mock_three_hop.adapter.calls),
+                    "directions": sorted({
+                        f"{call['relation_id']}:{call['direction']}"
+                        for call in mock_three_hop.adapter.calls
+                    }),
+                    "trace_validation_errors": mock_three_hop_errors,
+                    "execution_history": _serialize_mock_execution_history(mock_three_hop),
+                },
+            },
+            "completeness_controls": {
+                "truncated_path": {
+                    "execution_state": mock_path_truncated.execution.path_result.state.value,
+                    "cor_answer_action": mock_path_truncated.answer.get("action"),
+                    "cor_answer_results": mock_path_truncated.answer.get("results", []),
+                    "reasoning_calls": mock_path_truncated.agent.reasoning_calls,
+                    "direct_generation_fallback_calls": mock_path_truncated.agent.direct_fallback_calls,
+                    "query_calls_by_cor_execution": list(mock_path_truncated.agent.execution_query_counts),
+                    "trace_validation_errors": mock_path_truncated_errors,
+                    "execution_history": _serialize_mock_execution_history(mock_path_truncated),
+                },
+                "truncated_terminal_constraints": {
+                    "path_state": mock_constraint_truncated.execution.path_result.state.value,
+                    "execution_state": mock_constraint_truncated.execution.constrained_result.state.value,
+                    "cor_answer_action": mock_constraint_truncated.answer.get("action"),
+                    "cor_answer_results": mock_constraint_truncated.answer.get("results", []),
+                    "reasoning_calls": mock_constraint_truncated.agent.reasoning_calls,
+                    "direct_generation_fallback_calls": mock_constraint_truncated.agent.direct_fallback_calls,
+                    "query_calls_by_cor_execution": list(mock_constraint_truncated.agent.execution_query_counts),
+                    "trace_validation_errors": mock_constraint_truncated_errors,
+                    "execution_history": _serialize_mock_execution_history(mock_constraint_truncated),
+                },
+            },
         },
         "candidate_reduction": {
             "baseline_path_count": baseline_count,

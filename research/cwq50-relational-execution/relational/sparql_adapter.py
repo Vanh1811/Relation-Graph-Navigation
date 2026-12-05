@@ -94,6 +94,12 @@ class RelationalSparqlAdapter:
 
         self.backend = backend
         self.row_limit = row_limit
+        self.execution_source = (
+            "injected_sparql_json_transport"
+            if query_executor is not None
+            else "kg_backend.execute_sparql_with_meta"
+        )
+        self.calls: list[dict[str, str]] = []
         self.prefixes = dict(DEFAULT_PREFIXES)
         if prefixes is not None:
             self.prefixes.update(prefixes)
@@ -107,6 +113,20 @@ class RelationalSparqlAdapter:
         if not callable(query_executor):
             raise TypeError("backend or query_executor must provide execute_sparql_with_meta")
         self._query_executor = query_executor
+
+    @property
+    def snapshot_sha256(self) -> str | None:
+        """Expose only an explicit backend graph snapshot token, if supplied."""
+        token = getattr(self.backend, "snapshot_sha256", None)
+        if callable(token):
+            token = token()
+        if (
+            isinstance(token, str)
+            and len(token) == 64
+            and all(character in "0123456789abcdef" for character in token)
+        ):
+            return token
+        return None
 
     def render_query(self, atom: RelationAtom) -> str:
         """Render one atom as a stable DISTINCT SELECT with a cap lookahead."""
@@ -145,8 +165,17 @@ class RelationalSparqlAdapter:
 
     def query(self, atom: RelationAtom, *, query_id: str) -> QueryResponse:
         """Run one atom and map transport and row-cap evidence conservatively."""
+        if not isinstance(atom, RelationAtom):
+            raise TypeError("atom must be a RelationAtom")
         if not isinstance(query_id, str) or not query_id.strip():
             raise ValueError("query_id must be non-empty")
+        self.calls.append(
+            {
+                "query_id": query_id,
+                "relation_id": atom.relation_id,
+                "direction": atom.direction.value,
+            }
+        )
         try:
             sparql = self.render_query(atom)
         except Exception as exc:

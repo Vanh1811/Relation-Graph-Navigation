@@ -2,6 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { summarizeIntegration } from "./cor-relational-integration.mjs";
 
+const mockHistory = (counts, terminalIndex = counts.length - 1, terminalSeedReused = true) => counts.map((queryCount, index) => ({
+  terminal_constraints_applied: index === terminalIndex,
+  path_seed_reused: index === terminalIndex && terminalSeedReused,
+  query_count: queryCount,
+  trace: Array.from({ length: queryCount }, () => ({ event_type: "query_completed" })),
+  trace_validation_errors: [],
+}));
+
 const sample = {
   schema: "cor-relational-integration.v2",
   evidence_scope: "deterministic synthetic graph; not benchmark or accuracy evidence",
@@ -32,6 +40,76 @@ const sample = {
     status: "consistent",
     reasoner_path_ids: ["m.alice", "m.blair", "m.cara"],
     terminal_path_ids: ["m.alice", "m.blair", "m.cara"],
+  },
+  mock_sparql_adapter_integration: {
+    execution_source: "injected_sparql_json_transport",
+    snapshot_token_source: "typed synthetic graph content hash",
+    path_candidate_ids: ["m.alice", "m.blair", "m.cara"],
+    constraint_approved_ids: ["m.alice"],
+    cor_answer_action: "Stop",
+    cor_answer_results: [{ id: "m.alice", name: "Alice Example" }],
+    adapter_query_count: 3,
+    query_calls_by_cor_execution: [1, 2],
+    path_seed_reused: true,
+    snapshot_consistent: true,
+    trace_validation_errors: [[], []],
+    execution_history: mockHistory([1, 2]),
+    no_snapshot_control: {
+      path_candidate_ids: ["m.alice", "m.blair", "m.cara"],
+      constraint_state: "failed",
+      cor_answer_action: "INCOMPLETE_EXECUTION",
+      cor_answer_results: [],
+      adapter_query_count: 1,
+      query_calls_by_cor_execution: [1, 0],
+      path_seed_reused: false,
+      snapshot_consistent: false,
+      terminal_query_event_count: 0,
+      trace_validation_errors: [[], []],
+      execution_history: mockHistory([1, 0], 1, false),
+    },
+    multi_hop_controls: {
+      two_hop: {
+        constraint_approved_ids: ["m.manager1"],
+        cor_answer_results: [{ id: "m.manager1", name: "Manager One" }],
+        query_calls_by_cor_execution: [1, 2, 2],
+        adapter_query_count: 5,
+        directions: ["rel.employer:reverse", "rel.manager:forward"],
+        trace_validation_errors: [[], [], []],
+        execution_history: mockHistory([1, 2, 2]),
+      },
+      three_hop: {
+        constraint_approved_ids: ["m.city1"],
+        cor_answer_results: [{ id: "m.city1", name: "City One" }],
+        query_calls_by_cor_execution: [1, 2, 3, 2],
+        adapter_query_count: 8,
+        directions: ["rel.employer:reverse", "rel.located_in:forward", "rel.manager:forward"],
+        trace_validation_errors: [[], [], [], []],
+        execution_history: mockHistory([1, 2, 3, 2]),
+      },
+    },
+    completeness_controls: {
+      truncated_path: {
+        execution_state: "truncated",
+        cor_answer_action: "INCOMPLETE_EXECUTION",
+        cor_answer_results: [],
+        reasoning_calls: 0,
+        direct_generation_fallback_calls: 0,
+        query_calls_by_cor_execution: [1],
+        trace_validation_errors: [[]],
+        execution_history: mockHistory([1], -1, false),
+      },
+      truncated_terminal_constraints: {
+        path_state: "complete",
+        execution_state: "truncated",
+        cor_answer_action: "INCOMPLETE_EXECUTION",
+        cor_answer_results: [],
+        reasoning_calls: 1,
+        direct_generation_fallback_calls: 0,
+        query_calls_by_cor_execution: [1, 1],
+        trace_validation_errors: [[], []],
+        execution_history: mockHistory([1, 1]),
+      },
+    },
   },
   two_hop_query_cost_comparison: {
     single_hop: {
@@ -178,6 +256,15 @@ test("summary shows the CoR path narrowed by complete typed constraints", () => 
     threeHopAnswerIds: ["m.city1"],
     snapshotPathCandidateCount: 2,
     snapshotTerminalCandidateCount: 2,
+    mockSparqlQueryCount: 3,
+    mockSparqlAnswerIds: ["m.alice"],
+    mockSparqlNoTokenQueryCount: 1,
+    mockSparqlTwoHopQueryCount: 5,
+    mockSparqlTwoHopAnswerIds: ["m.manager1"],
+    mockSparqlThreeHopQueryCount: 8,
+    mockSparqlThreeHopAnswerIds: ["m.city1"],
+    mockSparqlTruncatedPathState: "truncated",
+    mockSparqlTruncatedConstraintState: "truncated",
     state: "complete",
   });
 });
