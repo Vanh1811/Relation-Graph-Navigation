@@ -144,3 +144,15 @@
 - **Missing evidence:** No live freshness, endpoint scan/cost, latency, billing, frozen-CWQ accuracy, or benchmark gain. Frozen-CWQ files and eligible predictions remain unavailable; Fresh50 stays separate. No external calls or holdouts were used.
 - **Next authorized work:** Prototype observed-binding feedback to re-plan remaining atoms in a synthetic three-or-more-constraint conjunction; compare exact, stale, and feedback-guided orders under fixed caps with answer/provenance parity and fail-closed checks.
 - **Blockers:** Offline architecture work is unblocked. Frozen-CWQ accuracy needs absent gold-free inputs and eligible predictions. Live model/SPARQL use and holdout access still require separate approval.
+
+## 2026-12-06 — Recover ordering from observed path bindings
+
+- **Commit:** `a7e4d6c` ([GitHub](https://github.com/Vanh1811/Relation-Graph-Navigation/commit/a7e4d6c)).
+- **Hypothesis / decision:** Global statistics can be predicate-mismatched. Add an opt-in adapter hook to estimate terminal atoms over actual typed CoR path candidates; retain ordinary statistics behavior by default.
+- **Files changed:** Twelve reviewed paths: CoR integration, offline fixture wiring and bound-statistics estimator, robustness driver/test/report, and the updated synthetic demo plus complete traces.
+- **Observed:** At cap four, exact global stats and path-bound stats complete with 256 answers and 512 terminal rows. Predicate-swapped global stats use the less selective order, return 655 terminal rows at cap five, and fail closed at cap four. Path-bound stats restore the selective order without extra dispatches and match answer-ID, multiplicity, and lineage hashes. All three cap-four traces validate.
+- **Tests:** **159/159 Python**, **53/53 browser** passed; six JS syntax checks passed. New robustness artifacts reproduced byte-for-byte. Existing planner-order and stress artifacts also remained byte-identical. Staged allowlist and credential scan passed with zero matches; pre-commit diff checks passed.
+- **Failed checks / supported fix:** No implementation or final-test failure. `execute_cor_constraints` now accepts the opt-in path-bound hint from a capable adapter; incomplete path evidence skips the hint and preserves the existing result gate. The synthetic provider scans the full local fixture; no production live estimator is implemented. No default behavior regression appeared.
+- **Missing evidence:** Live estimator freshness, work/latency, endpoint cost, and CWQ accuracy remain unknown. Frozen-CWQ inputs and predictions remain absent; no external requests or holdouts were used.
+- **Next authorized work:** Extend feedback to at least three constraints by re-estimating the remaining atoms from actual intermediate join rows; compare static, stale, path-conditioned, and iterative-feedback planning under the same budget and provenance gates.
+- **Blockers:** Offline work is unblocked. Frozen evaluation needs absent frozen-only inputs/predictions; live model/SPARQL calls and holdout access remain approval-gated.
