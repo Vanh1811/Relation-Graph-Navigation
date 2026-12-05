@@ -124,3 +124,11 @@
 - **Missing evidence:** No endpoint scan/cost, live compatibility, CWQ accuracy, or benchmark gain is established. No cohort or holdout was used.
 - **Next:** Inspect offline-replay manifests/cohort metadata and filenames only for documented frozen-CWQ inputs/predictions; keep sealed holdouts unopened. Proceed to offline replay only if frozen-only evidence is present.
 - **Blockers:** Frozen-cohort evaluation depends on finding frozen-only inputs and predictions. Live OpenAI/SPARQL and holdout access remain separately approval-gated.
+
+## 2026-12-06 — Order CoR constraints with adapter statistics
+
+- **Decision:** Keep statistics-guided ordering opt-in and conditional on a statistics-capable adapter. Preserve the request cap and fail-closed result gate.
+- **Observed:** Across ten synthetic points, the planner saves 36–143 local rows; at 384/512 candidates it saves one dispatch. At the 512-candidate, four-call control, source order is denied and emits no answer, while statistics order completes with the same 256 IDs as the cap-5 reference. Answers, multiplicity, lineage, and trace validation match across complete plans.
+- **Evidence:** Commit `cb3d4ee23f97947171de3557721e5293a3ff90ff` ([GitHub](https://github.com/Vanh1811/Relation-Graph-Navigation/commit/cb3d4ee23f97947171de3557721e5293a3ff90ff)); **152/152** Python tests and **47/47** browser tests passed. Reproduction hashes and exact commands are in `RESEARCH_PROGRESS.md`; the complete cap-4 trace is available from the planner-order page.
+- **Limits:** Exact statistics came from a full synthetic graph. Live adapter statistics, endpoint cost, and frozen-cohort accuracy remain unmeasured. The frozen manifest/projection files and eligible predictions are absent from this checkout; the historical Fresh50 replay remains separate. No holdout was opened.
+- **Next:** Test stale/misleading statistics under the same offline result and budget gates. Frozen-CWQ replay requires its gold-free inputs and predictions; live requests remain approval-gated.
