@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>CoR iterative relational feedback</title>
+    <link rel="stylesheet" href="./relational-demo.css">
+  </head>
+  <body>
+    <header class="demo-header">
+      <a class="back-link" href="./cor-statistics-robustness.html">← Statistics robustness</a>
+      <p class="eyebrow">Offline architecture experiment · actual CoR answer loop</p>
+      <h1>Replan from each observed join</h1>
+      <p class="lede">Compare source order, predicate-mismatched global estimates, one-shot path-conditioned estimates, and iterative feedback over a synthetic three-constraint conjunction.</p>
+    </header>
+
+    <main class="demo-shell">
+      <section class="boundary" aria-labelledby="scope-title">
+        <div class="boundary-mark" aria-hidden="true">SYNTHETIC</div>
+        <div>
+          <h2 id="scope-title">Same path candidates, same five-call budget</h2>
+          <p>The integrated CoR agent discovers 512 path candidates, then checks profession, nationality, and department through the typed relational executor. Iterative mode re-estimates all remaining atoms from the complete intermediate rows after every join. The fixture statistics hook scans local synthetic data and makes no transport calls.</p>
+        </div>
+      </section>
+
+      <p id="feedback-status" class="status" role="status">Loading iterative feedback evidence…</p>
+      <div id="feedback-error" class="error" role="alert" hidden></div>
+
+      <section aria-labelledby="summary-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">512 candidates · 3 typed constraints</p>
+            <h2 id="summary-title">All complete plans preserve the answer</h2>
+          </div>
+          <span class="scope-pill">Cap 5 · zero external requests</span>
+        </div>
+        <div id="feedback-summary" class="comparison-card"></div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Planner</th>
+                <th>Chosen order</th>
+                <th>Executed order</th>
+                <th>Terminal rows</th>
+                <th>Calls / cap</th>
+                <th>State</th>
+                <th>Answers</th>
+              </tr>
+            </thead>
+            <tbody id="feedback-results"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section aria-labelledby="adaptive-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Per-step estimates and typed row digests</p>
+            <h2 id="adaptive-title">Feedback changes the second constraint</h2>
+          </div>
+          <span class="scope-pill">Fail-closed control at cap 4</span>
+        </div>
+        <p>The one-shot plan chooses department → nationality → profession from path-wide counts. After the department join returns 50 actual rows, iterative feedback sees one profession match versus 45 nationality matches, and changes the next join.</p>
+        <button id="load-feedback-traces" type="button">Load complete execution traces</button>
+        <div id="feedback-traces" class="scenario-grid" hidden></div>
+      </section>
+
+      <p><a href="../reports/COR_ITERATIVE_RELATIONAL_FEEDBACK.md">Read the experiment, limitations, and reproduction commands.</a></p>
+    </main>
+
+    <footer class="demo-footer">
+      <span>Reproduce with diagnostics/offline_cor_iterative_feedback.py</span>
+      <span>Synthetic row counts do not establish endpoint cost or benchmark gains</span>
+    </footer>
+    <script type="module" src="./cor-iterative-feedback.mjs"></script>
+  </body>
+</html>

@@ -65,6 +65,24 @@ SELECTION_STEP_FIELDS = {
     "input_rows_estimate",
     "candidates",
 }
+ADAPTIVE_REPLAN_CANDIDATE_FIELDS = {
+    "atom_key",
+    "relation_id",
+    "source_plan_index",
+    "bound_match_row_estimate",
+    "selected",
+}
+ADAPTIVE_REPLAN_STEP_FIELDS = {
+    "step_index",
+    "input_row_count",
+    "input_rows_sha256",
+    "candidates",
+    "selected_atom_key",
+    "selected_relation_id",
+    "output_row_count",
+    "output_rows_sha256",
+    "state",
+}
 
 
 class TraceContractError(ValueError):
@@ -446,6 +464,124 @@ def _validate_candidate_selection(event: dict[str, Any]) -> None:
 
     if selected_source_indexes != set(source_atoms):
         raise TraceContractError("selected atom order must cover every source atom exactly once")
+
+
+def _validate_adaptive_replans(event: dict[str, Any]) -> None:
+    """Validate each replan against the original typed constraint identities."""
+    steps = event.get("adaptive_replan_by_step")
+    if not isinstance(steps, list) or not steps:
+        raise TraceContractError("adaptive replan evidence must be a nonempty step list")
+    source_steps = event.get("candidate_selection_by_step")
+    if not isinstance(source_steps, list) or not source_steps or not isinstance(source_steps[0], dict):
+        raise TraceContractError("adaptive replans need the original candidate identity evidence")
+    source_candidates = source_steps[0].get("candidates")
+    if not isinstance(source_candidates, list):
+        raise TraceContractError("adaptive replans need source candidate records")
+    source_atoms: dict[str, tuple[str, int]] = {}
+    for candidate in source_candidates:
+        if not isinstance(candidate, dict):
+            raise TraceContractError("source candidate record must be an object")
+        atom_key = candidate.get("atom_key")
+        relation_id = candidate.get("relation_id")
+        source_index = candidate.get("source_plan_index")
+        if (
+            not _is_sha256(atom_key)
+            or not isinstance(relation_id, str)
+            or not relation_id.strip()
+            or not isinstance(source_index, int)
+            or isinstance(source_index, bool)
+            or source_index < 0
+        ):
+            raise TraceContractError("source candidate identity is invalid for adaptive replanning")
+        if atom_key in source_atoms:
+            raise TraceContractError("adaptive replanning requires unique atom fingerprints")
+        source_atoms[atom_key] = (relation_id, source_index)
+
+    remaining = set(source_atoms)
+    prior_output_count: int | None = None
+    prior_output_digest: str | None = None
+    selected_keys: list[str] = []
+    selected_relations: list[str] = []
+    for step_index, step in enumerate(steps):
+        if not isinstance(step, dict) or set(step) != ADAPTIVE_REPLAN_STEP_FIELDS:
+            raise TraceContractError("adaptive replan step fields do not match the trace schema")
+        if (
+            not isinstance(step["step_index"], int)
+            or isinstance(step["step_index"], bool)
+            or step["step_index"] != step_index
+        ):
+            raise TraceContractError("adaptive replan step indexes must be consecutive")
+        for field in ("input_row_count", "output_row_count"):
+            value = step[field]
+            if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+                raise TraceContractError(f"adaptive replan {field} must be a non-negative integer")
+        if not _is_sha256(step["input_rows_sha256"]) or not _is_sha256(step["output_rows_sha256"]):
+            raise TraceContractError("adaptive replan row evidence must use SHA-256 digests")
+        if step_index > 0 and (
+            step["input_row_count"] != prior_output_count
+            or step["input_rows_sha256"] != prior_output_digest
+        ):
+            raise TraceContractError("adaptive replan input does not match the prior observed intermediate rows")
+        candidates = step["candidates"]
+        if not isinstance(candidates, list) or not candidates:
+            raise TraceContractError("adaptive replan step needs remaining candidate estimates")
+        candidate_keys: list[str] = []
+        ranking: list[tuple[int, int, str]] = []
+        selected_in_candidates: list[dict[str, Any]] = []
+        for candidate in candidates:
+            if not isinstance(candidate, dict) or set(candidate) != ADAPTIVE_REPLAN_CANDIDATE_FIELDS:
+                raise TraceContractError("adaptive replan candidate fields do not match the trace schema")
+            atom_key = candidate["atom_key"]
+            relation_id = candidate["relation_id"]
+            source_index = candidate["source_plan_index"]
+            estimate = candidate["bound_match_row_estimate"]
+            if not _is_sha256(atom_key) or atom_key not in source_atoms:
+                raise TraceContractError("adaptive replan candidate is absent from the source conjunction")
+            if source_atoms[atom_key] != (relation_id, source_index):
+                raise TraceContractError("adaptive replan candidate identity changed from the source conjunction")
+            if atom_key not in remaining:
+                raise TraceContractError("adaptive replan reconsidered an already executed atom")
+            if not isinstance(estimate, int) or isinstance(estimate, bool) or estimate < 0:
+                raise TraceContractError("bound match estimates must be non-negative integers")
+            if not isinstance(candidate["selected"], bool):
+                raise TraceContractError("adaptive selected flags must be booleans")
+            candidate_keys.append(atom_key)
+            ranking.append((estimate, source_index, atom_key))
+            if candidate["selected"]:
+                selected_in_candidates.append(candidate)
+        expected_keys = sorted(remaining, key=lambda key: source_atoms[key][1])
+        if candidate_keys != expected_keys:
+            raise TraceContractError("adaptive replan must estimate every remaining atom in source order")
+        if len(selected_in_candidates) != 1:
+            raise TraceContractError("adaptive replan must select exactly one remaining atom")
+        selected = selected_in_candidates[0]
+        expected_key = min(ranking)[2]
+        if selected["atom_key"] != expected_key:
+            raise TraceContractError("adaptive selected atom is not the minimum bound-match estimate")
+        if (
+            step["selected_atom_key"] != selected["atom_key"]
+            or step["selected_relation_id"] != selected["relation_id"]
+        ):
+            raise TraceContractError("adaptive selected atom does not match its step record")
+        state = step["state"]
+        if not isinstance(state, str) or state not in {
+            "complete", "truncated", "partial", "timeout", "failed", "missing", "unknown",
+        }:
+            raise TraceContractError("adaptive replan completeness state is unsupported")
+        selected_keys.append(selected["atom_key"])
+        selected_relations.append(selected["relation_id"])
+        remaining.remove(selected["atom_key"])
+        prior_output_count = step["output_row_count"]
+        prior_output_digest = step["output_rows_sha256"]
+        if state != "complete" and step_index != len(steps) - 1:
+            raise TraceContractError("adaptive execution continued after incomplete evidence")
+
+    if steps[-1]["state"] == "complete" and remaining:
+        raise TraceContractError("complete adaptive execution omitted source constraints")
+    if event.get("execution_relation_order") != selected_relations:
+        raise TraceContractError("adaptive relation order does not match selected step evidence")
+    if not _is_sha256(event.get("adaptive_execution_plan_sha256")):
+        raise TraceContractError("adaptive execution plan must have a SHA-256 fingerprint")
 
 
 def _validate_relational_join_evidence(
@@ -990,6 +1126,24 @@ class TraceRecorder:
                     _validate_candidate_selection(event)
                 except TraceContractError:
                     errors.append(f"event_{index}_candidate_selection_evidence_invalid")
+            if event["event_type"] == "plan_decision" and "adaptive_replan_by_step" in event:
+                try:
+                    _validate_adaptive_replans(event)
+                    context = next(
+                        (item for item in self._events if item["event_type"] == "execution_context"),
+                        None,
+                    )
+                    first_step = event["adaptive_replan_by_step"][0]
+                    if (
+                        context is None
+                        or context.get("iterative_bound_statistics_used") is not True
+                        or context.get("path_seed_row_count") != first_step["input_row_count"]
+                        or context.get("path_seed_rows_sha256") != first_step["input_rows_sha256"]
+                        or context.get("path_seed_state") != "complete"
+                    ):
+                        raise TraceContractError("adaptive input does not match complete path evidence")
+                except (TraceContractError, IndexError, KeyError, TypeError):
+                    errors.append(f"event_{index}_adaptive_replan_evidence_invalid")
         return errors
 
     def write_jsonl(self, stream: TextIO) -> None:

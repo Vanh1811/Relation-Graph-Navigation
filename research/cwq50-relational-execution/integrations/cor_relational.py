@@ -11,7 +11,7 @@ from typing import Sequence
 from chain_of_relations.schema import Entity, Relation
 
 from diagnostics.trace_contract import TraceContractError, TraceRecorder
-from relational.bindings import BindingValue, CompletenessState, ValueKind
+from relational.bindings import BindingRow, BindingValue, CompletenessState, ValueKind
 from relational.executor import ExecutionResult, QueryAdapter, RelationalExecutor
 from relational.memory_adapter import AtomStatistics, InMemoryGraphAdapter
 from relational.plan import (
@@ -188,6 +188,138 @@ def _decision_event(
     }
 
 
+def _row_set_sha256(rows: Sequence[BindingRow]) -> str:
+    payload = [row.to_trace_dict() for row in rows]
+    encoded = json.dumps(
+        payload,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+        allow_nan=False,
+    ).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def _execute_iterative_bound_constraints(
+    adapter: QueryAdapter,
+    constraints: Sequence[RelationAtom],
+    *,
+    initial_rows: Sequence[BindingRow],
+    initial_state: CompletenessState,
+    binding_pushdown: bool,
+    run_id: str,
+) -> tuple[ExecutionResult, list[dict[str, object]], tuple[str, ...]]:
+    """Replan remaining atoms from each completed, observed intermediate join."""
+    statistics_for_bound = getattr(adapter, "statistics_for_bound", None)
+    if not callable(statistics_for_bound):
+        raise CoRIntegrationError("adapter does not provide statistics_for_bound")
+    if initial_state != CompletenessState.COMPLETE:
+        raise CoRIntegrationError("iterative bound planning requires a complete input binding set")
+
+    source_atoms = tuple(constraints)
+    source_keys = tuple(relation_atom_key(atom) for atom in source_atoms)
+    if len(set(source_keys)) != len(source_keys):
+        raise CoRIntegrationError("iterative bound planning requires unique constraint atoms")
+    source_indexes = {key: index for index, key in enumerate(source_keys)}
+    remaining = list(source_atoms)
+    current_rows = tuple(initial_rows)
+    current_state = initial_state
+    adaptive_steps: list[dict[str, object]] = []
+    executed_atoms: list[RelationAtom] = []
+    execution_events: list[dict[str, object]] = []
+    final_segment: ExecutionResult | None = None
+
+    for step_index in range(len(source_atoms)):
+        binding_rows = tuple(row.bindings for row in current_rows)
+        estimates: dict[str, int] = {}
+        distinct: dict[str, dict[str, int]] = {}
+        for atom in remaining:
+            atom_key = relation_atom_key(atom)
+            statistics = statistics_for_bound(
+                atom,
+                binding_rows=binding_rows,
+                binding_variables=(ANSWER_VARIABLE.name,),
+            )
+            if not isinstance(statistics, AtomStatistics):
+                raise CoRIntegrationError("statistics_for_bound must return AtomStatistics")
+            estimates[atom_key] = statistics.row_count
+            distinct[atom_key] = dict(statistics.distinct_values_by_variable)
+
+        remaining_plan = RelationalPlan(root=_and_all(remaining), answer=ANSWER_VARIABLE)
+        decision = optimize_conjunction(
+            remaining_plan,
+            estimated_rows_by_atom=estimates,
+            distinct_counts_by_atom=distinct,
+        )
+        ranked_atoms = _flatten_atoms(decision.plan.root)
+        selected_atom = ranked_atoms[0]
+        selected_key = relation_atom_key(selected_atom)
+        candidates = [
+            {
+                "atom_key": relation_atom_key(atom),
+                "relation_id": atom.relation_id,
+                "source_plan_index": source_indexes[relation_atom_key(atom)],
+                "bound_match_row_estimate": estimates[relation_atom_key(atom)],
+                "selected": relation_atom_key(atom) == selected_key,
+            }
+            for atom in sorted(remaining, key=lambda item: source_indexes[relation_atom_key(item)])
+        ]
+        segment_plan = RelationalPlan(root=selected_atom, answer=ANSWER_VARIABLE)
+        segment = RelationalExecutor(
+            adapter,
+            execution_id=f"{run_id}-adaptive-step-{step_index + 1}",
+            binding_pushdown=binding_pushdown,
+        ).execute(
+            segment_plan,
+            initial_rows=current_rows,
+            initial_variable=ANSWER_VARIABLE.name,
+            initial_state=current_state,
+        )
+        adaptive_steps.append(
+            {
+                "step_index": step_index,
+                "input_row_count": len(current_rows),
+                "input_rows_sha256": _row_set_sha256(current_rows),
+                "candidates": candidates,
+                "selected_atom_key": selected_key,
+                "selected_relation_id": selected_atom.relation_id,
+                "output_row_count": len(segment.rows),
+                "output_rows_sha256": _row_set_sha256(segment.rows),
+                "state": segment.state.value,
+            }
+        )
+        executed_atoms.append(selected_atom)
+        execution_events.extend(
+            event for event in segment.events if event.get("event_type") != "terminal_selection"
+        )
+        final_segment = segment
+        current_rows = segment.rows
+        current_state = segment.state
+        remaining = [atom for atom in remaining if relation_atom_key(atom) != selected_key]
+        if current_state != CompletenessState.COMPLETE:
+            break
+
+    if final_segment is None or not executed_atoms:
+        raise CoRIntegrationError("iterative bound planner did not execute a constraint")
+    final_terminal = next(
+        (event for event in final_segment.events if event.get("event_type") == "terminal_selection"),
+        None,
+    )
+    if final_terminal is None:
+        raise CoRIntegrationError("iterative constraint execution omitted terminal evidence")
+    execution_events.append(final_terminal)
+    execution_plan = RelationalPlan(root=_and_all(executed_atoms), answer=ANSWER_VARIABLE)
+    combined_result = ExecutionResult(
+        plan_sha256=execution_plan.sha256,
+        state=final_segment.state,
+        rows=final_segment.rows,
+        observed_answers=final_segment.observed_answers,
+        emitted_answers=final_segment.emitted_answers,
+        events=tuple(execution_events),
+    )
+    return combined_result, adaptive_steps, tuple(atom.relation_id for atom in executed_atoms)
+
+
 def execute_cor_constraints(
     topic_entity: Entity,
     relation_chain: Sequence[Relation],
@@ -198,6 +330,7 @@ def execute_cor_constraints(
     path_seed: CoRPathSeed | None = None,
     binding_pushdown: bool = True,
     use_bound_statistics: bool = False,
+    use_iterative_bound_statistics: bool = False,
 ) -> CoRRelationalExecution:
     """Execute a CoR path and its answer constraints, with a complete trace.
 
@@ -207,14 +340,24 @@ def execute_cor_constraints(
     the adapter to expose a stable SHA-256 snapshot token. The opt-in
     ``use_bound_statistics`` path asks a capable adapter to estimate each
     constraint against the already observed complete CoR path bindings.
+    ``use_iterative_bound_statistics`` replans remaining atoms from each
+    completed join's actual typed rows.
     """
     if not isinstance(run_id, str) or not run_id.strip():
         raise ValueError("run_id must be a non-empty string")
     if type(use_bound_statistics) is not bool:
         raise ValueError("use_bound_statistics must be a boolean")
+    if type(use_iterative_bound_statistics) is not bool:
+        raise ValueError("use_iterative_bound_statistics must be a boolean")
 
     checked_constraints = tuple(answer_constraints)
     source_plan = compile_cor_path(topic_entity, relation_chain)
+    if use_iterative_bound_statistics and checked_constraints:
+        if not callable(getattr(adapter, "statistics_for_bound", None)):
+            raise CoRIntegrationError("adapter does not provide statistics_for_bound")
+        constraint_keys = tuple(relation_atom_key(atom) for atom in checked_constraints)
+        if len(set(constraint_keys)) != len(constraint_keys):
+            raise CoRIntegrationError("iterative bound planning requires unique constraint atoms")
     adapter_calls = getattr(adapter, "calls", None)
     calls_before = len(adapter_calls) if adapter_calls is not None else None
     request_attempts = getattr(adapter, "request_attempts", ())
@@ -309,6 +452,9 @@ def execute_cor_constraints(
     ):
         snapshot_sha256 = None
     snapshot_consistent: bool | None = None
+    adaptive_replan_steps: list[dict[str, object]] = []
+    executed_relation_order: tuple[str, ...] = ()
+    iterative_replan_used = False
     if path_seed is not None:
         expected_relation_ids = tuple(relation.id for relation in relation_chain)
         snapshot_consistent = (
@@ -321,22 +467,57 @@ def execute_cor_constraints(
         initial_state = path_seed.path_result.state
         if not snapshot_consistent:
             initial_state = CompletenessState.FAILED
-        constrained_result = RelationalExecutor(
-            adapter,
-            execution_id=f"{run_id}-constrained",
-            binding_pushdown=binding_pushdown,
-        ).execute(
-            decision.plan,
-            initial_rows=path_seed.path_result.rows,
-            initial_variable=ANSWER_VARIABLE.name,
-            initial_state=initial_state,
-        )
+        if (
+            use_iterative_bound_statistics
+            and checked_constraints
+            and initial_state == CompletenessState.COMPLETE
+        ):
+            constrained_result, adaptive_replan_steps, executed_relation_order = (
+                _execute_iterative_bound_constraints(
+                    adapter,
+                    checked_constraints,
+                    initial_rows=path_seed.path_result.rows,
+                    initial_state=initial_state,
+                    binding_pushdown=binding_pushdown,
+                    run_id=run_id,
+                )
+            )
+            iterative_replan_used = True
+        else:
+            constrained_result = RelationalExecutor(
+                adapter,
+                execution_id=f"{run_id}-constrained",
+                binding_pushdown=binding_pushdown,
+            ).execute(
+                decision.plan,
+                initial_rows=path_seed.path_result.rows,
+                initial_variable=ANSWER_VARIABLE.name,
+                initial_state=initial_state,
+            )
     else:
-        constrained_result = RelationalExecutor(
-            adapter,
-            execution_id=f"{run_id}-constrained",
-            binding_pushdown=binding_pushdown,
-        ).execute(decision.plan)
+        if (
+            use_iterative_bound_statistics
+            and checked_constraints
+            and path_result is not None
+            and path_result.state == CompletenessState.COMPLETE
+        ):
+            constrained_result, adaptive_replan_steps, executed_relation_order = (
+                _execute_iterative_bound_constraints(
+                    adapter,
+                    checked_constraints,
+                    initial_rows=path_result.rows,
+                    initial_state=path_result.state,
+                    binding_pushdown=binding_pushdown,
+                    run_id=run_id,
+                )
+            )
+            iterative_replan_used = True
+        else:
+            constrained_result = RelationalExecutor(
+                adapter,
+                execution_id=f"{run_id}-constrained",
+                binding_pushdown=binding_pushdown,
+            ).execute(decision.plan)
         if path_result is None:
             # A path-only prefix lookup needs one execution; do not repeat the same
             # relation chain merely to manufacture a second empty-constraint result.
@@ -367,6 +548,8 @@ def execute_cor_constraints(
     config_payload = {
         "source_plan_sha256": source_plan.sha256,
         "selected_plan_sha256": decision.plan.sha256,
+        "use_bound_statistics": use_bound_statistics,
+        "use_iterative_bound_statistics": use_iterative_bound_statistics,
     }
     config_hash = hashlib.sha256(
         json.dumps(config_payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
@@ -411,6 +594,8 @@ def execute_cor_constraints(
         path_seed_provided=seed_provided,
         path_seed_reused=path_seed_reused,
         path_seed_row_count=len(path_seed.path_result.rows),
+        path_seed_rows_sha256=_row_set_sha256(path_seed.path_result.rows),
+        path_seed_state=path_seed.path_result.state.value,
         path_seed_source_plan_sha256=path_seed.source_plan_sha256,
         path_seed_execution_plan_sha256=path_seed.path_result.plan_sha256,
         path_seed_snapshot_sha256=path_seed.snapshot_sha256,
@@ -426,13 +611,23 @@ def execute_cor_constraints(
         total_adapter_query_count=total_adapter_query_count,
         terminal_constraints_applied=bool(checked_constraints),
         answer_constraint_count=len(checked_constraints),
+        iterative_bound_statistics_requested=use_iterative_bound_statistics,
+        iterative_bound_statistics_used=iterative_replan_used,
         external_model_requests=0,
         external_graph_requests=0,
         benchmark_evaluation=False,
     )
     if not seed_provided and path_result is not constrained_result:
         append_execution_events(path_result, trace)
-    trace.emit("plan_decision", **_decision_event(decision, planning_plan, hint_source=hint_source))
+    plan_event = _decision_event(decision, planning_plan, hint_source=hint_source)
+    if iterative_replan_used:
+        plan_event.update(
+            adaptive_replan_source=f"{type(adapter).__name__}.statistics_for_bound",
+            adaptive_replan_by_step=adaptive_replan_steps,
+            execution_relation_order=list(executed_relation_order),
+            adaptive_execution_plan_sha256=constrained_result.plan_sha256,
+        )
+    trace.emit("plan_decision", **plan_event)
     append_execution_events(constrained_result, trace)
     current_request_attempts = getattr(adapter, "request_attempts", ())
     if not isinstance(current_request_attempts, Sequence):

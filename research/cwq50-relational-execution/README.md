@@ -15,7 +15,7 @@ The implementation here is an offline relational-planning and execution prototyp
 - `relational/planner.py` orders conjunctions from supplied row counts, distinct counts, and bounded typed frequencies. Its estimates are only as useful as the supplied summaries; multi-variable joint-frequency estimates are not supported.
 - `relational/trace_adapter.py` projects execution events into the phase's `cwq50.trace.v1` contract.
 - `diagnostics/relational_demo.py` creates deterministic synthetic scenarios and the local demonstration data.
-- `integrations/cor_relational.py` compiles the path and terminal constraints separately for any typed `QueryAdapter`. The terminal plan starts from typed path rows and retains their source query/row lineage through its natural join; seed reuse requires an explicit stable snapshot token.
+- `integrations/cor_relational.py` compiles the path and terminal constraints separately for any typed `QueryAdapter`. The terminal plan starts from typed path rows and retains their source query/row lineage through its natural join; seed reuse requires an explicit stable snapshot token. An opt-in iterative mode can re-estimate remaining atoms from the actual typed intermediate rows after each completed join; its trace validates row-count and digest continuity.
 - `diagnostics/offline_cor_integration.py` runs the repository's real `CoRAgent.answer` control flow with deterministic service stubs, both the in-memory adapter and an injected mock KGBackend-shaped SPARQL JSON transport.
 - `diagnostics/offline_budgeted_sparql.py` applies the existing `RequestBudget` to every injected local fixture call and records completed and pre-dispatch-denied attempts. It is explicitly for deterministic offline transports: the relational `QueryExecutor` interface cannot enforce live retry, redirect, or timeout policy.
 - `chain_of_relations/methods/cor/agent.py` accepts an optional relational executor adapter. With `answer(..., relational_constraints=...)`, prefix searches execute the current CoR path and retain an opaque typed path seed. After CoR selects terminal `Stop` or `Constraint`, the adapter joins the constraint-only plan against those same path rows. A deterministic graph snapshot hash plus the compiled path hash and relation directions validate the seed; a mismatch fails closed before terminal atom queries. Per-call traces are retained in order, including the path row references and source query IDs at the seed merge. Incomplete path queries stop before reasoning; incomplete terminal constraints suppress answers and direct generation. Without an adapter, the existing answer path remains active.
@@ -73,6 +73,19 @@ Open `/web/cor-chunk-stress.html` for the above-bound end-to-end comparison. Wit
 Open `/web/cor-chunk-sensitivity.html` for the **15-point candidate/decoy sweep** through the same CoR loop. It varies 128–512 path candidates around the 256-row VALUES boundary and 0, 128, or 512 decoy rows per terminal predicate, with a fixed five-call cap. All 15 pairs expose every path candidate to reasoning and preserve answer IDs, answer-row multiplicity, path-lineage shape, and validated path/constraint traces. With zero decoys, chunking removes no local rows and above-bound sets add one or two calls. With 512 decoys per predicate, local returned rows fall by **60.99–86.20%**, depending on candidate count. These synthetic results locate a fixture tradeoff; they do not establish endpoint cost or benchmark gains.
 
 Open `/web/cor-planner-order.html` to see the existing join planner change the actual CoR terminal-constraint order when the adapter supplies exact synthetic statistics. Across 128–512 path candidates, the planner returns **36–143 fewer local terminal rows** than source-order chunking while preserving answer IDs, multiplicity, lineage, and completeness. At 384 and 512 candidates it also removes one physical mock call (5→4). Under a four-call cap at 512 candidates, source order is denied before its last chunk and emits no answer; statistics order completes and returns the same 256 answers as the five-call reference. The full 512-candidate path and terminal trace loads on demand. The statistics come from the complete synthetic fixture; the current live SPARQL adapter does not supply these estimates, so this is evidence of conditional planner behavior, not a live endpoint gain.
+
+Open `/web/cor-iterative-feedback.html` to compare static, predicate-mismatched, one-shot path-conditioned, and iterative-feedback planning on the same 512 candidates and three constraints. All complete orders use five calls and preserve the same answer ID, multiplicity, and lineage shape. Replanning after the first observed join returns **52** local terminal rows versus **96** for the one-shot path-conditioned order (**45.83% fewer**) without extra dispatches. A four-call control is denied before the final request and returns no answer. Full validated path and constraint traces load on demand. The fixture estimator scans local synthetic data; scan work, endpoint cost, latency, and CWQ accuracy are not measured.
+
+Reproduce the iterative-feedback summary and full traces with new output paths:
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=.:../.. \
+  python3 -m diagnostics.offline_cor_iterative_feedback \
+  --output /private/tmp/cor-iterative-repro/cor-iterative-feedback.v1.json \
+  --trace-output /private/tmp/cor-iterative-repro/cor-iterative-feedback-traces.v1.json
+```
+
+The generator refuses to overwrite existing output files. See `reports/COR_ITERATIVE_RELATIONAL_FEEDBACK.md` for exact results, limits, and current next work.
 
 Reproduce both planner records from `research/cwq50-relational-execution` with new output paths:
 

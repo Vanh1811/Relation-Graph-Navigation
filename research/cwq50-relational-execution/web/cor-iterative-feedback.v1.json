@@ -1,0 +1,727 @@
+{
+  "comparison": {
+    "all_complete_answer_ids_match": true,
+    "all_complete_answer_multiplicities_match": true,
+    "all_complete_lineage_shapes_match": true,
+    "all_traces_validate": false,
+    "cap_four_fails_closed": true,
+    "iterative_order_differs_after_first_join": true,
+    "iterative_terminal_row_reduction_vs_path_conditioned": 0.458333,
+    "iterative_terminal_rows_vs_static": [
+      52,
+      102
+    ],
+    "no_direct_fallback": true,
+    "same_five_call_cap_for_complete_scenarios": true
+  },
+  "dataset_scope": "synthetic_only; no CWQ, Fresh50, gold labels, or holdouts",
+  "external_requests": {
+    "graph": 0,
+    "openai": 0,
+    "sparql": 0
+  },
+  "fixture": {
+    "after_department_match_counts": {
+      "rel.department": 50,
+      "rel.nationality": 45,
+      "rel.profession": 1
+    },
+    "answer_constraints": [
+      "rel.profession",
+      "rel.nationality",
+      "rel.department"
+    ],
+    "duplicate_path_edges": 0,
+    "max_values_chunks": 2,
+    "path_candidates": 512,
+    "path_conditioned_match_counts": {
+      "rel.department": 50,
+      "rel.nationality": 60,
+      "rel.profession": 100
+    },
+    "shared_request_cap": 5,
+    "values_rows_per_call": 256
+  },
+  "limitations": [
+    "All cardinalities and rows come from a deterministic local synthetic graph.",
+    "The fixture statistics provider scans its in-memory graph; its work and latency are not measured.",
+    "Returned-row reduction does not measure endpoint-side graph scans, remote transfer, latency, or cost.",
+    "No frozen CWQ-50 questions, Fresh50 records, gold labels, or holdouts were used.",
+    "The result does not establish an accuracy or benchmark gain."
+  ],
+  "scenarios": {
+    "iterative_feedback": {
+      "adaptive_replan_by_step": [
+        {
+          "candidates": [
+            {
+              "atom_key": "7a0f1ca294350022d19e165d32a332f043119df5ab3f25d461b6bb39e36883f7",
+              "bound_match_row_estimate": 100,
+              "relation_id": "rel.profession",
+              "selected": false,
+              "source_plan_index": 0
+            },
+            {
+              "atom_key": "002e30552d14ab54a70bd4807c69a8d73715672bdebe552c2dd1943179eab4a5",
+              "bound_match_row_estimate": 60,
+              "relation_id": "rel.nationality",
+              "selected": false,
+              "source_plan_index": 1
+            },
+            {
+              "atom_key": "e7ddf0711fccb1d58398eca531cac9690c1f367b6c4ac0918e50afbad9cc8236",
+              "bound_match_row_estimate": 50,
+              "relation_id": "rel.department",
+              "selected": true,
+              "source_plan_index": 2
+            }
+          ],
+          "input_row_count": 512,
+          "input_rows_sha256": "c8fa0649418a34cfdcf2e0f8551dafc9060887269169128a40bfb09878251266",
+          "output_row_count": 50,
+          "output_rows_sha256": "ce427227f40056de8d6abeb4e91453d669823fc3abbb532b9bc0778874eaa8bf",
+          "selected_atom_key": "e7ddf0711fccb1d58398eca531cac9690c1f367b6c4ac0918e50afbad9cc8236",
+          "selected_relation_id": "rel.department",
+          "state": "complete",
+          "step_index": 0
+        },
+        {
+          "candidates": [
+            {
+              "atom_key": "7a0f1ca294350022d19e165d32a332f043119df5ab3f25d461b6bb39e36883f7",
+              "bound_match_row_estimate": 1,
+              "relation_id": "rel.profession",
+              "selected": true,
+              "source_plan_index": 0
+            },
+            {
+              "atom_key": "002e30552d14ab54a70bd4807c69a8d73715672bdebe552c2dd1943179eab4a5",
+              "bound_match_row_estimate": 45,
+              "relation_id": "rel.nationality",
+              "selected": false,
+              "source_plan_index": 1
+            }
+          ],
+          "input_row_count": 50,
+          "input_rows_sha256": "ce427227f40056de8d6abeb4e91453d669823fc3abbb532b9bc0778874eaa8bf",
+          "output_row_count": 1,
+          "output_rows_sha256": "f4fc1feab4e378f99e80ba990418faa804a8ef77185fba88d9af32a3b8d38196",
+          "selected_atom_key": "7a0f1ca294350022d19e165d32a332f043119df5ab3f25d461b6bb39e36883f7",
+          "selected_relation_id": "rel.profession",
+          "state": "complete",
+          "step_index": 1
+        },
+        {
+          "candidates": [
+            {
+              "atom_key": "002e30552d14ab54a70bd4807c69a8d73715672bdebe552c2dd1943179eab4a5",
+              "bound_match_row_estimate": 1,
+              "relation_id": "rel.nationality",
+              "selected": true,
+              "source_plan_index": 1
+            }
+          ],
+          "input_row_count": 1,
+          "input_rows_sha256": "f4fc1feab4e378f99e80ba990418faa804a8ef77185fba88d9af32a3b8d38196",
+          "output_row_count": 1,
+          "output_rows_sha256": "e68efb67d75a108b5b234dca645933f0c5e234d570c7223d84351e173b065455",
+          "selected_atom_key": "002e30552d14ab54a70bd4807c69a8d73715672bdebe552c2dd1943179eab4a5",
+          "selected_relation_id": "rel.nationality",
+          "state": "complete",
+          "step_index": 2
+        }
+      ],
+      "adaptive_replan_source": "_FixtureStatisticsSparqlAdapter.statistics_for_bound",
+      "answer_count": 1,
+      "answer_ids_sha256": "0fbd196b8f4d3dccdbce00ed5fed0f4d02a7b16e50e1f9402bd48a7d76e6e7d6",
+      "answer_lineage": [
+        {
+          "answer_id": "m.seed0000",
+          "source_path_row_ids": [
+            "r-08c1b8003b7eca697471c552"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        }
+      ],
+      "answer_multiplicity": {
+        "m.seed0000": 1
+      },
+      "answer_multiplicity_sha256": "00c90bb3e59578c00003c46674362ccdaa613e98a2d4b7d5e46ffdcaac7f145c",
+      "attempt_limit": 5,
+      "constraint_state": "complete",
+      "denied_before_dispatch": 0,
+      "direct_fallback_calls": 0,
+      "executed_relation_order": [
+        "rel.department",
+        "rel.profession",
+        "rel.nationality"
+      ],
+      "execution_query_counts": [
+        1,
+        4
+      ],
+      "lineage_shape_sha256": "fc446bccdf49bb00e12d1265e8f2111ff846473458025ca35399fe2296bacf14",
+      "path_candidate_count": 512,
+      "path_row_count": 512,
+      "planner_hint_source": "_FixtureStatisticsSparqlAdapter.statistics_for_bound",
+      "planner_relation_order": [
+        "rel.department",
+        "rel.nationality",
+        "rel.profession"
+      ],
+      "reasoner_candidate_count": 512,
+      "request_attempts": [
+        {
+          "attempt_no": 1,
+          "failure_reason": null,
+          "outcome": "completed",
+          "query_sha256": "bf0a1a79f308d0e966bceeeaaabdf39737fba6ecfb4d0a9c1874ed561834bf30",
+          "request_id": "offline-sparql-0001",
+          "reservation_made": true,
+          "service": "sparql"
+        },
+        {
+          "attempt_no": 2,
+          "failure_reason": null,
+          "outcome": "completed",
+          "query_sha256": "0331573d5b2a099e91b6e0bd851098511281900ad8a0496edf1c01515fec4c01",
+          "request_id": "offline-sparql-0002",
+          "reservation_made": true,
+          "service": "sparql"
+        },
+        {
+          "attempt_no": 3,
+          "failure_reason": null,
+          "outcome": "completed",
+          "query_sha256": "b85d34a6414eb002e36cdc4efaed755d264d490b9959d0bd82bc752becd7504c",
+          "request_id": "offline-sparql-0003",
+          "reservation_made": true,
+          "service": "sparql"
+        },
+        {
+          "attempt_no": 4,
+          "failure_reason": null,
+          "outcome": "completed",
+          "query_sha256": "fe15be55f37c8db5996d19e17ac1874fd564c29331d60fde6be8d15087194fa4",
+          "request_id": "offline-sparql-0004",
+          "reservation_made": true,
+          "service": "sparql"
+        },
+        {
+          "attempt_no": 5,
+          "failure_reason": null,
+          "outcome": "completed",
+          "query_sha256": "ebb701eb19297b4b967be2d70e402db90f760c3e2d448ef98c9feee1e1db8a0e",
+          "request_id": "offline-sparql-0005",
+          "reservation_made": true,
+          "service": "sparql"
+        }
+      ],
+      "reserved_sparql_attempts": 5,
+      "scenario_id": "iterative_feedback_cap5",
+      "statistics_mode": "iterative_feedback",
+      "terminal_action": "Stop",
+      "terminal_returned_rows": 52,
+      "terminal_returned_rows_by_relation": {
+        "rel.department": 50,
+        "rel.nationality": 1,
+        "rel.profession": 1
+      },
+      "trace_validation_errors": [
+        [],
+        []
+      ],
+      "transport_dispatches": 5
+    },
+    "iterative_feedback_cap4": {
+      "adaptive_replan_by_step": [
+        {
+          "candidates": [
+            {
+              "atom_key": "7a0f1ca294350022d19e165d32a332f043119df5ab3f25d461b6bb39e36883f7",
+              "bound_match_row_estimate": 100,
+              "relation_id": "rel.profession",
+              "selected": false,
+              "source_plan_index": 0
+            },
+            {
+              "atom_key": "002e30552d14ab54a70bd4807c69a8d73715672bdebe552c2dd1943179eab4a5",
+              "bound_match_row_estimate": 60,
+              "relation_id": "rel.nationality",
+              "selected": false,
+              "source_plan_index": 1
+            },
+            {
+              "atom_key": "e7ddf0711fccb1d58398eca531cac9690c1f367b6c4ac0918e50afbad9cc8236",
+              "bound_match_row_estimate": 50,
+              "relation_id": "rel.department",
+              "selected": true,
+              "source_plan_index": 2
+            }
+          ],
+          "input_row_count": 512,
+          "input_rows_sha256": "4be84bc610a37b2e7c0a1275fe543bfde01680aef836bb2bec38785ecc1807e4",
+          "output_row_count": 50,
+          "output_rows_sha256": "6699b167dc28fee697c243a48885bfe603c6059ab7ad839d34b2be1f827a57e7",
+          "selected_atom_key": "e7ddf0711fccb1d58398eca531cac9690c1f367b6c4ac0918e50afbad9cc8236",
+          "selected_relation_id": "rel.department",
+          "state": "complete",
+          "step_index": 0
+        },
+        {
+          "candidates": [
+            {
+              "atom_key": "7a0f1ca294350022d19e165d32a332f043119df5ab3f25d461b6bb39e36883f7",
+              "bound_match_row_estimate": 1,
+              "relation_id": "rel.profession",
+              "selected": true,
+              "source_plan_index": 0
+            },
+            {
+              "atom_key": "002e30552d14ab54a70bd4807c69a8d73715672bdebe552c2dd1943179eab4a5",
+              "bound_match_row_estimate": 45,
+              "relation_id": "rel.nationality",
+              "selected": false,
+              "source_plan_index": 1
+            }
+          ],
+          "input_row_count": 50,
+          "input_rows_sha256": "6699b167dc28fee697c243a48885bfe603c6059ab7ad839d34b2be1f827a57e7",
+          "output_row_count": 1,
+          "output_rows_sha256": "0b811827af1ad7b8b758e14d63e8d3bfa8db30cb0767096fff01932760b78adc",
+          "selected_atom_key": "7a0f1ca294350022d19e165d32a332f043119df5ab3f25d461b6bb39e36883f7",
+          "selected_relation_id": "rel.profession",
+          "state": "complete",
+          "step_index": 1
+        },
+        {
+          "candidates": [
+            {
+              "atom_key": "002e30552d14ab54a70bd4807c69a8d73715672bdebe552c2dd1943179eab4a5",
+              "bound_match_row_estimate": 1,
+              "relation_id": "rel.nationality",
+              "selected": true,
+              "source_plan_index": 1
+            }
+          ],
+          "input_row_count": 1,
+          "input_rows_sha256": "0b811827af1ad7b8b758e14d63e8d3bfa8db30cb0767096fff01932760b78adc",
+          "output_row_count": 0,
+          "output_rows_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "selected_atom_key": "002e30552d14ab54a70bd4807c69a8d73715672bdebe552c2dd1943179eab4a5",
+          "selected_relation_id": "rel.nationality",
+          "state": "failed",
+          "step_index": 2
+        }
+      ],
+      "adaptive_replan_source": "_FixtureStatisticsSparqlAdapter.statistics_for_bound",
+      "answer_count": 0,
+      "answer_ids_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "answer_lineage": [],
+      "answer_multiplicity": {},
+      "answer_multiplicity_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "attempt_limit": 4,
+      "constraint_state": "failed",
+      "denied_before_dispatch": 1,
+      "direct_fallback_calls": 0,
+      "executed_relation_order": [
+        "rel.department",
+        "rel.profession",
+        "rel.nationality"
+      ],
+      "execution_query_counts": [
+        1,
+        4
+      ],
+      "lineage_shape_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "path_candidate_count": 512,
+      "path_row_count": 512,
+      "planner_hint_source": "_FixtureStatisticsSparqlAdapter.statistics_for_bound",
+      "planner_relation_order": [
+        "rel.department",
+        "rel.nationality",
+        "rel.profession"
+      ],
+      "reasoner_candidate_count": 512,
+      "request_attempts": [
+        {
+          "attempt_no": 1,
+          "failure_reason": null,
+          "outcome": "completed",
+          "query_sha256": "bf0a1a79f308d0e966bceeeaaabdf39737fba6ecfb4d0a9c1874ed561834bf30",
+          "request_id": "offline-sparql-0001",
+          "reservation_made": true,
+          "service": "sparql"
+        },
+        {
+          "attempt_no": 2,
+          "failure_reason": null,
+          "outcome": "completed",
+          "query_sha256": "0331573d5b2a099e91b6e0bd851098511281900ad8a0496edf1c01515fec4c01",
+          "request_id": "offline-sparql-0002",
+          "reservation_made": true,
+          "service": "sparql"
+        },
+        {
+          "attempt_no": 3,
+          "failure_reason": null,
+          "outcome": "completed",
+          "query_sha256": "b85d34a6414eb002e36cdc4efaed755d264d490b9959d0bd82bc752becd7504c",
+          "request_id": "offline-sparql-0003",
+          "reservation_made": true,
+          "service": "sparql"
+        },
+        {
+          "attempt_no": 4,
+          "failure_reason": null,
+          "outcome": "completed",
+          "query_sha256": "fe15be55f37c8db5996d19e17ac1874fd564c29331d60fde6be8d15087194fa4",
+          "request_id": "offline-sparql-0004",
+          "reservation_made": true,
+          "service": "sparql"
+        },
+        {
+          "attempt_no": 5,
+          "failure_reason": "Run limit reached for sparql_attempts",
+          "outcome": "denied_before_dispatch",
+          "query_sha256": "ebb701eb19297b4b967be2d70e402db90f760c3e2d448ef98c9feee1e1db8a0e",
+          "request_id": "offline-sparql-0005",
+          "reservation_made": false,
+          "service": "sparql"
+        }
+      ],
+      "reserved_sparql_attempts": 4,
+      "scenario_id": "iterative_feedback_cap4",
+      "statistics_mode": "iterative_feedback",
+      "terminal_action": "INCOMPLETE_EXECUTION",
+      "terminal_returned_rows": 51,
+      "terminal_returned_rows_by_relation": {
+        "rel.department": 50,
+        "rel.nationality": 0,
+        "rel.profession": 1
+      },
+      "trace_validation_errors": [
+        [],
+        []
+      ],
+      "transport_dispatches": 4
+    },
+    "path_conditioned": {
+      "adaptive_replan_by_step": [],
+      "adaptive_replan_source": null,
+      "answer_count": 1,
+      "answer_ids_sha256": "0fbd196b8f4d3dccdbce00ed5fed0f4d02a7b16e50e1f9402bd48a7d76e6e7d6",
+      "answer_lineage": [
+        {
+          "answer_id": "m.seed0000",
+          "source_path_row_ids": [
+            "r-3b2069e64fe5ad7e80e5176b"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        }
+      ],
+      "answer_multiplicity": {
+        "m.seed0000": 1
+      },
+      "answer_multiplicity_sha256": "00c90bb3e59578c00003c46674362ccdaa613e98a2d4b7d5e46ffdcaac7f145c",
+      "attempt_limit": 5,
+      "constraint_state": "complete",
+      "denied_before_dispatch": 0,
+      "direct_fallback_calls": 0,
+      "executed_relation_order": [
+        "rel.department",
+        "rel.nationality",
+        "rel.profession"
+      ],
+      "execution_query_counts": [
+        1,
+        4
+      ],
+      "lineage_shape_sha256": "fc446bccdf49bb00e12d1265e8f2111ff846473458025ca35399fe2296bacf14",
+      "path_candidate_count": 512,
+      "path_row_count": 512,
+      "planner_hint_source": "_FixtureStatisticsSparqlAdapter.statistics_for_bound",
+      "planner_relation_order": [
+        "rel.department",
+        "rel.nationality",
+        "rel.profession"
+      ],
+      "reasoner_candidate_count": 512,
+      "request_attempts": [
+        {
+          "attempt_no": 1,
+          "failure_reason": null,
+          "outcome": "completed",
+          "query_sha256": "bf0a1a79f308d0e966bceeeaaabdf39737fba6ecfb4d0a9c1874ed561834bf30",
+          "request_id": "offline-sparql-0001",
+          "reservation_made": true,
+          "service": "sparql"
+        },
+        {
+          "attempt_no": 2,
+          "failure_reason": null,
+          "outcome": "completed",
+          "query_sha256": "0331573d5b2a099e91b6e0bd851098511281900ad8a0496edf1c01515fec4c01",
+          "request_id": "offline-sparql-0002",
+          "reservation_made": true,
+          "service": "sparql"
+        },
+        {
+          "attempt_no": 3,
+          "failure_reason": null,
+          "outcome": "completed",
+          "query_sha256": "b85d34a6414eb002e36cdc4efaed755d264d490b9959d0bd82bc752becd7504c",
+          "request_id": "offline-sparql-0003",
+          "reservation_made": true,
+          "service": "sparql"
+        },
+        {
+          "attempt_no": 4,
+          "failure_reason": null,
+          "outcome": "completed",
+          "query_sha256": "b4beb672758bd762e30600cf16253a227d4cc8f491ebcd0c3d95e37314431e79",
+          "request_id": "offline-sparql-0004",
+          "reservation_made": true,
+          "service": "sparql"
+        },
+        {
+          "attempt_no": 5,
+          "failure_reason": null,
+          "outcome": "completed",
+          "query_sha256": "f64c79bb70522e7e3e826ea48f763821ee12b1fb146fe8833481a45abbb5b196",
+          "request_id": "offline-sparql-0005",
+          "reservation_made": true,
+          "service": "sparql"
+        }
+      ],
+      "reserved_sparql_attempts": 5,
+      "scenario_id": "path_conditioned_cap5",
+      "statistics_mode": "path_conditioned",
+      "terminal_action": "Stop",
+      "terminal_returned_rows": 96,
+      "terminal_returned_rows_by_relation": {
+        "rel.department": 50,
+        "rel.nationality": 45,
+        "rel.profession": 1
+      },
+      "trace_validation_errors": [
+        [],
+        []
+      ],
+      "transport_dispatches": 5
+    },
+    "stale_global": {
+      "adaptive_replan_by_step": [],
+      "adaptive_replan_source": null,
+      "answer_count": 1,
+      "answer_ids_sha256": "0fbd196b8f4d3dccdbce00ed5fed0f4d02a7b16e50e1f9402bd48a7d76e6e7d6",
+      "answer_lineage": [
+        {
+          "answer_id": "m.seed0000",
+          "source_path_row_ids": [
+            "r-04bca9d195797cff1c407c13"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        }
+      ],
+      "answer_multiplicity": {
+        "m.seed0000": 1
+      },
+      "answer_multiplicity_sha256": "00c90bb3e59578c00003c46674362ccdaa613e98a2d4b7d5e46ffdcaac7f145c",
+      "attempt_limit": 5,
+      "constraint_state": "complete",
+      "denied_before_dispatch": 0,
+      "direct_fallback_calls": 0,
+      "executed_relation_order": [
+        "rel.profession",
+        "rel.department",
+        "rel.nationality"
+      ],
+      "execution_query_counts": [
+        1,
+        4
+      ],
+      "lineage_shape_sha256": "fc446bccdf49bb00e12d1265e8f2111ff846473458025ca35399fe2296bacf14",
+      "path_candidate_count": 512,
+      "path_row_count": 512,
+      "planner_hint_source": "_FixtureStatisticsSparqlAdapter.statistics_for",
+      "planner_relation_order": [
+        "rel.profession",
+        "rel.department",
+        "rel.nationality"
+      ],
+      "reasoner_candidate_count": 512,
+      "request_attempts": [
+        {
+          "attempt_no": 1,
+          "failure_reason": null,
+          "outcome": "completed",
+          "query_sha256": "bf0a1a79f308d0e966bceeeaaabdf39737fba6ecfb4d0a9c1874ed561834bf30",
+          "request_id": "offline-sparql-0001",
+          "reservation_made": true,
+          "service": "sparql"
+        },
+        {
+          "attempt_no": 2,
+          "failure_reason": null,
+          "outcome": "completed",
+          "query_sha256": "bdb1061516a8a700e3120aa95a66de9ff07d785511e68456e5e1596e3260cf59",
+          "request_id": "offline-sparql-0002",
+          "reservation_made": true,
+          "service": "sparql"
+        },
+        {
+          "attempt_no": 3,
+          "failure_reason": null,
+          "outcome": "completed",
+          "query_sha256": "ed23a3bd3c9241fae26cdbac845168291908dc6705dd4d32aeae2df320ccf4e9",
+          "request_id": "offline-sparql-0003",
+          "reservation_made": true,
+          "service": "sparql"
+        },
+        {
+          "attempt_no": 4,
+          "failure_reason": null,
+          "outcome": "completed",
+          "query_sha256": "b9beef8bca6a9b9bec0f16772a149e9c4a1e8b11e876536dc3d522a52fdd9017",
+          "request_id": "offline-sparql-0004",
+          "reservation_made": true,
+          "service": "sparql"
+        },
+        {
+          "attempt_no": 5,
+          "failure_reason": null,
+          "outcome": "completed",
+          "query_sha256": "ebb701eb19297b4b967be2d70e402db90f760c3e2d448ef98c9feee1e1db8a0e",
+          "request_id": "offline-sparql-0005",
+          "reservation_made": true,
+          "service": "sparql"
+        }
+      ],
+      "reserved_sparql_attempts": 5,
+      "scenario_id": "stale_global_cap5",
+      "statistics_mode": "stale_global",
+      "terminal_action": "Stop",
+      "terminal_returned_rows": 102,
+      "terminal_returned_rows_by_relation": {
+        "rel.department": 1,
+        "rel.nationality": 1,
+        "rel.profession": 100
+      },
+      "trace_validation_errors": [
+        [],
+        []
+      ],
+      "transport_dispatches": 5
+    },
+    "static": {
+      "adaptive_replan_by_step": [],
+      "adaptive_replan_source": null,
+      "answer_count": 1,
+      "answer_ids_sha256": "0fbd196b8f4d3dccdbce00ed5fed0f4d02a7b16e50e1f9402bd48a7d76e6e7d6",
+      "answer_lineage": [
+        {
+          "answer_id": "m.seed0000",
+          "source_path_row_ids": [
+            "r-4e4c0e55dadf0de8a1ac2e9d"
+          ],
+          "source_query_count": 4,
+          "source_row_count": 4
+        }
+      ],
+      "answer_multiplicity": {
+        "m.seed0000": 1
+      },
+      "answer_multiplicity_sha256": "00c90bb3e59578c00003c46674362ccdaa613e98a2d4b7d5e46ffdcaac7f145c",
+      "attempt_limit": 5,
+      "constraint_state": "complete",
+      "denied_before_dispatch": 0,
+      "direct_fallback_calls": 0,
+      "executed_relation_order": [
+        "rel.profession",
+        "rel.nationality",
+        "rel.department"
+      ],
+      "execution_query_counts": [
+        1,
+        4
+      ],
+      "lineage_shape_sha256": "fc446bccdf49bb00e12d1265e8f2111ff846473458025ca35399fe2296bacf14",
+      "path_candidate_count": 512,
+      "path_row_count": 512,
+      "planner_hint_source": "none",
+      "planner_relation_order": [
+        "rel.profession",
+        "rel.nationality",
+        "rel.department"
+      ],
+      "reasoner_candidate_count": 512,
+      "request_attempts": [
+        {
+          "attempt_no": 1,
+          "failure_reason": null,
+          "outcome": "completed",
+          "query_sha256": "bf0a1a79f308d0e966bceeeaaabdf39737fba6ecfb4d0a9c1874ed561834bf30",
+          "request_id": "offline-sparql-0001",
+          "reservation_made": true,
+          "service": "sparql"
+        },
+        {
+          "attempt_no": 2,
+          "failure_reason": null,
+          "outcome": "completed",
+          "query_sha256": "bdb1061516a8a700e3120aa95a66de9ff07d785511e68456e5e1596e3260cf59",
+          "request_id": "offline-sparql-0002",
+          "reservation_made": true,
+          "service": "sparql"
+        },
+        {
+          "attempt_no": 3,
+          "failure_reason": null,
+          "outcome": "completed",
+          "query_sha256": "ed23a3bd3c9241fae26cdbac845168291908dc6705dd4d32aeae2df320ccf4e9",
+          "request_id": "offline-sparql-0003",
+          "reservation_made": true,
+          "service": "sparql"
+        },
+        {
+          "attempt_no": 4,
+          "failure_reason": null,
+          "outcome": "completed",
+          "query_sha256": "c4e4ebfb247c27d03c3cdd7fd1665ed94e47883858937c11470633cf50ddbc3f",
+          "request_id": "offline-sparql-0004",
+          "reservation_made": true,
+          "service": "sparql"
+        },
+        {
+          "attempt_no": 5,
+          "failure_reason": null,
+          "outcome": "completed",
+          "query_sha256": "0b1398411b0f3946dca168e1f6295c16251dfbb1be7049571d2b4619d069ba28",
+          "request_id": "offline-sparql-0005",
+          "reservation_made": true,
+          "service": "sparql"
+        }
+      ],
+      "reserved_sparql_attempts": 5,
+      "scenario_id": "static_cap5",
+      "statistics_mode": "static",
+      "terminal_action": "Stop",
+      "terminal_returned_rows": 102,
+      "terminal_returned_rows_by_relation": {
+        "rel.department": 1,
+        "rel.nationality": 1,
+        "rel.profession": 100
+      },
+      "trace_validation_errors": [
+        [],
+        []
+      ],
+      "transport_dispatches": 5
+    }
+  },
+  "schema": "cor-iterative-feedback.v1"
+}
