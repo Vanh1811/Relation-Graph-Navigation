@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>Above-bound CoR VALUES stress test</title>
+    <link rel="stylesheet" href="./relational-demo.css">
+  </head>
+  <body>
+    <header class="demo-header">
+      <a class="back-link" href="./index.html">← CWQ-50 research workspace</a>
+      <a class="back-link" href="./cor-budget.html">→ CoR budget integration</a>
+      <p class="eyebrow">Offline end-to-end architecture comparison</p>
+      <h1>Above-bound CoR VALUES stress test</h1>
+      <p class="lede">The real CoR answer loop evaluates 257 path candidates against two shared-answer constraints, under the same five-call request cap.</p>
+    </header>
+
+    <main class="demo-shell">
+      <section class="boundary" aria-labelledby="boundary-title">
+        <div class="boundary-mark" aria-hidden="true">SYNTHETIC</div>
+        <div>
+          <h2 id="boundary-title">Local fixture measurements only</h2>
+          <p>The fixed graph adds unrelated matching rows to the two terminal predicates. These counts measure JSON rows returned by the local mock transport, not remote graph scans, network transfer, latency, or billing. No cohort, labels, holdouts, or external services are used.</p>
+        </div>
+      </section>
+
+      <p id="stress-status" class="status" role="status">Loading above-bound CoR evidence…</p>
+      <div id="stress-error" class="error" role="alert" hidden></div>
+
+      <section aria-labelledby="comparison-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Same cap · complete answers</p>
+            <h2 id="comparison-title">Unbound fallback versus chunked VALUES</h2>
+          </div>
+          <span class="scope-pill">257 candidates · 256 rows per VALUES batch</span>
+        </div>
+        <div id="stress-summary" class="comparison-card"></div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Scenario</th>
+                <th>Budget cap</th>
+                <th>Reserved</th>
+                <th>Dispatches</th>
+                <th>Denied before dispatch</th>
+                <th>Terminal rows returned</th>
+                <th>Approved answer rows</th>
+                <th>Terminal action</th>
+              </tr>
+            </thead>
+            <tbody id="stress-results"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section aria-labelledby="trace-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Full per-execution traces</p>
+            <h2 id="trace-title">Load detailed evidence on demand</h2>
+          </div>
+          <span class="scope-pill">Path and terminal trace records</span>
+        </div>
+        <p>The complete trace file includes every returned synthetic row. It loads only when requested; the compact summary above is fetched first.</p>
+        <button id="load-stress-traces" type="button">Load full trace evidence</button>
+        <div id="stress-traces" class="scenario-grid" hidden></div>
+      </section>
+    </main>
+
+    <footer class="demo-footer">
+      <span>Reproduce with diagnostics/offline_cor_chunk_stress.py</span>
+      <span>Synthetic returned-row reductions do not establish benchmark gains</span>
+    </footer>
+    <script type="module" src="./cor-chunk-stress.mjs"></script>
+  </body>
+</html>

@@ -68,6 +68,8 @@ Open `/web/chunk-budget.html` to inspect a run-level request cap across one path
 
 Open `/web/cor-budget.html` to see the same shared request gate inside the repository's actual `CoRAgent.answer` loop. CoR receives all three path candidates before terminal constraints run. A cap of two stops during the first predicate's three one-row `VALUES` chunks and returns no answer; a cap of six completes the path and both predicates and preserves the unlimited fixture's `m.alice` result. Both traces reconcile reservations with physical local transport calls, and the denied query hash matches the executor's child evidence. This is synthetic control-flow evidence, not a CWQ accuracy or live endpoint result.
 
+Open `/web/cor-chunk-stress.html` for the above-bound end-to-end comparison. With 257 path candidates and the same five-call cap, chunked `VALUES` returns **328** local terminal rows versus **1,352** for the unbound fallback (**75.74% fewer**) while using **4 vs 3** mock transport calls. Both complete runs preserve the same **128** answer IDs and path lineage. At cap three, a later terminal request is denied before dispatch and CoR emits no answer. The page fetches compact summary data first and loads the complete trace record only on request; these counts are not endpoint scan, latency, cost, or accuracy results.
+
 ## Offline checks
 
 Run the focused suite from the repository root:
@@ -92,6 +94,8 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=research/cwq50-relational-execution \
 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=research/cwq50-relational-execution \
   python3 -m unittest discover -s research/cwq50-relational-execution/tests -p 'test_cor_request_budget.py' -q
 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=research/cwq50-relational-execution \
+  python3 -m unittest discover -s research/cwq50-relational-execution/tests -p 'test_cor_chunk_stress.py' -q
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=research/cwq50-relational-execution \
   python3 -m unittest discover -s research/cwq50-relational-execution/tests -p 'test_trace_contract.py' -q
 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=research/cwq50-relational-execution \
   python3 -m unittest discover -s research/cwq50-relational-execution/tests -p 'test_request_budget.py' -q
@@ -107,6 +111,8 @@ node --check research/cwq50-relational-execution/web/chunk-budget.mjs
 node --test research/cwq50-relational-execution/web/chunk_budget_smoke_test.mjs
 node --check research/cwq50-relational-execution/web/cor-budget.mjs
 node --test research/cwq50-relational-execution/web/cor_budget_smoke_test.mjs
+node --check research/cwq50-relational-execution/web/cor-chunk-stress.mjs
+node --test research/cwq50-relational-execution/web/cor_chunk_stress_smoke_test.mjs
 ```
 
 The integration harness imports the repository's actual `CoRAgent` class and runs its DFS answer loop. It replaces relation discovery, relation pruning, and model reasoning with deterministic fixture services; the configured `entity_search` adapter compiles the path and terminal constraints through the relational package. The CoR prefix stores typed path rows, and the terminal constraint-only plan joins against that seed. If the optional OpenAI or SPARQL client package is absent, import-only stubs fail if constructed. Tests also forbid socket connections. This verifies offline control flow and adapter contracts, not live backend integration.

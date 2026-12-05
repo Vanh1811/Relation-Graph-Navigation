@@ -105,7 +105,7 @@ This verifies control flow and typed joins on hand-authored and deterministicall
 
 ## Next authorized work
 
-Stress-test the integrated CoR path with a candidate binding table larger than the current VALUES bound. Compare chunked pushdown with the unbound fallback under the shared request budget; preserve answer IDs, multiplicity, provenance, and fail-closed completeness behavior, and report returned rows and dispatches separately. Keep every transport mocked and the frozen cohort unchanged.
+Measure sensitivity to candidate count and terminal-predicate decoy selectivity under a fixed request cap. Use the above-bound CoR comparison in `COR_RELATIONAL_CHUNK_STRESS.md` as the starting point; report where the additional chunk call is associated with fewer returned fixture rows while preserving answer IDs, multiplicity, provenance, and completeness. Keep all runs synthetic and do not treat the curve as remote cost or benchmark evidence.
 
 ## Shared request budget through the CoR answer loop
 
