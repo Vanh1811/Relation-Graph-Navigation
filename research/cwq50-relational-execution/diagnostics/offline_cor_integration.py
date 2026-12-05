@@ -83,11 +83,22 @@ class OfflineConstrainedCoRAgent(CoRAgent):
         binding_pushdown: bool = True,
         use_bound_statistics: bool = False,
         use_iterative_bound_statistics: bool = False,
+        max_iterative_bound_statistics_batches: int | None = None,
     ) -> None:
         if type(use_bound_statistics) is not bool:
             raise ValueError("use_bound_statistics must be a boolean")
         if type(use_iterative_bound_statistics) is not bool:
             raise ValueError("use_iterative_bound_statistics must be a boolean")
+        if max_iterative_bound_statistics_batches is not None and (
+            not isinstance(max_iterative_bound_statistics_batches, int)
+            or isinstance(max_iterative_bound_statistics_batches, bool)
+            or max_iterative_bound_statistics_batches < 0
+        ):
+            raise ValueError("max_iterative_bound_statistics_batches must be a non-negative integer or None")
+        if max_iterative_bound_statistics_batches is not None and (
+            not use_bound_statistics or not use_iterative_bound_statistics
+        ):
+            raise ValueError("an explicit feedback-batch limit requires bound and iterative statistics")
         self.fixture_adapter = adapter
         self.entity_names = dict(entity_names)
         self.run_id = run_id
@@ -95,6 +106,7 @@ class OfflineConstrainedCoRAgent(CoRAgent):
         self.binding_pushdown = binding_pushdown
         self.use_bound_statistics = use_bound_statistics
         self.use_iterative_bound_statistics = use_iterative_bound_statistics
+        self.max_iterative_bound_statistics_batches = max_iterative_bound_statistics_batches
         self.last_execution: CoRRelationalExecution | None = None
         self.executions: list[CoRRelationalExecution] = []
         self.execution_invocation = 0
@@ -163,6 +175,7 @@ class OfflineConstrainedCoRAgent(CoRAgent):
             binding_pushdown=self.binding_pushdown,
             use_bound_statistics=self.use_bound_statistics,
             use_iterative_bound_statistics=self.use_iterative_bound_statistics,
+            max_iterative_bound_statistics_batches=self.max_iterative_bound_statistics_batches,
         )
         current_calls = getattr(self.fixture_adapter, "calls", None)
         if calls_before is not None and current_calls is not None:

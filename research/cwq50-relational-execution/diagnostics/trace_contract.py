@@ -83,6 +83,11 @@ ADAPTIVE_REPLAN_STEP_FIELDS = {
     "output_rows_sha256",
     "state",
 }
+BOUNDED_ADAPTIVE_REPLAN_STEP_FIELDS = ADAPTIVE_REPLAN_STEP_FIELDS | {
+    "selection_source",
+    "ranked_remaining_atom_keys",
+    "ranking_source_step_index",
+}
 
 
 class TraceContractError(ValueError):
@@ -468,6 +473,7 @@ def _validate_candidate_selection(event: dict[str, Any]) -> None:
 
 def _validate_adaptive_replans(event: dict[str, Any]) -> None:
     """Validate each replan against the original typed constraint identities."""
+    bounded = "adaptive_feedback_batch_limit" in event
     steps = event.get("adaptive_replan_by_step")
     if not isinstance(steps, list) or not steps:
         raise TraceContractError("adaptive replan evidence must be a nonempty step list")
@@ -502,8 +508,12 @@ def _validate_adaptive_replans(event: dict[str, Any]) -> None:
     prior_output_digest: str | None = None
     selected_keys: list[str] = []
     selected_relations: list[str] = []
+    feedback_batch_step_indexes: list[int] = []
     for step_index, step in enumerate(steps):
-        if not isinstance(step, dict) or set(step) != ADAPTIVE_REPLAN_STEP_FIELDS:
+        expected_step_fields = (
+            BOUNDED_ADAPTIVE_REPLAN_STEP_FIELDS if bounded else ADAPTIVE_REPLAN_STEP_FIELDS
+        )
+        if not isinstance(step, dict) or set(step) != expected_step_fields:
             raise TraceContractError("adaptive replan step fields do not match the trace schema")
         if (
             not isinstance(step["step_index"], int)
@@ -528,6 +538,18 @@ def _validate_adaptive_replans(event: dict[str, Any]) -> None:
         candidate_keys: list[str] = []
         ranking: list[tuple[int, int, str]] = []
         selected_in_candidates: list[dict[str, Any]] = []
+        selection_source = step.get("selection_source") if bounded else None
+        ranked_remaining_keys = step.get("ranked_remaining_atom_keys") if bounded else None
+        ranking_source_step_index = step.get("ranking_source_step_index") if bounded else None
+        if bounded:
+            if selection_source not in {"path_conditioned", "fresh_feedback", "cached_order", "singleton"}:
+                raise TraceContractError("bounded adaptive selection source is unsupported")
+            if (
+                not isinstance(ranked_remaining_keys, list)
+                or any(not _is_sha256(key) for key in ranked_remaining_keys)
+                or len(ranked_remaining_keys) != len(candidates)
+            ):
+                raise TraceContractError("bounded adaptive ranking must list every remaining atom")
         for candidate in candidates:
             if not isinstance(candidate, dict) or set(candidate) != ADAPTIVE_REPLAN_CANDIDATE_FIELDS:
                 raise TraceContractError("adaptive replan candidate fields do not match the trace schema")
@@ -542,11 +564,10 @@ def _validate_adaptive_replans(event: dict[str, Any]) -> None:
             if atom_key not in remaining:
                 raise TraceContractError("adaptive replan reconsidered an already executed atom")
             if estimate is None:
-                if len(candidates) != 1:
+                if not bounded and len(candidates) != 1:
                     raise TraceContractError(
                         "a missing bound estimate is allowed only when one candidate remains"
                     )
-                # A single candidate cannot be reordered, so no estimator call is needed.
                 ranking.append((0, source_index, atom_key))
             else:
                 if not isinstance(estimate, int) or isinstance(estimate, bool) or estimate < 0:
@@ -560,12 +581,53 @@ def _validate_adaptive_replans(event: dict[str, Any]) -> None:
         expected_keys = sorted(remaining, key=lambda key: source_atoms[key][1])
         if candidate_keys != expected_keys:
             raise TraceContractError("adaptive replan must estimate every remaining atom in source order")
+        if bounded and set(ranked_remaining_keys) != set(candidate_keys):
+            raise TraceContractError("bounded adaptive ranking differs from its candidate set")
         if len(selected_in_candidates) != 1:
             raise TraceContractError("adaptive replan must select exactly one remaining atom")
         selected = selected_in_candidates[0]
-        expected_key = min(ranking)[2]
+        if bounded:
+            estimates = [candidate["bound_match_row_estimate"] for candidate in candidates]
+            if selection_source == "cached_order":
+                if any(estimate is not None for estimate in estimates):
+                    raise TraceContractError("cached ordering must not imply current-row estimates")
+                if not isinstance(ranking_source_step_index, int) or isinstance(ranking_source_step_index, bool):
+                    raise TraceContractError("cached ordering must identify its earlier ranking step")
+                if not 0 <= ranking_source_step_index < step_index:
+                    raise TraceContractError("cached ordering source must precede its execution step")
+                source_step = steps[ranking_source_step_index]
+                if source_step.get("selection_source") not in {"path_conditioned", "fresh_feedback"}:
+                    raise TraceContractError("cached order must refer to an observed ranking batch")
+                source_rank = source_step.get("ranked_remaining_atom_keys")
+                expected_cached_rank = [key for key in source_rank if key in remaining]
+                if ranked_remaining_keys != expected_cached_rank:
+                    raise TraceContractError("cached order diverges from its source ranking")
+                if len(feedback_batch_step_indexes) < event["adaptive_feedback_batch_limit"]:
+                    raise TraceContractError("cached order began before the feedback-batch limit was reached")
+            elif selection_source == "singleton":
+                if len(candidates) != 1 or estimates != [None]:
+                    raise TraceContractError("singleton selection must omit a pointless estimate")
+                if ranked_remaining_keys != candidate_keys or ranking_source_step_index is not None:
+                    raise TraceContractError("singleton ranking evidence is malformed")
+            else:
+                if any(estimate is None for estimate in estimates):
+                    raise TraceContractError("fresh ranked choices require complete candidate estimates")
+                if ranking_source_step_index != step_index:
+                    raise TraceContractError("fresh ranking must identify its current observed input")
+                if selection_source == "path_conditioned":
+                    if step_index != 0:
+                        raise TraceContractError("path-conditioned ranking is only valid at the first step")
+                elif selection_source == "fresh_feedback":
+                    if step_index == 0:
+                        raise TraceContractError("post-join feedback cannot occur before a constraint join")
+                    feedback_batch_step_indexes.append(step_index)
+                if ranked_remaining_keys[0] != min(ranking)[2]:
+                    raise TraceContractError("fresh ranking does not put the minimum estimated atom first")
+            expected_key = ranked_remaining_keys[0]
+        else:
+            expected_key = min(ranking)[2]
         if selected["atom_key"] != expected_key:
-            raise TraceContractError("adaptive selected atom is not the minimum bound-match estimate")
+            raise TraceContractError("adaptive selected atom does not match its evidenced ranking")
         if (
             step["selected_atom_key"] != selected["atom_key"]
             or step["selected_relation_id"] != selected["relation_id"]
@@ -590,6 +652,42 @@ def _validate_adaptive_replans(event: dict[str, Any]) -> None:
         raise TraceContractError("adaptive relation order does not match selected step evidence")
     if not _is_sha256(event.get("adaptive_execution_plan_sha256")):
         raise TraceContractError("adaptive execution plan must have a SHA-256 fingerprint")
+    if bounded:
+        if len(feedback_batch_step_indexes) != event.get("adaptive_feedback_batches_used"):
+            raise TraceContractError("feedback batch count differs from its observed feedback steps")
+        if feedback_batch_step_indexes != event.get("adaptive_feedback_batch_step_indexes"):
+            raise TraceContractError("feedback batch indexes differ from the observed feedback steps")
+        if len(feedback_batch_step_indexes) > event.get("adaptive_feedback_batch_limit"):
+            raise TraceContractError("adaptive execution exceeded its feedback-batch limit")
+
+
+def _validate_feedback_batch_budget(event: dict[str, Any]) -> None:
+    """Validate an explicit CoR feedback-batch cap, including zero-batch plans."""
+    limit = event.get("adaptive_feedback_batch_limit")
+    used = event.get("adaptive_feedback_batches_used")
+    indexes = event.get("adaptive_feedback_batch_step_indexes")
+    if not isinstance(limit, int) or isinstance(limit, bool) or limit < 0:
+        raise TraceContractError("feedback batch limit must be a non-negative integer")
+    if not isinstance(used, int) or isinstance(used, bool) or not 0 <= used <= limit:
+        raise TraceContractError("feedback batch count exceeds or conflicts with its limit")
+    if (
+        not isinstance(indexes, list)
+        or any(not isinstance(index, int) or isinstance(index, bool) or index < 1 for index in indexes)
+        or indexes != sorted(set(indexes))
+        or len(indexes) != used
+    ):
+        raise TraceContractError("feedback batch step indexes must be unique, sorted, and match the count")
+    if not _is_sha256(event.get("adaptive_execution_plan_sha256")):
+        raise TraceContractError("bounded execution plan must have a SHA-256 fingerprint")
+    if "adaptive_replan_by_step" not in event:
+        if used != 0 or indexes:
+            raise TraceContractError("feedback batches require adaptive step evidence")
+        if event.get("execution_relation_order") != event.get("relation_order"):
+            raise TraceContractError("zero-feedback execution order must match the selected plan")
+        if event.get("adaptive_execution_plan_sha256") != event.get("selected_plan_sha256"):
+            raise TraceContractError("zero-feedback execution plan differs from the selected plan")
+    elif limit == 0:
+        raise TraceContractError("zero-feedback execution must not contain adaptive replan steps")
 
 
 def _validate_relational_join_evidence(
@@ -1134,22 +1232,27 @@ class TraceRecorder:
                     _validate_candidate_selection(event)
                 except TraceContractError:
                     errors.append(f"event_{index}_candidate_selection_evidence_invalid")
-            if event["event_type"] == "plan_decision" and "adaptive_replan_by_step" in event:
+            if event["event_type"] == "plan_decision" and (
+                "adaptive_replan_by_step" in event or "adaptive_feedback_batch_limit" in event
+            ):
                 try:
-                    _validate_adaptive_replans(event)
-                    context = next(
-                        (item for item in self._events if item["event_type"] == "execution_context"),
-                        None,
-                    )
-                    first_step = event["adaptive_replan_by_step"][0]
-                    if (
-                        context is None
-                        or context.get("iterative_bound_statistics_used") is not True
-                        or context.get("path_seed_row_count") != first_step["input_row_count"]
-                        or context.get("path_seed_rows_sha256") != first_step["input_rows_sha256"]
-                        or context.get("path_seed_state") != "complete"
-                    ):
-                        raise TraceContractError("adaptive input does not match complete path evidence")
+                    if "adaptive_feedback_batch_limit" in event:
+                        _validate_feedback_batch_budget(event)
+                    if "adaptive_replan_by_step" in event:
+                        _validate_adaptive_replans(event)
+                        context = next(
+                            (item for item in self._events if item["event_type"] == "execution_context"),
+                            None,
+                        )
+                        first_step = event["adaptive_replan_by_step"][0]
+                        if (
+                            context is None
+                            or context.get("iterative_bound_statistics_used") is not True
+                            or context.get("path_seed_row_count") != first_step["input_row_count"]
+                            or context.get("path_seed_rows_sha256") != first_step["input_rows_sha256"]
+                            or context.get("path_seed_state") != "complete"
+                        ):
+                            raise TraceContractError("adaptive input does not match complete path evidence")
                 except (TraceContractError, IndexError, KeyError, TypeError):
                     errors.append(f"event_{index}_adaptive_replan_evidence_invalid")
         return errors

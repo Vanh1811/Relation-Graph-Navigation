@@ -255,7 +255,8 @@ def _execute_iterative_bound_constraints(
     binding_pushdown: bool,
     run_id: str,
     initial_bound_statistics: dict[str, AtomStatistics] | None = None,
-) -> tuple[ExecutionResult, list[dict[str, object]], tuple[str, ...]]:
+    max_feedback_batches: int | None = None,
+) -> tuple[ExecutionResult, list[dict[str, object]], tuple[str, ...], tuple[int, ...]]:
     """Replan remaining atoms from each completed, observed intermediate join."""
     if not any(callable(getattr(adapter, name, None)) for name in (
         "statistics_for_bound_many", "statistics_for_bound",
@@ -275,9 +276,29 @@ def _execute_iterative_bound_constraints(
     adaptive_steps: list[dict[str, object]] = []
     executed_atoms: list[RelationAtom] = []
     execution_events: list[dict[str, object]] = []
+    feedback_batch_step_indexes: list[int] = []
+    cached_ranked_keys: list[str] | None = None
+    cached_ranking_source_step: int | None = None
     final_segment: ExecutionResult | None = None
 
     for step_index in range(len(source_atoms)):
+        selection_source: str | None = None
+        ranking_source_step_index: int | None = None
+        if max_feedback_batches is not None:
+            if len(remaining) == 1:
+                selection_source = "singleton"
+            elif step_index == 0:
+                selection_source = "path_conditioned"
+                ranking_source_step_index = step_index
+            elif len(feedback_batch_step_indexes) < max_feedback_batches:
+                selection_source = "fresh_feedback"
+                ranking_source_step_index = step_index
+            else:
+                selection_source = "cached_order"
+                ranking_source_step_index = cached_ranking_source_step
+                if cached_ranked_keys is None or cached_ranking_source_step is None:
+                    raise CoRIntegrationError("bounded feedback has no ranked order to reuse")
+
         binding_rows = tuple(row.bindings for row in current_rows)
         estimates: dict[str, int] = {}
         distinct: dict[str, dict[str, int]] = {}
@@ -289,24 +310,25 @@ def _execute_iterative_bound_constraints(
             and initial_bound_statistics is not None
             and (atom_key := relation_atom_key(atom)) in initial_bound_statistics
         }
-        atoms_to_estimate = [
-            atom for atom in remaining
-            if relation_atom_key(atom) not in statistics_by_atom
-        ]
-        if atoms_to_estimate and len(remaining) > 1:
-            statistics_by_atom.update(_bound_statistics_for_atoms(
-                adapter,
-                atoms_to_estimate,
-                binding_rows=binding_rows,
-                binding_variables=(ANSWER_VARIABLE.name,),
-            ))
+        if selection_source != "cached_order":
+            atoms_to_estimate = [
+                atom for atom in remaining
+                if relation_atom_key(atom) not in statistics_by_atom
+            ]
+            if atoms_to_estimate and len(remaining) > 1:
+                statistics_by_atom.update(_bound_statistics_for_atoms(
+                    adapter,
+                    atoms_to_estimate,
+                    binding_rows=binding_rows,
+                    binding_variables=(ANSWER_VARIABLE.name,),
+                ))
         for atom in remaining:
             atom_key = relation_atom_key(atom)
             statistics = statistics_by_atom.get(atom_key)
             if statistics is None:
-                if len(remaining) != 1:
+                if len(remaining) != 1 and selection_source != "cached_order":
                     raise CoRIntegrationError("bound statistics are missing for a planner choice")
-                # There is no ranking decision to improve with a single candidate.
+                # Cached ordering does not claim these are current-row estimates.
                 estimates[atom_key] = 0
                 distinct[atom_key] = {}
                 frequencies[atom_key] = {}
@@ -320,14 +342,28 @@ def _execute_iterative_bound_constraints(
                     for variable, counts in statistics.value_frequencies_by_variable.items()
                 }
 
-        remaining_plan = RelationalPlan(root=_and_all(remaining), answer=ANSWER_VARIABLE)
-        decision = optimize_conjunction(
-            remaining_plan,
-            estimated_rows_by_atom=estimates,
-            distinct_counts_by_atom=distinct,
-            value_frequencies_by_atom=frequencies,
-        )
-        ranked_atoms = _flatten_atoms(decision.plan.root)
+        if selection_source == "cached_order":
+            remaining_keys = {relation_atom_key(atom) for atom in remaining}
+            ranked_keys = [key for key in cached_ranked_keys or () if key in remaining_keys]
+            if len(ranked_keys) != len(remaining_keys):
+                raise CoRIntegrationError("cached feedback order does not cover every remaining constraint")
+            atoms_by_key = {relation_atom_key(atom): atom for atom in remaining}
+            ranked_atoms = [atoms_by_key[key] for key in ranked_keys]
+        else:
+            remaining_plan = RelationalPlan(root=_and_all(remaining), answer=ANSWER_VARIABLE)
+            decision = optimize_conjunction(
+                remaining_plan,
+                estimated_rows_by_atom=estimates,
+                distinct_counts_by_atom=distinct,
+                value_frequencies_by_atom=frequencies,
+            )
+            ranked_atoms = _flatten_atoms(decision.plan.root)
+            ranked_keys = [relation_atom_key(atom) for atom in ranked_atoms]
+            if selection_source in {"path_conditioned", "fresh_feedback"}:
+                cached_ranked_keys = list(ranked_keys)
+                cached_ranking_source_step = step_index
+            if selection_source == "fresh_feedback":
+                feedback_batch_step_indexes.append(step_index)
         selected_atom = ranked_atoms[0]
         selected_key = relation_atom_key(selected_atom)
         candidates = [
@@ -355,8 +391,7 @@ def _execute_iterative_bound_constraints(
             initial_variable=ANSWER_VARIABLE.name,
             initial_state=current_state,
         )
-        adaptive_steps.append(
-            {
+        adaptive_step: dict[str, object] = {
                 "step_index": step_index,
                 "input_row_count": len(current_rows),
                 "input_rows_sha256": _row_set_sha256(current_rows),
@@ -367,7 +402,13 @@ def _execute_iterative_bound_constraints(
                 "output_rows_sha256": _row_set_sha256(segment.rows),
                 "state": segment.state.value,
             }
-        )
+        if max_feedback_batches is not None:
+            adaptive_step.update(
+                selection_source=selection_source,
+                ranked_remaining_atom_keys=ranked_keys,
+                ranking_source_step_index=ranking_source_step_index,
+            )
+        adaptive_steps.append(adaptive_step)
         executed_atoms.append(selected_atom)
         execution_events.extend(
             event for event in segment.events if event.get("event_type") != "terminal_selection"
@@ -397,7 +438,12 @@ def _execute_iterative_bound_constraints(
         emitted_answers=final_segment.emitted_answers,
         events=tuple(execution_events),
     )
-    return combined_result, adaptive_steps, tuple(atom.relation_id for atom in executed_atoms)
+    return (
+        combined_result,
+        adaptive_steps,
+        tuple(atom.relation_id for atom in executed_atoms),
+        tuple(feedback_batch_step_indexes),
+    )
 
 
 def execute_cor_constraints(
@@ -411,6 +457,7 @@ def execute_cor_constraints(
     binding_pushdown: bool = True,
     use_bound_statistics: bool = False,
     use_iterative_bound_statistics: bool = False,
+    max_iterative_bound_statistics_batches: int | None = None,
 ) -> CoRRelationalExecution:
     """Execute a CoR path and its answer constraints, with a complete trace.
 
@@ -423,7 +470,10 @@ def execute_cor_constraints(
     optional ``statistics_for_bound_many`` hook can estimate a whole candidate
     set in one adapter pass; the per-atom hook remains the fallback.
     ``use_iterative_bound_statistics`` replans remaining atoms from each
-    completed join's actual typed rows.
+    completed join's actual typed rows. An explicit
+    ``max_iterative_bound_statistics_batches`` caps post-join estimator passes;
+    cached ranked atoms execute in order after the cap is reached. ``None``
+    retains the established unlimited opt-in behavior.
     """
     if not isinstance(run_id, str) or not run_id.strip():
         raise ValueError("run_id must be a non-empty string")
@@ -431,6 +481,16 @@ def execute_cor_constraints(
         raise ValueError("use_bound_statistics must be a boolean")
     if type(use_iterative_bound_statistics) is not bool:
         raise ValueError("use_iterative_bound_statistics must be a boolean")
+    if max_iterative_bound_statistics_batches is not None and (
+        not isinstance(max_iterative_bound_statistics_batches, int)
+        or isinstance(max_iterative_bound_statistics_batches, bool)
+        or max_iterative_bound_statistics_batches < 0
+    ):
+        raise ValueError("max_iterative_bound_statistics_batches must be a non-negative integer or None")
+    if max_iterative_bound_statistics_batches is not None and (
+        not use_bound_statistics or not use_iterative_bound_statistics
+    ):
+        raise ValueError("an explicit feedback-batch limit requires bound and iterative statistics")
 
     checked_constraints = tuple(answer_constraints)
     source_plan = compile_cor_path(topic_entity, relation_chain)
@@ -546,6 +606,7 @@ def execute_cor_constraints(
     snapshot_consistent: bool | None = None
     adaptive_replan_steps: list[dict[str, object]] = []
     executed_relation_order: tuple[str, ...] = ()
+    adaptive_feedback_batch_step_indexes: tuple[int, ...] = ()
     iterative_replan_used = False
     if path_seed is not None:
         expected_relation_ids = tuple(relation.id for relation in relation_chain)
@@ -561,10 +622,11 @@ def execute_cor_constraints(
             initial_state = CompletenessState.FAILED
         if (
             use_iterative_bound_statistics
+            and max_iterative_bound_statistics_batches != 0
             and checked_constraints
             and initial_state == CompletenessState.COMPLETE
         ):
-            constrained_result, adaptive_replan_steps, executed_relation_order = (
+            constrained_result, adaptive_replan_steps, executed_relation_order, adaptive_feedback_batch_step_indexes = (
                 _execute_iterative_bound_constraints(
                     adapter,
                     checked_constraints,
@@ -575,6 +637,7 @@ def execute_cor_constraints(
                     initial_bound_statistics=(
                         bound_statistics_by_atom if bound_statistics_used else None
                     ),
+                    max_feedback_batches=max_iterative_bound_statistics_batches,
                 )
             )
             iterative_replan_used = True
@@ -592,11 +655,12 @@ def execute_cor_constraints(
     else:
         if (
             use_iterative_bound_statistics
+            and max_iterative_bound_statistics_batches != 0
             and checked_constraints
             and path_result is not None
             and path_result.state == CompletenessState.COMPLETE
         ):
-            constrained_result, adaptive_replan_steps, executed_relation_order = (
+            constrained_result, adaptive_replan_steps, executed_relation_order, adaptive_feedback_batch_step_indexes = (
                 _execute_iterative_bound_constraints(
                     adapter,
                     checked_constraints,
@@ -607,6 +671,7 @@ def execute_cor_constraints(
                     initial_bound_statistics=(
                         bound_statistics_by_atom if bound_statistics_used else None
                     ),
+                    max_feedback_batches=max_iterative_bound_statistics_batches,
                 )
             )
             iterative_replan_used = True
@@ -649,6 +714,8 @@ def execute_cor_constraints(
         "use_bound_statistics": use_bound_statistics,
         "use_iterative_bound_statistics": use_iterative_bound_statistics,
     }
+    if max_iterative_bound_statistics_batches is not None:
+        config_payload["max_iterative_bound_statistics_batches"] = max_iterative_bound_statistics_batches
     config_hash = hashlib.sha256(
         json.dumps(config_payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
     ).hexdigest()
@@ -725,6 +792,17 @@ def execute_cor_constraints(
             execution_relation_order=list(executed_relation_order),
             adaptive_execution_plan_sha256=constrained_result.plan_sha256,
         )
+    if max_iterative_bound_statistics_batches is not None:
+        plan_event.update(
+            adaptive_feedback_batch_limit=max_iterative_bound_statistics_batches,
+            adaptive_feedback_batches_used=len(adaptive_feedback_batch_step_indexes),
+            adaptive_feedback_batch_step_indexes=list(adaptive_feedback_batch_step_indexes),
+        )
+        if not iterative_replan_used:
+            plan_event.update(
+                execution_relation_order=list(decision.planned_relation_ids),
+                adaptive_execution_plan_sha256=constrained_result.plan_sha256,
+            )
     trace.emit("plan_decision", **plan_event)
     append_execution_events(constrained_result, trace)
     current_request_attempts = getattr(adapter, "request_attempts", ())

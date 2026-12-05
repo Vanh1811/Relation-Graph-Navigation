@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>CoR feedback batch budget</title>
+    <link rel="stylesheet" href="./relational-demo.css">
+    <style>
+      .table-wrap { overflow-x: auto; border: 1px solid #dce4ed; border-radius: 12px; background: #fff; }
+      table { width: 100%; border-collapse: collapse; min-width: 880px; }
+      th, td { padding: 12px 14px; border-bottom: 1px solid #e6ebf1; text-align: left; vertical-align: top; }
+      th { color: #40566b; background: #f1f5f9; font-size: .8rem; }
+      td { color: #263b50; font-variant-numeric: tabular-nums; }
+      tr:last-child td { border-bottom: 0; }
+      .callout { padding: 20px; border-left: 4px solid #29856b; border-radius: 10px; background: #effaf5; line-height: 1.6; }
+      .controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 18px 0; }
+      button, .download-link { padding: 10px 14px; border: 1px solid #315d7a; border-radius: 8px; color: #fff; background: #315d7a; font: inherit; font-weight: 700; text-decoration: none; cursor: pointer; }
+      .download-link { color: #315d7a; background: #fff; }
+      .note { color: #53667b; line-height: 1.55; }
+    </style>
+  </head>
+  <body>
+    <header class="demo-header">
+      <a class="back-link" href="./cor-four-constraint-feedback.html">← Four-constraint feedback</a>
+      <p class="eyebrow">Offline architecture experiment · bounded replanning</p>
+      <h1>Does the second feedback batch pay for itself?</h1>
+      <p class="lede">The same 60 overlap fixtures compare zero, one, and two post-join estimator batches through the offline CoR path.</p>
+    </header>
+
+    <main class="demo-shell">
+      <section class="boundary" aria-labelledby="scope-title">
+        <div class="boundary-mark" aria-hidden="true">SYNTHETIC</div>
+        <div>
+          <h2 id="scope-title">60 fixtures · 512 path candidates · 4 constraints</h2>
+          <p>Each schedule shares the same fixed-margin graph and six-call cap. No CWQ, Fresh50, gold labels, holdouts, OpenAI, or live SPARQL are used.</p>
+        </div>
+      </section>
+
+      <p id="batch-status" class="status" role="status">Loading batch-budget evidence…</p>
+      <div id="batch-error" class="error" role="alert" hidden></div>
+
+      <section aria-labelledby="results-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Answer, multiplicity, and lineage digests match</p>
+            <h2 id="results-title">Returned rows saved per feedback budget</h2>
+          </div>
+          <span class="scope-pill">Two feedback batches maximum</span>
+        </div>
+        <div id="batch-callout" class="callout"></div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Overlap mode</th>
+                <th>Zero → one batch<br>wins / ties / regressions; mean saved</th>
+                <th>Zero → two batches<br>wins / ties / regressions; mean saved</th>
+                <th>Increment from second batch<br>wins / ties / regressions; mean saved</th>
+              </tr>
+            </thead>
+            <tbody id="batch-results"></tbody>
+          </table>
+        </div>
+        <p class="note">Estimator passes are 2, 3, and 4 for limits zero, one, and two. The second feedback batch adds one local scan over the fixture triples. These are local work counts, not remote endpoint costs.</p>
+      </section>
+
+      <section aria-labelledby="traces-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Seed 00 from all three overlap modes</p>
+            <h2 id="traces-title">Inspect bounded execution evidence</h2>
+          </div>
+          <span class="scope-pill">Compressed full traces</span>
+        </div>
+        <div class="controls">
+          <button id="verify-batch-traces" type="button">Verify representative trace archive</button>
+          <a class="download-link" href="./cor-feedback-batch-budget-traces.v1.json.gz" download>Download compressed traces</a>
+          <span id="batch-trace-status" class="status" role="status">Full traces load only when requested.</span>
+        </div>
+      </section>
+
+      <p><a href="../reports/COR_FEEDBACK_BATCH_BUDGET.md">Read the full method, results, reproduction steps, and limitations.</a></p>
+    </main>
+
+    <footer class="demo-footer">
+      <span>Reproduce with diagnostics/offline_cor_feedback_batch_budget.py</span>
+      <span>Synthetic local work does not establish benchmark or endpoint-cost gains</span>
+    </footer>
+    <script type="module" src="./cor-feedback-batch-budget.mjs"></script>
+  </body>
+</html>

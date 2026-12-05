@@ -82,6 +82,8 @@ Open `/web/cor-four-constraint-feedback.html` to see two adaptive decisions over
 
 The [seeded overlap robustness report](reports/COR_FEEDBACK_OVERLAP_ROBUSTNESS.md) runs the actual offline CoR path on **60** fixed-margin four-filter fixtures. Exact iterative feedback saved rows in **18**, tied in **42**, and regressed in none; the gain frequency varies sharply by constructed overlap regime. Each run uses six calls and preserves answer/provenance digests, while iterative estimation adds two local graph passes. The report links reproducible summary data and representative complete traces; it does not claim a CWQ gain or model real-graph overlap probabilities.
 
+The [feedback batch-budget report](reports/COR_FEEDBACK_BATCH_BUDGET.md) compares zero, one, and two post-join estimator batches on those same 60 fixtures. The second batch changes row work in **4/60** cases and saves one row in each, while adding one extra local estimator pass. The prior unlimited opt-in remains available; the report and `/web/cor-feedback-batch-budget.html` provide the capped trace evidence and reproduction command.
+
 Reproduce the seeded robustness summary and representative full traces from `research/cwq50-relational-execution` using fresh output paths:
 
 ```sh

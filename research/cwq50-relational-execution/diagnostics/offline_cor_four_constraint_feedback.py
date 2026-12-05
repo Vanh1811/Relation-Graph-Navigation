@@ -187,7 +187,15 @@ def _run_one(
     attempt_limit: int = COMPLETE_CALL_CAP,
     member_sets: dict[str, set[int]] | None = None,
 ) -> tuple[dict[str, Any], list[list[dict[str, Any]]]]:
-    supported = {"static", "path_conditioned", "iterative_feedback", "biased_feedback"}
+    supported = {
+        "static",
+        "path_conditioned",
+        "iterative_feedback",
+        "biased_feedback",
+        "iterative_feedback_cap0",
+        "iterative_feedback_cap1",
+        "iterative_feedback_cap2",
+    }
     if (profile not in PATTERNS and member_sets is None) or strategy not in supported:
         raise ValueError("unsupported profile or four-constraint strategy")
     triples, constraints, names, members = (
@@ -225,7 +233,16 @@ def _run_one(
     else:
         adapter_type = RelationalSparqlAdapter
     adapter = adapter_type(backend, **adapter_options)
-    iterative = strategy in {"iterative_feedback", "biased_feedback"}
+    bounded_batch_limits = {
+        "iterative_feedback_cap0": 0,
+        "iterative_feedback_cap1": 1,
+        "iterative_feedback_cap2": 2,
+    }
+    iterative = strategy in {
+        "iterative_feedback",
+        "biased_feedback",
+        *bounded_batch_limits,
+    }
     agent = OfflineConstrainedCoRAgent(
         adapter=adapter,
         entity_names=names,
@@ -234,6 +251,7 @@ def _run_one(
         binding_pushdown=True,
         use_bound_statistics=uses_statistics,
         use_iterative_bound_statistics=iterative,
+        max_iterative_bound_statistics_batches=bounded_batch_limits.get(strategy),
     )
     with patch.object(
         socket,
@@ -338,6 +356,9 @@ def _run_one(
         "trace_events_sha256": _digest(traces),
         "trace_validation_errors": trace_errors,
         "adaptive_replan_by_step": plan_event.get("adaptive_replan_by_step", []),
+        "adaptive_feedback_batch_limit": plan_event.get("adaptive_feedback_batch_limit"),
+        "adaptive_feedback_batches_used": plan_event.get("adaptive_feedback_batches_used"),
+        "adaptive_feedback_batch_step_indexes": plan_event.get("adaptive_feedback_batch_step_indexes", []),
         "estimator_graph_passes": counting_graph.statistics_calls,
         "estimator_triple_visits": counting_graph.triple_visits,
         "estimator_atom_predicate_checks": counting_graph.atom_predicate_checks,
