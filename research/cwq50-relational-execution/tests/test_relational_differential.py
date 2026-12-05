@@ -7,8 +7,10 @@ from datetime import datetime, timezone
 import random
 import unittest
 
+from chain_of_relations.schema import Entity, Relation
 from diagnostics.trace_contract import TraceRecorder
-from relational.bindings import BindingValue, CompletenessState, ValueKind
+from integrations.cor_relational import compile_cor_path, execute_cor_constraints
+from relational.bindings import BindingRow, BindingValue, CompletenessState, QueryResponse, ValueKind
 from relational.executor import RelationalExecutor
 from relational.memory_adapter import InMemoryGraphAdapter, Triple
 from relational.plan import And, Direction, PlanNode, RelationAtom, RelationalPlan, Variable
@@ -129,6 +131,55 @@ def _fixture(shape: str, width: int, seed: int) -> tuple[RelationalPlan, tuple[T
     return RelationalPlan(_left_deep(atoms), answer), tuple(triples)
 
 
+def _seeded_path_case(
+    directions: tuple[bool, ...], seed: int,
+) -> tuple[Entity, tuple[Relation, ...], tuple[RelationAtom, ...], tuple[Triple, ...]]:
+    """Build a mixed-direction CoR path plus URI and typed-literal filters."""
+    rng = random.Random(seed)
+    root = Entity(id="m.root", name="Root")
+    nodes = (root.id, *ENTITIES)
+    path_nodes = [root.id, *(rng.choice(ENTITIES) for _ in directions)]
+    relation_chain = tuple(
+        Relation(id=f"rel.seed-path-{index}", score=1.0, left=forward)
+        for index, forward in enumerate(directions)
+    )
+    triples: list[Triple] = []
+    for index, relation in enumerate(relation_chain):
+        previous, following = path_nodes[index:index + 2]
+        subject, object_id = (previous, following) if relation.left else (following, previous)
+        triples.append(Triple(uri(subject), relation.id, uri(object_id)))
+        for _ in range(9):
+            if rng.random() < 0.34:
+                triples.append(Triple(
+                    uri(rng.choice(nodes)),
+                    relation.id,
+                    uri(rng.choice(ENTITIES)),
+                ))
+
+    answer = Variable("answer", ValueKind.URI)
+    rank_seven = BindingValue.literal("7", datatype=XSD_INTEGER)
+    ranks = (
+        rank_seven,
+        BindingValue.literal("7", datatype=XSD_STRING),
+        BindingValue.literal("8", datatype=XSD_INTEGER),
+    )
+    for entity in ENTITIES:
+        category = "m.allowed" if rng.random() < 0.55 else "m.rejected"
+        triples.append(Triple(uri(entity), "rel.seed-category", uri(category)))
+        triples.append(Triple(uri(entity), "rel.seed-rank", rng.choice(ranks)))
+    terminal_id = path_nodes[-1]
+    triples.extend((
+        Triple(uri(terminal_id), "rel.seed-category", uri("m.allowed")),
+        Triple(uri(terminal_id), "rel.seed-rank", rank_seven),
+        triples[0],  # input duplicates must not create duplicate graph rows
+    ))
+    constraints = (
+        RelationAtom(answer, "rel.seed-category", uri("m.allowed")),
+        RelationAtom(answer, "rel.seed-rank", rank_seven),
+    )
+    return root, relation_chain, constraints, tuple(triples)
+
+
 def _value_identity(value: BindingValue) -> tuple[str, str, str | None, str | None]:
     return (value.kind.value, value.value, value.datatype, value.language)
 
@@ -236,6 +287,151 @@ class RelationalDifferentialTests(unittest.TestCase):
                             event.get("elimination_evidence", {}).get("schema") == "relational-join-evidence.v1"
                             for event in merge_events
                         ))
+
+    def test_seeded_cor_execution_matches_full_path_oracle_for_every_direction_pattern(self):
+        case_count = 0
+        for depth in (1, 2, 3):
+            for mask in range(1 << depth):
+                directions = tuple(bool(mask & (1 << index)) for index in range(depth))
+                seed = 8400 + depth * 100 + mask
+                with self.subTest(depth=depth, directions=directions, seed=seed):
+                    root, chain, constraints, triples = _seeded_path_case(directions, seed)
+                    adapter = InMemoryGraphAdapter(triples)
+                    path_execution = execute_cor_constraints(
+                        root,
+                        chain,
+                        (),
+                        adapter,
+                        run_id=f"seed-oracle-prefix-{seed}",
+                    )
+                    seeded = execute_cor_constraints(
+                        root,
+                        chain,
+                        constraints,
+                        adapter,
+                        run_id=f"seed-oracle-terminal-{seed}",
+                        path_seed=path_execution.path_seed,
+                    )
+                    full_plan = compile_cor_path(root, chain, answer_constraints=constraints)
+                    full_execution = RelationalExecutor(
+                        InMemoryGraphAdapter(triples),
+                        execution_id=f"seed-oracle-full-{seed}",
+                    ).execute(full_plan)
+                    oracle_rows = _exhaustive_rows(full_plan, triples)
+                    expected = Counter(_row_signature(row) for row in oracle_rows)
+
+                    self.assertEqual(path_execution.path_result.state, CompletenessState.COMPLETE)
+                    self.assertEqual(seeded.constrained_result.state, CompletenessState.COMPLETE)
+                    self.assertEqual(full_execution.state, CompletenessState.COMPLETE)
+                    self.assertGreater(len(path_execution.path_result.rows), 0)
+                    self.assertEqual(
+                        Counter(_row_signature(row.bindings) for row in seeded.constrained_result.rows),
+                        expected,
+                    )
+                    self.assertEqual(
+                        Counter(_row_signature(row.bindings) for row in full_execution.rows),
+                        expected,
+                    )
+                    self.assertEqual(
+                        Counter(seeded.constrained_result.emitted_ids),
+                        Counter(full_execution.emitted_ids),
+                    )
+                    self.assertEqual(len(adapter.calls), depth + len(constraints))
+                    context = next(
+                        event for event in seeded.trace.events
+                        if event["event_type"] == "execution_context"
+                    )
+                    self.assertTrue(context["path_seed_reused"])
+                    self.assertEqual(context["total_adapter_query_count"], len(constraints))
+
+                    path_variables = set(compile_cor_path(root, chain).variables)
+                    seed_by_bindings = {
+                        _row_signature({name: value for name, value in row.bindings.items() if name in path_variables}): row
+                        for row in path_execution.path_result.rows
+                    }
+                    for row in seeded.constrained_result.rows:
+                        path_signature = _row_signature({
+                            name: value for name, value in row.bindings.items() if name in path_variables
+                        })
+                        source = seed_by_bindings[path_signature]
+                        self.assertTrue(set(source.source_query_ids).issubset(row.source_query_ids))
+                        self.assertTrue(set(source.source_row_ids).issubset(row.source_row_ids))
+
+                    seed_merge = [
+                        event for event in seeded.constrained_result.events
+                        if event["event_type"] == "branch_merge"
+                    ][-1]
+                    self.assertEqual(seed_merge["join_keys"], ["answer"])
+                    merge_input_row_ids = {
+                        row["row_id"]
+                        for rows in seed_merge["input_rows"].values()
+                        for row in rows
+                    }
+                    self.assertTrue({row.row_id for row in path_execution.path_result.rows}.issubset(merge_input_row_ids))
+                    self.assertEqual(path_execution.trace.validate(), [])
+                    self.assertEqual(seeded.trace.validate(), [])
+                    case_count += 1
+
+        self.assertEqual(case_count, 14)
+
+    def test_seeded_complete_empty_and_truncated_results_remain_distinct(self):
+        answer = Variable("answer", ValueKind.URI)
+        path_plan = RelationalPlan(
+            RelationAtom(uri("m.root"), "rel.seed-path", answer),
+            answer,
+        )
+        constraint_plan = RelationalPlan(
+            RelationAtom(answer, "rel.seed-approved", uri("m.yes")),
+            answer,
+        )
+        triples = (
+            Triple(uri("m.root"), "rel.seed-path", uri("m.a-path-answer")),
+            Triple(uri("m.other"), "rel.seed-approved", uri("m.yes")),
+        )
+        complete_graph = InMemoryGraphAdapter(triples)
+        path_result = RelationalExecutor(complete_graph, execution_id="seed-empty-path").execute(path_plan)
+        complete_empty = RelationalExecutor(complete_graph, execution_id="seed-complete-empty").execute(
+            constraint_plan,
+            initial_rows=path_result.rows,
+            initial_variable="answer",
+        )
+
+        class TruncatedConstraintAdapter:
+            def __init__(self):
+                self.graph = InMemoryGraphAdapter((
+                    triples[0],
+                    Triple(uri("m.a-path-answer"), "rel.seed-approved", uri("m.yes")),
+                    Triple(uri("m.other"), "rel.seed-approved", uri("m.yes")),
+                ))
+                self.calls: list[str] = []
+
+            def query(self, atom, *, query_id):
+                self.calls.append(atom.relation_id)
+                response = self.graph.query(atom, query_id=query_id)
+                if atom.relation_id == "rel.seed-approved":
+                    return QueryResponse(
+                        rows=response.rows[:1],
+                        state=CompletenessState.TRUNCATED,
+                        reported_row_count=response.reported_row_count,
+                        row_limit=1,
+                    )
+                return response
+
+        capped = TruncatedConstraintAdapter()
+        capped_path = RelationalExecutor(capped, execution_id="seed-capped-path").execute(path_plan)
+        truncated = RelationalExecutor(capped, execution_id="seed-capped-terminal").execute(
+            constraint_plan,
+            initial_rows=capped_path.rows,
+            initial_variable="answer",
+        )
+
+        self.assertEqual(complete_empty.state, CompletenessState.COMPLETE)
+        self.assertEqual(complete_empty.observed_answers, ())
+        self.assertEqual(complete_empty.emitted_ids, ())
+        self.assertEqual(truncated.state, CompletenessState.TRUNCATED)
+        self.assertEqual(truncated.observed_answers[0].value, uri("m.a-path-answer"))
+        self.assertEqual(truncated.emitted_ids, ())
+        self.assertEqual(capped.calls, ["rel.seed-path", "rel.seed-approved"])
 
 
 if __name__ == "__main__":
