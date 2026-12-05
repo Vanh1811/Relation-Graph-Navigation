@@ -15,6 +15,7 @@ from diagnostics.offline_cor_integration import (
     _uri,
     _cor_agent_module,
     build_synthetic_run,
+    build_synthetic_three_hop_run,
     run_synthetic_demo,
 )
 from integrations.cor_relational import CoRIntegrationError, compile_cor_path, execute_cor_constraints
@@ -332,6 +333,29 @@ class CoRRelationalIntegrationTests(unittest.TestCase):
         self.assertEqual(eager_counts, [4, 6])
         self.assertEqual(sum(eager_counts), 10)
 
+    def test_three_hop_cor_path_defers_predicates_and_preserves_terminal_id(self):
+        create_connection, socket_connect = _network_forbidden()
+        with create_connection, socket_connect:
+            run = build_synthetic_three_hop_run()
+
+        self.assertEqual(run.answer["action"], "Stop")
+        self.assertEqual(run.answer["results"], [{"id": "m.city1", "name": "City One"}])
+        self.assertEqual(
+            run.agent.reasoning_candidate_history,
+            [
+                ["Alice Example", "Blair Example"],
+                ["Manager One", "Manager Two"],
+                ["City One", "City Two"],
+            ],
+        )
+        self.assertEqual(run.agent.execution_query_counts, [1, 2, 3, 8])
+        self.assertEqual(len(run.agent.executions), 4)
+        self.assertEqual(
+            [item["terminal_constraints_applied"] for item in run.answer["relational_execution"]["executions"]],
+            [False, False, False, True],
+        )
+        self.assertTrue(all(not item.trace.validate() for item in run.agent.executions))
+
     def test_incomplete_terminal_constraints_suppress_final_answers(self):
         triples = (
             Triple(_uri("m.alice"), "rel.employer", _uri("m.acme")),
@@ -548,6 +572,14 @@ class CoRRelationalIntegrationTests(unittest.TestCase):
         self.assertEqual(query_comparison["eager_constraints_on_each_prefix"]["query_calls_total"], 10)
         self.assertEqual(query_comparison["query_calls_avoided"], 1)
         self.assertEqual(record["coR_control_flow_calls"]["terminal_constraint_execution"], 1)
+        three_hop = record["three_hop_query_cost_comparison"]
+        self.assertEqual(three_hop["terminal_only"]["query_calls_by_cor_execution"], [1, 2, 3, 8])
+        self.assertEqual(three_hop["terminal_only"]["query_calls_total"], 14)
+        self.assertEqual(three_hop["eager_constraints_at_each_prefix"]["query_calls_by_prefix"], [4, 6, 8])
+        self.assertEqual(three_hop["eager_constraints_at_each_prefix"]["query_calls_total"], 18)
+        self.assertEqual(three_hop["query_calls_avoided"], 4)
+        self.assertEqual(three_hop["terminal_only"]["answer_ids"], ["m.city1"])
+        self.assertTrue(all(not item["trace_validation_errors"] for item in three_hop["execution_history"]))
         self.assertEqual(
             [event["event_type"] for event in record["trace"]],
             [

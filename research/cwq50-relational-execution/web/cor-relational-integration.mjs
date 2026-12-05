@@ -76,6 +76,26 @@ export function summarizeIntegration(record) {
   ) {
     throw new TypeError("A changed terminal path snapshot must suppress the CoR answer");
   }
+  const threeHop = record.three_hop_query_cost_comparison;
+  const threeHopDeferred = threeHop?.terminal_only;
+  const threeHopEager = threeHop?.eager_constraints_at_each_prefix;
+  if (
+    !Array.isArray(threeHopDeferred?.query_calls_by_cor_execution) ||
+    threeHopDeferred.query_calls_by_cor_execution.join(",") !== "1,2,3,8" ||
+    threeHopDeferred.query_calls_total !== 14 ||
+    !Array.isArray(threeHopEager?.query_calls_by_prefix) || threeHopEager.query_calls_by_prefix.join(",") !== "4,6,8" ||
+    threeHopEager.query_calls_total !== 18 || threeHop.query_calls_avoided !== 4 ||
+    JSON.stringify(threeHopDeferred.answer_ids) !== JSON.stringify(threeHopEager.answer_ids) ||
+    threeHopDeferred.answer_ids.join(",") !== "m.city1" ||
+    !Array.isArray(threeHop.execution_history) || threeHop.execution_history.length !== 4 ||
+    threeHop.execution_history.some((item, index) =>
+      item.terminal_constraints_applied !== (index === 3) ||
+      !Array.isArray(item.trace_validation_errors) || item.trace_validation_errors.length ||
+      item.trace.filter((event) => event.event_type === "query_completed").length !== [1, 2, 3, 8][index]
+    )
+  ) {
+    throw new TypeError("Three-hop query comparison or per-prefix execution evidence is inconsistent");
+  }
   const incomplete = record.incomplete_control;
   if (
     incomplete?.execution_state !== "truncated" ||
@@ -176,6 +196,10 @@ export function summarizeIntegration(record) {
     twoHopEagerQueries: eagerQueries.query_calls_total,
     twoHopQueryReductionFraction: queryComparison.query_call_reduction_fraction,
     twoHopAnswerIds: deferredQueries.answer_ids,
+    threeHopDeferredQueries: threeHopDeferred.query_calls_total,
+    threeHopEagerQueries: threeHopEager.query_calls_total,
+    threeHopQueryReductionFraction: threeHop.query_call_reduction_fraction,
+    threeHopAnswerIds: threeHopDeferred.answer_ids,
     snapshotPathCandidateCount: snapshot.reasoner_path_ids.length,
     snapshotTerminalCandidateCount: snapshot.terminal_recheck_path_ids.length,
     state: record.constrained_execution.state,
@@ -216,12 +240,21 @@ export function renderIntegration(container, record) {
     `${summary.singleHopDeferredQueries} vs ${summary.singleHopEagerQueries}`,
     "One-hop terminal-only execution adds 1 fixture query because the path is read again after Stop.",
   ));
+  metrics.append(metric(
+    "Three-hop adapter queries",
+    `${summary.threeHopDeferredQueries} vs ${summary.threeHopEagerQueries}`,
+    `Terminal-only predicates avoid 4 of 18 fixture queries (${(summary.threeHopQueryReductionFraction * 100).toFixed(0)}%) with the same answer ID.`,
+  ));
   container.append(metrics);
 
   const history = node("details", "card");
   history.append(node("summary", "", "Complete CoR execution history (path discovery and terminal constraints)"));
   history.append(node("pre", "", JSON.stringify(record.execution_history, null, 2)));
   container.append(history);
+  const deepHistory = node("details", "card");
+  deepHistory.append(node("summary", "", "Three-hop CoR prefix and terminal traces"));
+  deepHistory.append(node("pre", "", JSON.stringify(record.three_hop_query_cost_comparison.execution_history, null, 2)));
+  container.append(deepHistory);
 
   const flowCard = node("section", "card card-content");
   flowCard.append(node("h2", "", "End-to-end execution"));
@@ -255,6 +288,11 @@ export function renderIntegration(container, record) {
     "p",
     "caveat",
     `The two-hop synthetic path returns ${summary.twoHopAnswerIds.join(", ")} under both schedules. Counts include fixed in-memory adapter atom queries; they do not estimate remote latency or API spend.`,
+  ));
+  flowCard.append(node(
+    "p",
+    "caveat",
+    `At three hops, the same synthetic answer ${summary.threeHopAnswerIds.join(", ")} uses ${summary.threeHopDeferredQueries} terminal-only queries versus ${summary.threeHopEagerQueries} eager-prefix queries.`,
   ));
   container.append(flowCard);
 

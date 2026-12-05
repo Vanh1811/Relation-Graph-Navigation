@@ -17,3 +17,12 @@
 - **Interpretation:** The two-hop result is a small reduction in local adapter operations, not remote request count, latency, spend, accuracy, or benchmark gain. The one-hop regression is material to the design and must remain visible. Operation counts may differ on adapters that batch relation atoms.
 - **Next:** Measure the query-count curve at greater CoR path depth and investigate reusing terminal path bindings as a typed input to constraint evaluation. Preserve typed IDs and provenance; stop or revise if reuse weakens completeness or snapshot checks.
 - **Restrictions:** Keep the frozen CWQ-50 unchanged; do not substitute Fresh50; no live OpenAI/SPARQL calls; no holdout access.
+
+## 2026-12-06 — Measure terminal-only scheduling at three hops
+
+- **Observed:** The two-hop fixture saves one of ten adapter atom calls; a one-hop case adds one call because the terminal path is reread. The small two-hop result alone is not enough to support a broad efficiency claim.
+- **Decision:** Add an actual three-hop `CoRAgent.answer` fixture and compare terminal-only scheduling with eager constraint execution at each prefix on the same fixed graph. Require identical terminal URI IDs and complete traces for every prefix and terminal execution.
+- **Observed result:** The three-hop path makes **14** adapter atom calls under terminal-only scheduling (`1 + 2 + 3` prefix reads, then `8` terminal calls), versus **18** eager calls (`4 + 6 + 8`). Both return `m.city1`; the fixture saves **4/18 (22.2%)**. The two-hop result remains **9 vs 10**, and the one-hop overhead remains **5 vs 4**. All three are synthetic adapter operations.
+- **Interpretation:** Predicate deferral's savings grow with the number of nonterminal prefixes in this fixed schedule, but the terminal path reread still incurs avoidable work. The results do not establish real backend requests, batching, cost, latency, path-depth distribution, or CWQ answer improvement.
+- **Next:** Implement or prototype a typed binding-table input that reuses terminal path rows for constraint joins, then verify exact URI IDs, source query/row lineage, completeness suppression, and graph snapshot behavior. Compare the same one-, two-, and three-hop fixtures before and after reuse.
+- **Restrictions:** Keep the frozen CWQ-50 unchanged; do not substitute Fresh50; no live OpenAI/SPARQL calls; no holdout access.

@@ -232,6 +232,56 @@ class OfflineTwoHopCoRAgent(OfflineConstrainedCoRAgent):
         return "Stop", "terminal synthetic answer path", []
 
 
+class OfflineThreeHopCoRAgent(OfflineConstrainedCoRAgent):
+    """Synthetic reverse-forward-forward path for deeper scheduling checks."""
+
+    def relation_search(self, topic_entity, relation_chain, sparql_history):
+        self.relation_search_calls += 1
+        if not relation_chain:
+            return [], ["rel.employer"]
+        if len(relation_chain) == 1:
+            return ["rel.manager"], []
+        if len(relation_chain) == 2:
+            return ["rel.located_in"], []
+        return [], []
+
+    def relation_prune(
+        self,
+        question,
+        topic_entity,
+        relation_chain,
+        head_relations,
+        tail_relations,
+        prompt_history,
+    ):
+        self.relation_prune_calls += 1
+        if not relation_chain and "rel.employer" in tail_relations:
+            return [Relation(id="rel.employer", score=1.0, left=False)]
+        if len(relation_chain) == 1 and "rel.manager" in head_relations:
+            return [Relation(id="rel.manager", score=1.0, left=True)]
+        if len(relation_chain) == 2 and "rel.located_in" in head_relations:
+            return [Relation(id="rel.located_in", score=1.0, left=True)]
+        return []
+
+    def reasoning(
+        self,
+        question,
+        topic_entity,
+        relation_chain,
+        target_entity_candidates,
+        prompt_history,
+        candidate_maxsize=None,
+    ):
+        self.reasoning_calls += 1
+        self.reasoning_candidates = list(target_entity_candidates)
+        self.reasoning_candidate_history.append(list(target_entity_candidates))
+        if len(relation_chain) < 3 and len(target_entity_candidates) == 2:
+            return "Forward", "two synthetic candidates remain available", []
+        if len(relation_chain) < 3:
+            return "Stop", "prefix candidate was unexpectedly narrowed", ["City One"]
+        return "Stop", "terminal synthetic city path", []
+
+
 def _uri(value: str) -> BindingValue:
     return BindingValue.uri(value)
 
@@ -334,6 +384,114 @@ def build_snapshot_mismatch_run(*, run_id: str = "synthetic-cor-snapshot-change-
     if agent.last_execution is None:
         raise AssertionError("snapshot-change fixture did not reach terminal execution")
     return SyntheticCoRRun(adapter, agent, answer, agent.last_execution)
+
+
+def _three_hop_fixture():
+    triples = (
+        Triple(_uri("m.alice"), "rel.employer", _uri("m.acme")),
+        Triple(_uri("m.blair"), "rel.employer", _uri("m.acme")),
+        Triple(_uri("m.alice"), "rel.manager", _uri("m.manager1")),
+        Triple(_uri("m.blair"), "rel.manager", _uri("m.manager2")),
+        Triple(_uri("m.manager1"), "rel.located_in", _uri("m.city1")),
+        Triple(_uri("m.manager2"), "rel.located_in", _uri("m.city2")),
+        Triple(_uri("m.city1"), "rel.country", _uri("m.us")),
+        Triple(_uri("m.city2"), "rel.country", _uri("m.ca")),
+        Triple(_uri("m.city1"), "rel.place_type", _uri("m.metro")),
+        Triple(_uri("m.city2"), "rel.place_type", _uri("m.town")),
+    )
+    constraints = (
+        RelationAtom(Variable("answer", ValueKind.URI), "rel.country", _uri("m.us")),
+        RelationAtom(Variable("answer", ValueKind.URI), "rel.place_type", _uri("m.metro")),
+    )
+    chain = (
+        Relation(id="rel.employer", score=1.0, left=False),
+        Relation(id="rel.manager", score=1.0, left=True),
+        Relation(id="rel.located_in", score=1.0, left=True),
+    )
+    prefixes = (chain[:1], chain[:2], chain)
+    names = {
+        "m.alice": "Alice Example",
+        "m.blair": "Blair Example",
+        "m.manager1": "Manager One",
+        "m.manager2": "Manager Two",
+        "m.city1": "City One",
+        "m.city2": "City Two",
+    }
+    return triples, constraints, prefixes, names
+
+
+def build_synthetic_three_hop_run(*, run_id: str = "synthetic-cor-three-hop-001") -> SyntheticCoRRun:
+    triples, constraints, _, names = _three_hop_fixture()
+    adapter = InMemoryGraphAdapter(triples)
+    agent = OfflineThreeHopCoRAgent(
+        adapter=adapter,
+        entity_names=names,
+        run_id=run_id,
+        depth=3,
+    )
+    answer = agent.answer(
+        "Which synthetic cities are in the US and are metro areas?",
+        [Entity(id="m.acme", name="Example Company")],
+        relational_constraints=constraints,
+    )
+    if agent.last_execution is None:
+        raise AssertionError("CoRAgent did not reach the three-hop terminal execution")
+    return SyntheticCoRRun(adapter, agent, answer, agent.last_execution)
+
+
+def three_hop_query_cost_comparison() -> dict[str, object]:
+    """Compare terminal-only and eager predicate schedules at depth three."""
+    triples, constraints, prefixes, _ = _three_hop_fixture()
+    deferred = build_synthetic_three_hop_run()
+    eager_adapter = InMemoryGraphAdapter(triples)
+    eager_counts = []
+    eager_answer_ids: list[str] = []
+    for index, chain in enumerate(prefixes, start=1):
+        calls_before = len(eager_adapter.calls)
+        eager_execution = execute_cor_constraints(
+            Entity(id="m.acme", name="Example Company"),
+            chain,
+            constraints,
+            eager_adapter,
+            run_id=f"synthetic-cor-three-hop-eager-{index}",
+        )
+        eager_counts.append(len(eager_adapter.calls) - calls_before)
+        eager_answer_ids = list(eager_execution.constrained_result.emitted_ids)
+
+    deferred_total = sum(deferred.agent.execution_query_counts)
+    eager_total = sum(eager_counts)
+    deferred_ids = [item["id"] for item in deferred.answer.get("results", []) if isinstance(item, dict)]
+    if deferred_ids != ["m.city1"] or eager_answer_ids != deferred_ids:
+        raise AssertionError("three-hop query schedules must preserve the same synthetic answer ID")
+    if deferred.agent.execution_query_counts != [1, 2, 3, 8] or eager_counts != [4, 6, 8]:
+        raise AssertionError("three-hop adapter query counts differ from the measured fixture execution")
+    history = [
+        {
+            **item,
+            "trace_validation_errors": deferred.agent.executions[index].trace.validate(),
+        }
+        for index, item in enumerate(deferred.answer["relational_execution"]["executions"])
+    ]
+    if len(history) != 4 or [item["terminal_constraints_applied"] for item in history] != [False, False, False, True]:
+        raise AssertionError("three-hop CoR history must defer constraints to the fourth execution")
+    if any(item["trace_validation_errors"] for item in history):
+        raise AssertionError("every three-hop CoR execution trace must validate")
+    return {
+        "evidence_scope": "same fixed synthetic graph; adapter atom calls; no benchmark or remote cost claim",
+        "terminal_only": {
+            "query_calls_by_cor_execution": list(deferred.agent.execution_query_counts),
+            "query_calls_total": deferred_total,
+            "answer_ids": deferred_ids,
+        },
+        "eager_constraints_at_each_prefix": {
+            "query_calls_by_prefix": eager_counts,
+            "query_calls_total": eager_total,
+            "answer_ids": eager_answer_ids,
+        },
+        "query_calls_avoided": eager_total - deferred_total,
+        "query_call_reduction_fraction": (eager_total - deferred_total) / eager_total,
+        "execution_history": history,
+    }
 
 
 def two_hop_query_cost_comparison() -> dict[str, object]:
@@ -638,6 +796,7 @@ def run_synthetic_demo() -> dict[str, object]:
     if duplicate_ids != ["m.alice", "m.blair"]:
         raise AssertionError("same-name executor bindings must retain their distinct URI IDs")
     query_cost_comparison = two_hop_query_cost_comparison()
+    three_hop_cost_comparison = three_hop_query_cost_comparison()
     snapshot_mismatch = build_snapshot_mismatch_run()
     snapshot_mismatch_errors = [execution.trace.validate() for execution in snapshot_mismatch.agent.executions]
     if (
@@ -686,6 +845,7 @@ def run_synthetic_demo() -> dict[str, object]:
         "adapter_query_count": len(run.adapter.calls),
         "execution_history": execution_history,
         "two_hop_query_cost_comparison": query_cost_comparison,
+        "three_hop_query_cost_comparison": three_hop_cost_comparison,
         "snapshot_consistency": run.answer["relational_execution"]["snapshot_consistency"],
         "snapshot_mismatch_control": {
             "reasoner_path_ids": list(snapshot_mismatch.agent.executions[0].path_result.emitted_ids),

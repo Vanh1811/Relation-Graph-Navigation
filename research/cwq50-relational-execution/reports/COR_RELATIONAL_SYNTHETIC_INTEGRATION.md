@@ -43,6 +43,8 @@ The two-hop fixture compares both schedules against the same fixed triples and v
 
 These are counts of local synthetic atom operations. They do not measure remote requests, backend batching, latency, or monetary cost. The repeated terminal path read also creates a consistency risk; a graph-change control adds a new path ID between the reasoner's read and the terminal recheck, and confirms that CoR suppresses the answer.
 
+The same comparison at three hops follows reverse `rel.employer`, then forward `rel.manager` and `rel.located_in`. CoR sees the complete candidate set at each `Forward`/`Stop` decision. Terminal-only scheduling makes **14** queries (`1 + 2 + 3` prefix reads, then `8` for the terminal path-plus-constraint plan); eager scheduling makes **18** (`4 + 6 + 8`). Both emit `m.city1`, so this fixture saves **4/18 (22.2%)** of adapter atom calls. This is a deeper synthetic fixture, not evidence of typical CWQ path depth or remote-cost reduction.
+
 ### Completeness controls
 
 - When the path query is capped and truncated, CoR records both observed path candidates but returns `INCOMPLETE_EXECUTION` before reasoning, emits no results, and does not invoke direct generation.
@@ -69,11 +71,11 @@ Every fixture uses fixed synthetic triples and deterministic method overrides. T
 - The `test_trace_contract.py` suite — **18/18 passed**.
 - The `test_request_budget.py` suite — **4/4 passed**.
 - The `test_relational_demo.py` suite — **14/14 passed**.
-- `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=research/cwq50-relational-execution:. python3 -m unittest discover -s research/cwq50-relational-execution/tests -p 'test_cor_relational_integration.py' -q` — **13/13 passed**, including terminal-only predicate scheduling, two-hop query counts, and changed-snapshot suppression.
+- `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=research/cwq50-relational-execution:. python3 -m unittest discover -s research/cwq50-relational-execution/tests -p 'test_cor_relational_integration.py' -q` — **14/14 passed**, including terminal-only predicate scheduling, two- and three-hop query counts, and changed-snapshot suppression.
 - `node --check` for both relational demo modules — **passed**.
-- `node --test research/cwq50-relational-execution/web/cor_relational_integration_smoke_test.mjs` — **7/7 passed**, including query-count, snapshot-consistency, selection, empty-result, and duplicate-name checks.
+- `node --test research/cwq50-relational-execution/web/cor_relational_integration_smoke_test.mjs` — **8/8 passed**, including query-count, snapshot-consistency, selection, empty-result, and duplicate-name checks.
 - `node --test research/cwq50-relational-execution/web/relational_demo_smoke_test.mjs` — **6/6 passed**.
-- `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=research/cwq50-relational-execution:. python3 -m diagnostics.offline_cor_integration --output /private/tmp/cor-relational-terminal-query-review-v2.json` — **passed**; the web summary validator accepted the generated record. The artifact records 13 main-trace events, four main query events across baseline and constrained plans, validated prefix and terminal traces, two-hop 9-vs-10 query counts, the one-hop 5-vs-4 tradeoff, and fail-closed snapshot change evidence. The file was created outside the repository.
+- `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=research/cwq50-relational-execution:. python3 -m diagnostics.offline_cor_integration --output /private/tmp/cor-relational-depth3-review.json` — **passed**; the web summary validator accepted the generated record. The artifact records four validated three-hop execution traces, adapter call counts **14 vs 18** with answer parity (`m.city1`), two-hop **9 vs 10**, the one-hop **5 vs 4** tradeoff, and fail-closed snapshot-change evidence. The file was created outside the repository.
 
 Initial integration checks exposed a stale fixture constructor argument, an indentation error, a missing fixture import, an outdated prefix-filtering assertion, and web smoke expectations that omitted newly added controls; these were repaired before the final passing runs. All listed final checks pass.
 
@@ -83,4 +85,4 @@ This verifies control flow and typed joins on synthetic in-memory triples. Relat
 
 ## Next authorized work
 
-Measure query scheduling at greater path depths and evaluate whether the terminal path can be reused as a typed input binding table, avoiding the one-hop query regression while preserving binding provenance. Keep all measurements synthetic until suitable frozen-cohort artifacts become available; do not make live OpenAI/SPARQL calls.
+Evaluate reusing the already retrieved terminal path rows as a typed input binding table for answer constraints, aiming to eliminate the terminal path reread while preserving source-row provenance, completeness, and snapshot consistency. Keep the fixture offline; do not make live OpenAI/SPARQL calls.

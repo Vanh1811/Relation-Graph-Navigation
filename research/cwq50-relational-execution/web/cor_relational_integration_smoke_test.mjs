@@ -56,6 +56,25 @@ const sample = {
     query_calls_avoided: 1,
     query_call_reduction_fraction: 0.1,
   },
+  three_hop_query_cost_comparison: {
+    terminal_only: {
+      query_calls_by_cor_execution: [1, 2, 3, 8],
+      query_calls_total: 14,
+      answer_ids: ["m.city1"],
+    },
+    eager_constraints_at_each_prefix: {
+      query_calls_by_prefix: [4, 6, 8],
+      query_calls_total: 18,
+      answer_ids: ["m.city1"],
+    },
+    query_calls_avoided: 4,
+    query_call_reduction_fraction: 4 / 18,
+    execution_history: [1, 2, 3, 8].map((queryCount, index) => ({
+      terminal_constraints_applied: index === 3,
+      trace: Array.from({ length: queryCount }, () => ({ event_type: "query_completed" })),
+      trace_validation_errors: [],
+    })),
+  },
   snapshot_mismatch_control: {
     reasoner_path_ids: ["m.alice", "m.blair"],
     terminal_recheck_path_ids: ["m.alice", "m.blair", "m.new"],
@@ -149,6 +168,10 @@ test("summary shows the CoR path narrowed by complete typed constraints", () => 
     twoHopEagerQueries: 10,
     twoHopQueryReductionFraction: 0.1,
     twoHopAnswerIds: ["m.manager1"],
+    threeHopDeferredQueries: 14,
+    threeHopEagerQueries: 18,
+    threeHopQueryReductionFraction: 4 / 18,
+    threeHopAnswerIds: ["m.city1"],
     snapshotPathCandidateCount: 2,
     snapshotTerminalCandidateCount: 3,
     state: "complete",
@@ -212,6 +235,32 @@ test("rejects a changed terminal path that is allowed to emit an answer", () => 
       },
     }),
     /changed terminal path snapshot/,
+  );
+});
+
+test("rejects three-hop query metrics without complete prefix traces or answer parity", () => {
+  assert.throws(
+    () => summarizeIntegration({
+      ...sample,
+      three_hop_query_cost_comparison: {
+        ...sample.three_hop_query_cost_comparison,
+        eager_constraints_at_each_prefix: {
+          ...sample.three_hop_query_cost_comparison.eager_constraints_at_each_prefix,
+          answer_ids: ["m.city2"],
+        },
+      },
+    }),
+    /Three-hop query comparison/,
+  );
+  assert.throws(
+    () => summarizeIntegration({
+      ...sample,
+      three_hop_query_cost_comparison: {
+        ...sample.three_hop_query_cost_comparison,
+        execution_history: sample.three_hop_query_cost_comparison.execution_history.slice(0, 3),
+      },
+    }),
+    /Three-hop query comparison/,
   );
 });
 
