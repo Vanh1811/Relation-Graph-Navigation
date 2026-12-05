@@ -106,3 +106,12 @@
 - **Observed result:** Cap 2 dispatches two calls, denies the next chunk before transport, preserves all three reasoning candidates, and emits no answer or direct fallback. Cap 6 completes all six path/constraint calls and preserves the unlimited fixture answer `m.alice`. No regression appeared in the combined **137-test** Python suite or **29-test** browser suite; generated records reproduce byte-for-byte. Exact commands and outcomes are in `RESEARCH_PROGRESS.md`.
 - **Missing evidence:** Synthetic only; no frozen cohort, endpoint, remote cost, latency, or accuracy result. No external requests were made.
 - **Next / blockers:** Test above-bound candidate sets through actual CoR, comparing chunked and unbound execution with answer/provenance parity. Offline work is unblocked; frozen CWQ-50 replay still needs frozen-only inputs/predictions. Live requests remain approval-gated.
+
+## 2026-12-06 — Stress-test CoR above the VALUES row bound
+
+- **Commit:** `4a5c3cf949e055132fd475fe0ab5a29e83480275` ([GitHub](https://github.com/Vanh1811/Relation-Graph-Navigation/commit/4a5c3cf949e055132fd475fe0ab5a29e83480275)).
+- **Hypothesis and decision:** Chunked typed bindings can preserve the CoR answer/provenance contract beyond one 256-row batch. Measure physical dispatches and returned fixture rows separately under a shared cap; retain fail-closed denial.
+- **Files:** New above-bound CoR driver/test/report/site demo and synthetic trace artifacts; README and CoR report updated (exact allowlist in `RESEARCH_PROGRESS.md`).
+- **Observed result:** At cap 5, the unbound reference returns 1,352 local terminal rows in 3 calls; chunking returns 328 in 4 calls (**75.74% fewer rows**, one more call). Both return the same 128 answers from 257 path candidates. At cap 3, denial before transport suppresses all answers and direct fallback. The full trace validates; the summary loads separately.
+- **Tests:** Combined executor/CoR suite **141/141** and browser smoke suite **35/35** passed. Exact commands and byte-reproduction checks are in `RESEARCH_PROGRESS.md`.
+- **Missing evidence / next / blockers:** Synthetic only; no accuracy or remote cost claim. Sweep candidate counts around the 256 boundary and decoy selectivity under a fixed budget. Offline work is unblocked; frozen CWQ-50 predictions are still missing, and live requests remain gated.
