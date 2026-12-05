@@ -1,0 +1,189 @@
+{
+  "comparison": {
+    "complete_stale_run_preserves_answer_ids": true,
+    "complete_stale_run_preserves_lineage_shape": true,
+    "complete_stale_run_preserves_multiplicity": true,
+    "exact_statistics_finish_at_cap4": true,
+    "stale_estimates_selected_source_order": true,
+    "stale_statistics_fail_closed_at_cap4": true
+  },
+  "dataset_scope": "synthetic_only; no CWQ, Fresh50, gold labels, or holdouts",
+  "external_requests": {
+    "graph": 0,
+    "openai": 0,
+    "sparql": 0
+  },
+  "fixture": {
+    "candidate_count": 512,
+    "decoys_per_terminal_predicate": 512,
+    "exact_statistics_order": [
+      "rel.profession",
+      "rel.nationality"
+    ],
+    "request_caps": [
+      4,
+      5
+    ],
+    "terminal_constraints": [
+      "rel.nationality",
+      "rel.profession"
+    ]
+  },
+  "interpretation": "Complete relational execution remains semantically invariant to the tested statistics perturbation. Under a cap that the stale order cannot meet, CoR returns no partial answers and records the denied request. This does not measure live estimator freshness or endpoint cost.",
+  "scenarios": {
+    "exact_cap4": {
+      "all_answer_rows_retain_path_lineage": true,
+      "all_requests_completed": true,
+      "answer_count": 256,
+      "answer_ids_sha256": "807d637565fdb657911a62dc869ebe17bebe702cdea8b06746c5ef55bc444b1c",
+      "answer_multiplicity_sha256": "b0c836710c239b0a69e9fdbbd6001eae3d4e4036f363fd07199c7b84d6702c68",
+      "answer_row_count": 256,
+      "attempt_limit": 4,
+      "binding_pushdown": true,
+      "constraint_state": "complete",
+      "denied_before_dispatch": 0,
+      "direct_fallback_calls": 0,
+      "estimated_rows_by_relation": {
+        "rel.nationality": null,
+        "rel.profession": null
+      },
+      "lineage_row_count": 256,
+      "lineage_shape_sha256": "a68ceab3fb6161d784c10b2ccf50c323cc08140eaab3cf592c0e9a017d4fe64a",
+      "misleading_fixture_statistics": false,
+      "path_candidate_count": 512,
+      "planner_hint_source": "_FixtureStatisticsSparqlAdapter.statistics_for",
+      "planner_relation_order": [
+        "rel.profession",
+        "rel.nationality"
+      ],
+      "reasoner_candidate_count": 512,
+      "reserved_sparql_attempts": 4,
+      "scenario_id": "synthetic-cor-planner-c512-d512-robustness-exact-cap4",
+      "terminal_action": "Stop",
+      "terminal_returned_rows": 512,
+      "trace_event_counts": [
+        8,
+        13
+      ],
+      "trace_validation_error_count": 0,
+      "transport_dispatches": 4,
+      "use_fixture_statistics": true
+    },
+    "exact_cap5": {
+      "all_answer_rows_retain_path_lineage": true,
+      "all_requests_completed": true,
+      "answer_count": 256,
+      "answer_ids_sha256": "807d637565fdb657911a62dc869ebe17bebe702cdea8b06746c5ef55bc444b1c",
+      "answer_multiplicity_sha256": "b0c836710c239b0a69e9fdbbd6001eae3d4e4036f363fd07199c7b84d6702c68",
+      "answer_row_count": 256,
+      "attempt_limit": 5,
+      "binding_pushdown": true,
+      "constraint_state": "complete",
+      "denied_before_dispatch": 0,
+      "direct_fallback_calls": 0,
+      "estimated_rows_by_relation": {
+        "rel.nationality": null,
+        "rel.profession": null
+      },
+      "lineage_row_count": 256,
+      "lineage_shape_sha256": "a68ceab3fb6161d784c10b2ccf50c323cc08140eaab3cf592c0e9a017d4fe64a",
+      "misleading_fixture_statistics": false,
+      "path_candidate_count": 512,
+      "planner_hint_source": "_FixtureStatisticsSparqlAdapter.statistics_for",
+      "planner_relation_order": [
+        "rel.profession",
+        "rel.nationality"
+      ],
+      "reasoner_candidate_count": 512,
+      "reserved_sparql_attempts": 4,
+      "scenario_id": "synthetic-cor-planner-c512-d512-robustness-exact-cap5",
+      "terminal_action": "Stop",
+      "terminal_returned_rows": 512,
+      "trace_event_counts": [
+        8,
+        13
+      ],
+      "trace_validation_error_count": 0,
+      "transport_dispatches": 4,
+      "use_fixture_statistics": true
+    },
+    "stale_cap4": {
+      "all_answer_rows_retain_path_lineage": true,
+      "all_requests_completed": false,
+      "answer_count": 0,
+      "answer_ids_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "answer_multiplicity_sha256": "b0c836710c239b0a69e9fdbbd6001eae3d4e4036f363fd07199c7b84d6702c68",
+      "answer_row_count": 256,
+      "attempt_limit": 4,
+      "binding_pushdown": true,
+      "constraint_state": "failed",
+      "denied_before_dispatch": 1,
+      "direct_fallback_calls": 0,
+      "estimated_rows_by_relation": {
+        "rel.nationality": null,
+        "rel.profession": null
+      },
+      "lineage_row_count": 256,
+      "lineage_shape_sha256": "a68ceab3fb6161d784c10b2ccf50c323cc08140eaab3cf592c0e9a017d4fe64a",
+      "misleading_fixture_statistics": true,
+      "path_candidate_count": 512,
+      "planner_hint_source": "_FixtureStatisticsSparqlAdapter.statistics_for",
+      "planner_relation_order": [
+        "rel.nationality",
+        "rel.profession"
+      ],
+      "reasoner_candidate_count": 512,
+      "reserved_sparql_attempts": 4,
+      "scenario_id": "synthetic-cor-planner-c512-d512-robustness-stale-cap4",
+      "terminal_action": "INCOMPLETE_EXECUTION",
+      "terminal_returned_rows": 655,
+      "trace_event_counts": [
+        8,
+        14
+      ],
+      "trace_validation_error_count": 0,
+      "transport_dispatches": 4,
+      "use_fixture_statistics": true
+    },
+    "stale_cap5": {
+      "all_answer_rows_retain_path_lineage": true,
+      "all_requests_completed": true,
+      "answer_count": 256,
+      "answer_ids_sha256": "807d637565fdb657911a62dc869ebe17bebe702cdea8b06746c5ef55bc444b1c",
+      "answer_multiplicity_sha256": "b0c836710c239b0a69e9fdbbd6001eae3d4e4036f363fd07199c7b84d6702c68",
+      "answer_row_count": 256,
+      "attempt_limit": 5,
+      "binding_pushdown": true,
+      "constraint_state": "complete",
+      "denied_before_dispatch": 0,
+      "direct_fallback_calls": 0,
+      "estimated_rows_by_relation": {
+        "rel.nationality": null,
+        "rel.profession": null
+      },
+      "lineage_row_count": 256,
+      "lineage_shape_sha256": "a68ceab3fb6161d784c10b2ccf50c323cc08140eaab3cf592c0e9a017d4fe64a",
+      "misleading_fixture_statistics": true,
+      "path_candidate_count": 512,
+      "planner_hint_source": "_FixtureStatisticsSparqlAdapter.statistics_for",
+      "planner_relation_order": [
+        "rel.nationality",
+        "rel.profession"
+      ],
+      "reasoner_candidate_count": 512,
+      "reserved_sparql_attempts": 5,
+      "scenario_id": "synthetic-cor-planner-c512-d512-robustness-stale-cap5",
+      "terminal_action": "Stop",
+      "terminal_returned_rows": 655,
+      "trace_event_counts": [
+        8,
+        14
+      ],
+      "trace_validation_error_count": 0,
+      "transport_dispatches": 5,
+      "use_fixture_statistics": true
+    }
+  },
+  "schema": "cor-relational-statistics-robustness.v1",
+  "statistics_perturbation": "Each terminal predicate receives the other predicate's exact synthetic AtomStatistics. Counts and typed frequencies remain internally valid, but their predicate association is deliberately stale."
+}

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
+from collections.abc import Mapping
 from dataclasses import dataclass
 import json
 from pathlib import Path
@@ -22,7 +23,7 @@ from diagnostics.offline_cor_integration import (
 )
 from diagnostics.request_budget import RequestBudget, Usage
 from relational.bindings import ValueKind
-from relational.memory_adapter import InMemoryGraphAdapter, Triple
+from relational.memory_adapter import AtomStatistics, InMemoryGraphAdapter, Triple
 from relational.plan import RelationAtom, Variable
 from relational.sparql_adapter import RelationalSparqlAdapter
 
@@ -50,11 +51,22 @@ class CoRChunkStressRun:
 class _FixtureStatisticsSparqlAdapter(RelationalSparqlAdapter):
     """Add exact in-fixture planner statistics to the SPARQL mock adapter."""
 
-    def __init__(self, backend, *, statistics_graph: InMemoryGraphAdapter, **options):
+    def __init__(
+        self,
+        backend,
+        *,
+        statistics_graph: InMemoryGraphAdapter,
+        statistics_overrides: Mapping[str, AtomStatistics] | None = None,
+        **options,
+    ):
         super().__init__(backend, **options)
         self._statistics_graph = statistics_graph
+        self._statistics_overrides = dict(statistics_overrides or {})
 
     def statistics_for(self, atom: RelationAtom):
+        override = self._statistics_overrides.get(atom.relation_id)
+        if override is not None:
+            return override
         return self._statistics_graph.statistics_for(atom)
 
 
@@ -119,6 +131,7 @@ def build_cor_chunk_stress_run(
     candidate_count: int = PATH_CANDIDATE_COUNT,
     decoy_count_per_predicate: int = DECOY_COUNT_PER_PREDICATE,
     use_fixture_statistics: bool = False,
+    misleading_fixture_statistics: bool = False,
 ) -> CoRChunkStressRun:
     """Run one CoRAgent answer with a shared cap and a deterministic large graph."""
     if type(binding_pushdown) is not bool:
@@ -129,6 +142,10 @@ def build_cor_chunk_stress_run(
         raise ValueError("run_id must be non-empty")
     if type(use_fixture_statistics) is not bool:
         raise ValueError("use_fixture_statistics must be a boolean")
+    if type(misleading_fixture_statistics) is not bool:
+        raise ValueError("misleading_fixture_statistics must be a boolean")
+    if misleading_fixture_statistics and not use_fixture_statistics:
+        raise ValueError("misleading_fixture_statistics requires use_fixture_statistics")
 
     triples, constraints, names = _fixture(
         candidate_count=candidate_count,
@@ -157,6 +174,22 @@ def build_cor_chunk_stress_run(
     }
     if use_fixture_statistics:
         adapter_options["statistics_graph"] = statistics_graph
+        if misleading_fixture_statistics:
+            if len(constraints) != 2 or len({atom.relation_id for atom in constraints}) != 2:
+                raise ValueError(
+                    "misleading fixture profile requires two distinct terminal relations"
+                )
+            exact_statistics = {
+                atom.relation_id: statistics_graph.statistics_for(atom)
+                for atom in constraints
+            }
+            first, second = constraints
+            # Keep each summary internally consistent and URI-typed while
+            # deliberately associating it with the other terminal predicate.
+            adapter_options["statistics_overrides"] = {
+                first.relation_id: exact_statistics[second.relation_id],
+                second.relation_id: exact_statistics[first.relation_id],
+            }
     adapter = adapter_type(
         backend,
         **adapter_options,

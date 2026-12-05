@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>CoR stale-statistics robustness</title>
+    <link rel="stylesheet" href="./relational-demo.css">
+  </head>
+  <body>
+    <header class="demo-header">
+      <a class="back-link" href="./cor-planner-order.html">← Statistics-guided planner</a>
+      <p class="eyebrow">Offline robustness ablation · actual CoR answer loop</p>
+      <h1>When planner statistics are stale</h1>
+      <p class="lede">Measure whether deliberately mismatched predicate statistics change answers, consume more calls, or trigger fail-closed behavior under a tight request cap.</p>
+    </header>
+
+    <main class="demo-shell">
+      <section class="boundary" aria-labelledby="scope-title">
+        <div class="boundary-mark" aria-hidden="true">SYNTHETIC</div>
+        <div>
+          <h2 id="scope-title">Predicate-swapped fixture statistics</h2>
+          <p>Each terminal relation receives the other relation’s structurally valid, URI-typed statistics. The CoR answer loop, relational executor, budgeted SPARQL JSON adapter, and transport run locally. No cohort, gold answers, model, or endpoint is used.</p>
+        </div>
+      </section>
+
+      <p id="robustness-status" class="status" role="status">Loading stale-statistics results…</p>
+      <div id="robustness-error" class="error" role="alert" hidden></div>
+
+      <section aria-labelledby="comparison-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">512 candidates · 512 decoys per predicate</p>
+            <h2 id="comparison-title">Order, budget, and answer outcome</h2>
+          </div>
+          <span class="scope-pill">Caps 4 and 5 · zero external calls</span>
+        </div>
+        <div id="robustness-summary" class="comparison-card"></div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Statistics profile</th>
+                <th>Cap</th>
+                <th>Constraint order</th>
+                <th>Dispatches / denied</th>
+                <th>Terminal rows</th>
+                <th>State</th>
+                <th>Answers</th>
+              </tr>
+            </thead>
+            <tbody id="robustness-results"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section aria-labelledby="trace-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Complete path and terminal traces</p>
+            <h2 id="trace-title">Inspect both four-call runs</h2>
+          </div>
+          <span class="scope-pill">Plan events · reservations · denied attempt</span>
+        </div>
+        <p>Load and validate the exact-statistics completion trace alongside the stale-statistics fail-closed trace. The complete JSON trace stays available as a downloadable artifact.</p>
+        <button id="load-robustness-trace" type="button">Load cap-four traces</button>
+        <div id="robustness-trace" class="scenario-grid" hidden></div>
+      </section>
+
+      <p><a href="../reports/COR_RELATIONAL_STATISTICS_ROBUSTNESS.md">Read the method, interpretation, and reproduction commands.</a></p>
+    </main>
+
+    <footer class="demo-footer">
+      <span>Reproduce with diagnostics/offline_cor_statistics_robustness.py</span>
+      <span>Stale-statistics behavior here is synthetic only</span>
+    </footer>
+    <script type="module" src="./cor-statistics-robustness.mjs"></script>
+  </body>
+</html>

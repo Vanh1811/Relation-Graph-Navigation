@@ -48,6 +48,7 @@ def _run_one(
     binding_pushdown: bool,
     use_fixture_statistics: bool,
     strategy_name: str,
+    misleading_fixture_statistics: bool = False,
     attempt_limit: int = REQUEST_CAP,
     require_complete: bool = True,
 ) -> dict[str, Any]:
@@ -59,6 +60,7 @@ def _run_one(
         candidate_count=candidate_count,
         decoy_count_per_predicate=decoys,
         use_fixture_statistics=use_fixture_statistics,
+        misleading_fixture_statistics=misleading_fixture_statistics,
     )
     scenario = _scenario(run_id, stress)
     execution = stress.run.execution
@@ -140,7 +142,11 @@ def _run_one(
         or scenario["request_attempts"][-1]["reservation_made"]
     ):
         raise AssertionError(f"budget-exhausted run did not fail closed for {run_id}")
-    expected_order = STATISTICS_ORDER if use_fixture_statistics else SOURCE_ORDER
+    expected_order = (
+        STATISTICS_ORDER
+        if use_fixture_statistics and not misleading_fixture_statistics
+        else SOURCE_ORDER
+    )
     if summary["planner_relation_order"] != expected_order:
         raise AssertionError(
             f"unexpected constraint order for {run_id}: {summary['planner_relation_order']}"
