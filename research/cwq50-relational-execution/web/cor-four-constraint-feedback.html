@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>CoR four-constraint feedback</title>
+    <link rel="stylesheet" href="./relational-demo.css">
+    <style>
+      .table-wrap { overflow-x: auto; border: 1px solid #dce4ed; border-radius: 12px; background: #fff; }
+      table { width: 100%; border-collapse: collapse; min-width: 790px; }
+      th, td { padding: 12px 14px; border-bottom: 1px solid #e6ebf1; text-align: left; vertical-align: top; }
+      th { color: #40566b; background: #f1f5f9; font-size: .8rem; }
+      td { color: #263b50; font-variant-numeric: tabular-nums; }
+      tr:last-child td { border-bottom: 0; }
+      .callout { padding: 20px; border-left: 4px solid #29856b; border-radius: 10px; background: #effaf5; line-height: 1.6; }
+      .controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 18px 0; }
+      button, .download-link { padding: 10px 14px; border: 1px solid #315d7a; border-radius: 8px; color: #fff; background: #315d7a; font: inherit; font-weight: 700; text-decoration: none; cursor: pointer; }
+      .download-link { color: #315d7a; background: #fff; }
+      .trace-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 12px; }
+      .trace-grid article { padding: 14px; border: 1px solid #dce4ed; border-radius: 10px; background: #fff; overflow-wrap: anywhere; }
+      .trace-grid h3 { margin: 0 0 8px; font-size: 1rem; }
+      .trace-grid p, .note { color: #53667b; line-height: 1.55; }
+    </style>
+  </head>
+  <body>
+    <header class="demo-header">
+      <a class="back-link" href="./cor-feedback-sweep.html">← Three-constraint overlap sweep</a>
+      <p class="eyebrow">Offline architecture experiment · four terminal constraints</p>
+      <h1>Replan twice from observed joins</h1>
+      <p class="lede">A four-constraint CoR execution tests whether feedback changes multiple decisions, how many local estimator passes it adds, and whether a wrong intermediate estimate can regress row work.</p>
+    </header>
+
+    <main class="demo-shell">
+      <section class="boundary" aria-labelledby="scope-title">
+        <div class="boundary-mark" aria-hidden="true">SYNTHETIC</div>
+        <div>
+          <h2 id="scope-title">512 candidates · 4 constraints · 2,560 triples</h2>
+          <p>All data and graph responses are local fixtures. No CWQ, Fresh50, gold labels, holdouts, OpenAI, or live SPARQL are used. Complete runs share a six-call cap.</p>
+        </div>
+      </section>
+
+      <p id="four-status" class="status" role="status">Loading four-constraint evidence…</p>
+      <div id="four-error" class="error" role="alert" hidden></div>
+
+      <section aria-labelledby="results-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Answer and lineage digests match within each profile</p>
+            <h2 id="results-title">Feedback gains depend on overlap</h2>
+          </div>
+          <span class="scope-pill">Opt-in planner · 6-call cap</span>
+        </div>
+        <div id="four-callout" class="callout"></div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Profile</th>
+                <th>Profession / nationality / region inside department</th>
+                <th>Path-conditioned rows</th>
+                <th>Iterative rows</th>
+                <th>Change</th>
+                <th>Estimator passes<br>path → feedback</th>
+                <th>Calls</th>
+              </tr>
+            </thead>
+            <tbody id="four-results"></tbody>
+          </table>
+        </div>
+        <p class="note">Iterative mode makes two feedback batches: after the department result and after the next chosen filter. The final one-candidate step skips a statistics scan.</p>
+      </section>
+
+      <section aria-labelledby="controls-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Adverse-estimate and request-cap controls</p>
+            <h2 id="controls-title">Wrong estimates cost rows; request denial suppresses answers</h2>
+          </div>
+        </div>
+        <div id="four-controls" class="comparison-card"></div>
+      </section>
+
+      <section aria-labelledby="trace-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Eleven complete scenario records</p>
+            <h2 id="trace-title">Verify all path and constraint traces</h2>
+          </div>
+          <span class="scope-pill">Uncompressed SHA-256 checked</span>
+        </div>
+        <div class="controls">
+          <button id="verify-four-traces" type="button">Verify complete trace archive</button>
+          <a class="download-link" href="./cor-four-constraint-feedback-traces.v1.json.gz" download>Download compressed traces</a>
+          <span id="four-trace-status" class="status" role="status">Full event records load only when requested.</span>
+        </div>
+        <div id="four-trace-cards" class="trace-grid"></div>
+      </section>
+
+      <p><a href="../reports/COR_FOUR_CONSTRAINT_FEEDBACK.md">Read the full fixture, results, method, and limitations.</a></p>
+    </main>
+
+    <footer class="demo-footer">
+      <span>Reproduce with diagnostics/offline_cor_four_constraint_feedback.py</span>
+      <span>Local synthetic work does not establish benchmark or endpoint-cost gains</span>
+    </footer>
+    <script type="module" src="./cor-four-constraint-feedback.mjs"></script>
+  </body>
+</html>

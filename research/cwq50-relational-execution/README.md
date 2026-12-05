@@ -78,6 +78,24 @@ Open `/web/cor-iterative-feedback.html` to compare static, predicate-mismatched,
 
 Open `/web/cor-feedback-sweep.html` for gain, neutral, tie, and deliberately biased feedback cases. With 512 candidates and a five-call cap, exact iterative feedback saves **44** local terminal rows in the gain pattern and saves none in the neutral/tie patterns. The batched estimator adds one 2,048-triple local graph pass to each iterative run; a single remaining constraint skips a needless estimate. The page verifies the SHA-256 of the complete compressed trace archive. These figures are synthetic local work, not endpoint cost or benchmark accuracy.
 
+Open `/web/cor-four-constraint-feedback.html` to see two adaptive decisions over four terminal constraints, including gain/neutral/tie overlaps, a deliberately wrong second estimate, and a five-call fail-closed control. In the gain fixture, iterative feedback reduces terminal rows **112→72** versus path-conditioned ordering, with the same six transport calls and answer/provenance digests. It adds two local statistics passes; neutral and tie profiles save no rows. The page verifies all eleven path/terminal trace pairs against the summary's SHA-256. This is synthetic architecture evidence, not CWQ accuracy or endpoint-cost evidence. See `reports/COR_FOUR_CONSTRAINT_FEEDBACK.md` for results, limits, and test evidence.
+
+Reproduce the four-constraint summary and full traces from `research/cwq50-relational-execution` using fresh output paths:
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=.:../.. \
+  python3 -m diagnostics.offline_cor_four_constraint_feedback \
+  --output /private/tmp/cor-four-repro/summary.json \
+  --trace-output /private/tmp/cor-four-repro/traces.json
+cmp /private/tmp/cor-four-repro/summary.json web/cor-four-constraint-feedback.v1.json
+gzip -dc web/cor-four-constraint-feedback-traces.v1.json.gz \
+  > /private/tmp/cor-four-repro/committed-traces.json
+cmp /private/tmp/cor-four-repro/traces.json \
+  /private/tmp/cor-four-repro/committed-traces.json
+```
+
+The generator refuses to overwrite existing output files. The review page is static and can be served with the repository's existing local HTTP-server workflow.
+
 Reproduce the overlap sweep and full traces from `research/cwq50-relational-execution` using fresh output paths:
 
 ```sh
