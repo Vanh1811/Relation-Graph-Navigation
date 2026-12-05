@@ -17,7 +17,7 @@ from diagnostics.offline_cor_integration import (
     build_synthetic_run,
     run_synthetic_demo,
 )
-from integrations.cor_relational import CoRIntegrationError, compile_cor_path
+from integrations.cor_relational import CoRIntegrationError, compile_cor_path, execute_cor_constraints
 from relational.bindings import BindingValue, ValueKind
 from relational.memory_adapter import InMemoryGraphAdapter, Triple
 from relational.plan import Direction, RelationAtom, Variable
@@ -65,9 +65,22 @@ class CoRRelationalIntegrationTests(unittest.TestCase):
                 run.agent.direct_fallback_calls,
                 _OfflineLLM.calls,
             ),
-            (1, 1, 1, 1, 0, 0),
+            (1, 1, 2, 1, 0, 0),
         )
-        self.assertEqual(len(run.adapter.calls), 4)  # one path baseline + three constrained atoms
+        self.assertEqual(run.agent.terminal_execution_calls, 1)
+        self.assertEqual(len(run.adapter.calls), 5)  # one path lookup, then one baseline + three predicates
+        self.assertEqual(run.agent.execution_query_counts, [1, 4])
+        history = run.answer["relational_execution"]["executions"]
+        self.assertEqual([item["terminal_constraints_applied"] for item in history], [False, True])
+        self.assertEqual([item["relation_ids"] for item in history], [["rel.employer"], ["rel.employer"]])
+        self.assertTrue(all(not item.trace.validate() for item in run.agent.executions))
+        self.assertEqual(
+            run.answer["relational_execution"]["snapshot_consistency"]["status"],
+            "consistent",
+        )
+        baseline_trace = history[0]["trace"]
+        baseline_query = next(event for event in baseline_trace if event["event_type"] == "query_completed")
+        self.assertEqual(baseline_query["captured_row_count"], 3)
 
         query_events = [
             event for event in execution.trace.events if event["event_type"] == "query_completed"
@@ -75,10 +88,10 @@ class CoRRelationalIntegrationTests(unittest.TestCase):
         merge_events = [
             event for event in execution.trace.events if event["event_type"] == "branch_merge"
         ]
-        terminal = next(
+        terminal = [
             event for event in execution.trace.events if event["event_type"] == "terminal_selection"
-        )
-        self.assertEqual(len(query_events), 3)
+        ][-1]
+        self.assertEqual(len(query_events), 4)
         self.assertEqual(len(merge_events), 2)
         self.assertEqual(terminal["emitted_ids"], ["m.alice"])
         self.assertEqual(execution.trace.validate(), [])
@@ -177,7 +190,7 @@ class CoRRelationalIntegrationTests(unittest.TestCase):
         terminal = next(
             event for event in run.execution.trace.events if event["event_type"] == "terminal_selection"
         )
-        self.assertEqual(terminal["input_candidate_ids"], ["m.alice"])
+        self.assertEqual(terminal["input_candidate_ids"], ["m.alice", "m.blair"])
         self.assertEqual(terminal["emitted_ids"], [])
         self.assertEqual(terminal["completeness"]["state"], "truncated")
         self.assertEqual(
@@ -250,8 +263,9 @@ class CoRRelationalIntegrationTests(unittest.TestCase):
             "m.manager1": "Manager One",
             "m.manager2": "Manager Two",
         }
+        adapter = InMemoryGraphAdapter(triples)
         agent = TwoHopAgent(
-            adapter=InMemoryGraphAdapter(triples),
+            adapter=adapter,
             entity_names=names,
             run_id="synthetic-cor-two-hop-001",
             depth=2,
@@ -283,13 +297,40 @@ class CoRRelationalIntegrationTests(unittest.TestCase):
             agent.reasoning_candidate_history,
             [["Alice Example", "Blair Example"], ["Manager One", "Manager Two"]],
         )
-        self.assertEqual(len(agent.executions), 2)
-        first, terminal = agent.executions
-        self.assertEqual(first.path_result.emitted_ids, ("m.alice", "m.blair"))
-        self.assertEqual(first.constrained_result.emitted_ids, ("m.alice",))
+        self.assertEqual(len(agent.executions), 3)
+        prefix, intermediate, terminal = agent.executions
+        self.assertEqual(prefix.path_result.emitted_ids, ("m.alice", "m.blair"))
+        self.assertEqual(prefix.constrained_result.emitted_ids, ("m.alice", "m.blair"))
+        self.assertEqual(intermediate.path_result.emitted_ids, ("m.manager1", "m.manager2"))
+        self.assertEqual(intermediate.constrained_result.emitted_ids, ("m.manager1", "m.manager2"))
         self.assertEqual(terminal.path_result.emitted_ids, ("m.manager1", "m.manager2"))
         self.assertEqual(terminal.constrained_result.emitted_ids, ("m.manager1",))
         self.assertEqual(terminal.trace.validate(), [])
+        self.assertEqual(agent.execution_query_counts, [1, 2, 6])
+        self.assertEqual(len(adapter.calls), 9)
+
+        eager_adapter = InMemoryGraphAdapter(triples)
+        eager_counts = []
+        root = Entity(id="m.acme", name="Example Company")
+        chains = (
+            [Relation(id="rel.employer", score=1.0, left=False)],
+            [
+                Relation(id="rel.employer", score=1.0, left=False),
+                Relation(id="rel.manager", score=1.0, left=True),
+            ],
+        )
+        for index, chain in enumerate(chains, start=1):
+            calls_before = len(eager_adapter.calls)
+            execute_cor_constraints(
+                root,
+                chain,
+                constraints,
+                eager_adapter,
+                run_id=f"synthetic-cor-eager-cost-{index}",
+            )
+            eager_counts.append(len(eager_adapter.calls) - calls_before)
+        self.assertEqual(eager_counts, [4, 6])
+        self.assertEqual(sum(eager_counts), 10)
 
     def test_incomplete_terminal_constraints_suppress_final_answers(self):
         triples = (
@@ -335,6 +376,69 @@ class CoRRelationalIntegrationTests(unittest.TestCase):
         self.assertEqual(agent.reasoning_calls, 1)
         self.assertEqual(agent.direct_fallback_calls, 0)
         self.assertEqual(answer["relational_execution"]["state"], "truncated")
+        self.assertEqual(agent.last_execution.trace.validate(), [])
+
+    def test_path_binding_change_before_terminal_recheck_fails_closed(self):
+        class ChangingSnapshotAgent(OfflineConstrainedCoRAgent):
+            def reasoning(
+                self,
+                question,
+                topic_entity,
+                relation_chain,
+                target_entity_candidates,
+                prompt_history,
+                candidate_maxsize=None,
+            ):
+                self.reasoning_calls += 1
+                self.fixture_adapter.triples = (
+                    *self.fixture_adapter.triples,
+                    Triple(_uri("m.new"), "rel.employer", _uri("m.acme")),
+                )
+                return "Stop", "synthetic graph changed between executions", []
+
+        adapter = InMemoryGraphAdapter(
+            (
+                Triple(_uri("m.alice"), "rel.employer", _uri("m.acme")),
+                Triple(_uri("m.blair"), "rel.employer", _uri("m.acme")),
+                Triple(_uri("m.alice"), "rel.nationality", _uri("m.us")),
+                Triple(_uri("m.blair"), "rel.nationality", _uri("m.us")),
+                Triple(_uri("m.alice"), "rel.profession", _uri("m.actor")),
+                Triple(_uri("m.blair"), "rel.profession", _uri("m.actor")),
+            )
+        )
+        agent = ChangingSnapshotAgent(
+            adapter=adapter,
+            entity_names={
+                "m.alice": "Alice Example",
+                "m.blair": "Blair Example",
+                "m.new": "New Example",
+            },
+            run_id="synthetic-cor-snapshot-change-001",
+        )
+        create_connection, socket_connect = _network_forbidden()
+        with create_connection, socket_connect:
+            answer = agent.answer(
+                "Which synthetic employees are from the US and are actors?",
+                [Entity(id="m.acme", name="Example Company")],
+                relational_constraints=(
+                    RelationAtom(Variable("answer", ValueKind.URI), "rel.nationality", _uri("m.us")),
+                    RelationAtom(Variable("answer", ValueKind.URI), "rel.profession", _uri("m.actor")),
+                ),
+            )
+
+        self.assertEqual(answer["action"], "INCOMPLETE_EXECUTION")
+        self.assertEqual(answer["results"], [])
+        self.assertEqual(answer["relational_execution"]["state"], "inconsistent_snapshot")
+        self.assertEqual(
+            answer["relational_execution"]["snapshot_consistency"],
+            {
+                "status": "mismatch",
+                "reasoner_path_ids": ["m.alice", "m.blair"],
+                "terminal_path_ids": ["m.alice", "m.blair", "m.new"],
+            },
+        )
+        self.assertEqual(agent.direct_fallback_calls, 0)
+        self.assertEqual(len(answer["relational_execution"]["executions"]), 2)
         self.assertEqual(agent.last_execution.trace.validate(), [])
 
     def test_path_compiler_preserves_each_cor_direction_and_answer_binding(self):
@@ -401,7 +505,7 @@ class CoRRelationalIntegrationTests(unittest.TestCase):
         self.assertEqual(record["external_request_counts"], {"openai": 0, "graph": 0, "sparql": 0})
         self.assertEqual(record["trace_validation_errors"], [])
         self.assertEqual(record["incomplete_control"]["execution_state"], "truncated")
-        self.assertEqual(record["incomplete_control"]["observed_candidate_ids"], ["m.alice"])
+        self.assertEqual(record["incomplete_control"]["observed_candidate_ids"], ["m.alice", "m.blair"])
         self.assertEqual(record["incomplete_control"]["emitted_ids"], [])
         self.assertEqual(record["incomplete_control"]["cor_answer_results"], [])
         self.assertEqual(record["incomplete_control"]["cor_answer_action"], "INCOMPLETE_EXECUTION")
@@ -437,11 +541,20 @@ class CoRRelationalIntegrationTests(unittest.TestCase):
             ["m.alice", "m.blair"],
         )
         self.assertEqual(duplicate_name_control["trace_validation_errors"], [])
+        query_comparison = record["two_hop_query_cost_comparison"]
+        self.assertEqual(query_comparison["deferred_terminal_only"]["query_calls_by_cor_execution"], [1, 2, 6])
+        self.assertEqual(query_comparison["deferred_terminal_only"]["query_calls_total"], 9)
+        self.assertEqual(query_comparison["eager_constraints_on_each_prefix"]["query_calls_by_prefix"], [4, 6])
+        self.assertEqual(query_comparison["eager_constraints_on_each_prefix"]["query_calls_total"], 10)
+        self.assertEqual(query_comparison["query_calls_avoided"], 1)
+        self.assertEqual(record["coR_control_flow_calls"]["terminal_constraint_execution"], 1)
         self.assertEqual(
             [event["event_type"] for event in record["trace"]],
             [
                 "case_start",
                 "execution_context",
+                "query_completed",
+                "terminal_selection",
                 "plan_decision",
                 "query_completed",
                 "query_completed",

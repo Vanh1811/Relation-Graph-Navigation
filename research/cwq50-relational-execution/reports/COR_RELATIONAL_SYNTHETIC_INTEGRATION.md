@@ -12,7 +12,7 @@ The existing CoR DFS can retain its relation-path decisions while a typed relati
 
 ## Implementation
 
-`chain_of_relations/methods/cor/agent.py` now accepts an optional `relational_executor_adapter`. `answer(..., relational_constraints=...)` passes the active path and constraints to the adapter. The adapter returns complete path candidates separately from terminal constraint candidates. CoR reasons over the path candidates and applies the constraint result only after it selects `Stop` or `Constraint`, so predicates do not alter intermediate candidates used for a `Forward` decision. A constrained ID outside the current path is rejected.
+`chain_of_relations/methods/cor/agent.py` accepts an optional `relational_executor_adapter`. Prefix calls execute only the directed relation path and return complete path candidates. After CoR selects `Stop` or `Constraint`, the agent rechecks the selected path and executes the answer predicates joined on the typed `answer` variable. It compares terminal path IDs with the IDs shown to the reasoner; if they differ, the agent returns `INCOMPLETE_EXECUTION` to avoid answering from a changed snapshot. Every prefix and terminal trace is retained in `relational_execution.executions`.
 
 An incomplete path query returns `INCOMPLETE_EXECUTION` before reasoning. If the path is complete but terminal constraint evaluation is incomplete, CoR suppresses terminal answers and bypasses direct generation. Supplying constraints without an adapter returns an error instead of silently ignoring them. The no-adapter path retains its existing direct-generation fallback.
 
@@ -27,16 +27,26 @@ The phase-local bridge compiles each CoR relation chain and answer predicate int
 - The terminal conjunction checks nationality and profession on the same URI binding and emits only `m.alice`.
 - Candidate count falls from **3 to 1** (2/3 of candidates in this fixture). This is synthetic set reduction, not an accuracy or benchmark gain.
 - Exact fixture summaries order the atoms as `rel.nationality`, `rel.profession`, then `rel.employer`, with estimated intermediate rows **2 → 1 → 1**.
-- The final CoR result ID matches the executor ID. Its 11-event trace validates with no errors.
+- The final CoR result ID matches the executor ID. The trace contains the baseline path query, the constrained execution, and both terminal-selection records (13 events total); it validates with no errors.
 
 ### Mixed-direction two-hop path
 
 The real CoR answer loop traverses `rel.employer` in reverse and `rel.manager` forward. At the intermediate employee node, the reasoning stub sees both employees even though the answer predicates would match only one employee at that prefix. It chooses `Forward`; the terminal manager candidates then pass through the shared-answer constraints, which emit only `m.manager1`. This catches the earlier prefix-filtering defect.
 
+### Predicate scheduling and adapter query counts
+
+The two-hop fixture compares both schedules against the same fixed triples and verifies the same terminal ID, `m.manager1`:
+
+- Terminal-only scheduling makes **9** in-memory adapter atom queries: path-only prefix reads `1 + 2`, then a terminal baseline and constrained plan use `6`.
+- The eager comparator runs the path and answer predicates at each prefix: **4 + 6 = 10** queries.
+- This fixture saves **1/10 (10%)** of adapter atom queries. The separate one-hop fixture shows the cost tradeoff: **5** terminal-only queries versus **4** eager queries, because the selected path is read again at `Stop`.
+
+These are counts of local synthetic atom operations. They do not measure remote requests, backend batching, latency, or monetary cost. The repeated terminal path read also creates a consistency risk; a graph-change control adds a new path ID between the reasoner's read and the terminal recheck, and confirms that CoR suppresses the answer.
+
 ### Completeness controls
 
-- When the path query is capped and truncated, CoR returns `INCOMPLETE_EXECUTION` before reasoning, emits no results, and does not invoke direct generation.
-- In a separate fixture, the path query is complete but a terminal predicate scan is truncated. CoR reaches its `Stop` decision, then returns `INCOMPLETE_EXECUTION` with no results and no direct-generation fallback. The trace records one observed candidate and zero emitted IDs, and validates.
+- When the path query is capped and truncated, CoR records both observed path candidates but returns `INCOMPLETE_EXECUTION` before reasoning, emits no results, and does not invoke direct generation.
+- In a separate fixture, the path query is complete but a terminal predicate scan is truncated. CoR reaches its `Stop` decision, then returns `INCOMPLETE_EXECUTION` with no results and no direct-generation fallback. The terminal trace records the one observed constrained candidate and zero emitted IDs, and validates.
 - A constraint list without an adapter fails before DFS. With no adapter and no constraints, the existing direct-generation fallback remains available.
 
 ### Answer-selection controls
@@ -59,18 +69,18 @@ Every fixture uses fixed synthetic triples and deterministic method overrides. T
 - The `test_trace_contract.py` suite — **18/18 passed**.
 - The `test_request_budget.py` suite — **4/4 passed**.
 - The `test_relational_demo.py` suite — **14/14 passed**.
-- `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=research/cwq50-relational-execution:. python3 -m unittest discover -s research/cwq50-relational-execution/tests -p 'test_cor_relational_integration.py' -q` — **12/12 passed** after the duplicate-name binding check.
+- `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=research/cwq50-relational-execution:. python3 -m unittest discover -s research/cwq50-relational-execution/tests -p 'test_cor_relational_integration.py' -q` — **13/13 passed**, including terminal-only predicate scheduling, two-hop query counts, and changed-snapshot suppression.
 - `node --check` for both relational demo modules — **passed**.
-- `node --test research/cwq50-relational-execution/web/cor_relational_integration_smoke_test.mjs` — **5/5 passed** after adding selection, empty-result, and duplicate-name validation.
+- `node --test research/cwq50-relational-execution/web/cor_relational_integration_smoke_test.mjs` — **7/7 passed**, including query-count, snapshot-consistency, selection, empty-result, and duplicate-name checks.
 - `node --test research/cwq50-relational-execution/web/relational_demo_smoke_test.mjs` — **6/6 passed**.
-- `python3 -m diagnostics.offline_cor_integration --output /private/tmp/cor-relational-integration-final-review.json` — **passed**; the web summary validator read the generated record and confirmed 3→1 output, the plan order, and both incomplete controls. The file was created outside the repository.
+- `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=research/cwq50-relational-execution:. python3 -m diagnostics.offline_cor_integration --output /private/tmp/cor-relational-terminal-query-review-v2.json` — **passed**; the web summary validator accepted the generated record. The artifact records 13 main-trace events, four main query events across baseline and constrained plans, validated prefix and terminal traces, two-hop 9-vs-10 query counts, the one-hop 5-vs-4 tradeoff, and fail-closed snapshot change evidence. The file was created outside the repository.
 
 Initial integration checks exposed a stale fixture constructor argument, an indentation error, a missing fixture import, an outdated prefix-filtering assertion, and web smoke expectations that omitted newly added controls; these were repaired before the final passing runs. All listed final checks pass.
 
 ## Limits and missing evidence
 
-This verifies control flow and typed joins on synthetic in-memory triples. Relation search, relation pruning, and model reasoning are deterministic fixture overrides. It does not establish live Freebase behavior, completeness of a remote graph adapter, model decisions, runtime cost, CWQ/Fresh50 accuracy, or benchmark improvement. The two-hop path is a small deterministic fixture, not a sample of the frozen CWQ-50 cohort. No cohort rows, gold answers, Fresh50 results, or holdouts were used.
+This verifies control flow and typed joins on synthetic in-memory triples. Relation search, relation pruning, and model reasoning are deterministic fixture overrides. The query-count result is local adapter-operation evidence, not a remote-cost or runtime result. It does not establish live Freebase behavior, completeness of a remote graph adapter, model decisions, CWQ/Fresh50 accuracy, or benchmark improvement. The path fixtures are small and hand-authored, not a sample of the frozen CWQ-50 cohort. No cohort rows, gold answers, Fresh50 results, or holdouts were used.
 
 ## Next authorized work
 
-Defer answer-predicate execution until CoR chooses a terminal path, then measure query counts on a deterministic synthetic multi-hop graph. Preserve path candidates at every Forward/Stop decision and complete traces. Do not make live OpenAI/SPARQL calls.
+Measure query scheduling at greater path depths and evaluate whether the terminal path can be reused as a typed input binding table, avoiding the one-hop query regression while preserving binding provenance. Keep all measurements synthetic until suitable frozen-cohort artifacts become available; do not make live OpenAI/SPARQL calls.

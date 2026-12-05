@@ -24,6 +24,52 @@ const sample = {
   cor_answer: { results: [{ id: "m.alice", name: "Alice Example" }] },
   trace: [{ event_type: "case_start" }, { event_type: "case_end" }],
   trace_validation_errors: [],
+  adapter_query_count: 5,
+  execution_history: [
+    { terminal_constraints_applied: false, trace: [{ event_type: "execution_context" }], trace_validation_errors: [] },
+    { terminal_constraints_applied: true, trace: [{ event_type: "execution_context" }], trace_validation_errors: [] },
+  ],
+  snapshot_consistency: {
+    status: "consistent",
+    reasoner_path_ids: ["m.alice", "m.blair", "m.cara"],
+    terminal_path_ids: ["m.alice", "m.blair", "m.cara"],
+  },
+  two_hop_query_cost_comparison: {
+    single_hop: {
+      terminal_only_query_calls_by_execution: [1, 4],
+      terminal_only_query_calls_total: 5,
+      eager_query_calls_total: 4,
+      query_calls_added: 1,
+      answer_ids: ["m.alice"],
+    },
+    deferred_terminal_only: {
+      query_calls_by_cor_execution: [1, 2, 6],
+      query_calls_total: 9,
+      terminal_constraint_executions: 1,
+      answer_ids: ["m.manager1"],
+    },
+    eager_constraints_on_each_prefix: {
+      query_calls_by_prefix: [4, 6],
+      query_calls_total: 10,
+      answer_ids: ["m.manager1"],
+    },
+    query_calls_avoided: 1,
+    query_call_reduction_fraction: 0.1,
+  },
+  snapshot_mismatch_control: {
+    reasoner_path_ids: ["m.alice", "m.blair"],
+    terminal_recheck_path_ids: ["m.alice", "m.blair", "m.new"],
+    execution_state: "inconsistent_snapshot",
+    snapshot_consistency: {
+      status: "mismatch",
+      reasoner_path_ids: ["m.alice", "m.blair"],
+      terminal_path_ids: ["m.alice", "m.blair", "m.new"],
+    },
+    cor_answer_action: "INCOMPLETE_EXECUTION",
+    cor_answer_results: [],
+    direct_generation_fallback_calls: 0,
+    trace_validation_errors: [[], []],
+  },
   incomplete_control: {
     execution_state: "truncated",
     observed_candidate_ids: ["m.alice"],
@@ -97,6 +143,14 @@ test("summary shows the CoR path narrowed by complete typed constraints", () => 
     emptyConstraintInputCount: 3,
     emptyConstraintOutputCount: 0,
     duplicateDisplayNameBindingCount: 2,
+    singleHopDeferredQueries: 5,
+    singleHopEagerQueries: 4,
+    twoHopDeferredQueries: 9,
+    twoHopEagerQueries: 10,
+    twoHopQueryReductionFraction: 0.1,
+    twoHopAnswerIds: ["m.manager1"],
+    snapshotPathCandidateCount: 2,
+    snapshotTerminalCandidateCount: 3,
     state: "complete",
   });
 });
@@ -116,6 +170,48 @@ test("rejects incomplete trace validation evidence", () => {
   assert.throws(
     () => summarizeIntegration({ ...sample, trace_validation_errors: ["case_end_missing"] }),
     /validated execution trace/,
+  );
+});
+
+test("rejects query-count changes that alter answers or hide the one-hop overhead", () => {
+  assert.throws(
+    () => summarizeIntegration({
+      ...sample,
+      two_hop_query_cost_comparison: {
+        ...sample.two_hop_query_cost_comparison,
+        eager_constraints_on_each_prefix: {
+          ...sample.two_hop_query_cost_comparison.eager_constraints_on_each_prefix,
+          answer_ids: ["m.manager2"],
+        },
+      },
+    }),
+    /query-count comparison/,
+  );
+  assert.throws(
+    () => summarizeIntegration({
+      ...sample,
+      two_hop_query_cost_comparison: {
+        ...sample.two_hop_query_cost_comparison,
+        single_hop: {
+          ...sample.two_hop_query_cost_comparison.single_hop,
+          query_calls_added: 0,
+        },
+      },
+    }),
+    /query-count comparison/,
+  );
+});
+
+test("rejects a changed terminal path that is allowed to emit an answer", () => {
+  assert.throws(
+    () => summarizeIntegration({
+      ...sample,
+      snapshot_mismatch_control: {
+        ...sample.snapshot_mismatch_control,
+        cor_answer_results: [{ id: "m.new", name: "New Example" }],
+      },
+    }),
+    /changed terminal path snapshot/,
   );
 });
 

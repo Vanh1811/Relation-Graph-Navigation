@@ -159,12 +159,15 @@ def execute_cor_constraints(
     if not isinstance(run_id, str) or not run_id.strip():
         raise ValueError("run_id must be a non-empty string")
 
+    checked_constraints = tuple(answer_constraints)
     source_plan = compile_cor_path(topic_entity, relation_chain)
-    path_result = RelationalExecutor(adapter, execution_id=f"{run_id}-path").execute(source_plan)
+    path_result = None
+    if checked_constraints:
+        path_result = RelationalExecutor(adapter, execution_id=f"{run_id}-path").execute(source_plan)
     constrained_plan = compile_cor_path(
         topic_entity,
         relation_chain,
-        answer_constraints=answer_constraints,
+        answer_constraints=checked_constraints,
     )
 
     row_estimates: dict[str, int] = {}
@@ -190,6 +193,10 @@ def execute_cor_constraints(
         adapter,
         execution_id=f"{run_id}-constrained",
     ).execute(decision.plan)
+    if path_result is None:
+        # A path-only prefix lookup needs one execution; do not repeat the same
+        # relation chain merely to manufacture a second empty-constraint result.
+        path_result = constrained_result
 
     if (
         path_result.state.value == "complete"
@@ -205,6 +212,15 @@ def execute_cor_constraints(
     config_hash = hashlib.sha256(
         json.dumps(config_payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
     ).hexdigest()
+    path_query_count = sum(event["event_type"] == "query_completed" for event in path_result.events)
+    constrained_query_count = sum(
+        event["event_type"] == "query_completed" for event in constrained_result.events
+    )
+    total_adapter_query_count = (
+        constrained_query_count
+        if path_result is constrained_result
+        else path_query_count + constrained_query_count
+    )
     trace = TraceRecorder(
         dataset="synthetic_cor_relational_fixture",
         question_id="synthetic-cor-constraint-case-001",
@@ -220,14 +236,17 @@ def execute_cor_constraints(
         execution_source="fixed_in_memory_synthetic_triples",
         baseline_path_candidate_ids=list(path_result.emitted_ids),
         baseline_path_state=path_result.state.value,
-        baseline_path_query_count=sum(event["event_type"] == "query_completed" for event in path_result.events),
-        constrained_query_count=sum(
-            event["event_type"] == "query_completed" for event in constrained_result.events
-        ),
+        baseline_path_query_count=path_query_count,
+        constrained_query_count=constrained_query_count,
+        total_adapter_query_count=total_adapter_query_count,
+        terminal_constraints_applied=bool(checked_constraints),
+        answer_constraint_count=len(checked_constraints),
         external_model_requests=0,
         external_graph_requests=0,
         benchmark_evaluation=False,
     )
+    if path_result is not constrained_result:
+        append_execution_events(path_result, trace)
     trace.emit("plan_decision", **_decision_event(decision, constrained_plan))
     append_execution_events(constrained_result, trace)
     trace.record_accounting(

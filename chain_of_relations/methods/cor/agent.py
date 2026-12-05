@@ -64,6 +64,8 @@ class CoRAgent:
 		self._relational_execution_state: Optional[str] = None
 		self._relational_execution_trace: Optional[List[Dict[str, Any]]] = None
 		self._relational_terminal_result: Optional[Dict[str, Any]] = None
+		self._relational_execution_history: List[Dict[str, Any]] = []
+		self._relational_snapshot_consistency: Optional[Dict[str, Any]] = None
 
 		self.llm_api = LLMAPI(model_name=self.model_name)
 		self.prompt_file = str(Path(__file__).resolve().parent / "prompt.yml")
@@ -430,12 +432,15 @@ class CoRAgent:
 		topic_entity: Entity,
 		relation_chain: List[Relation],
 		sparql_history: List[Dict[str, Any]],
+		*,
+		terminal: bool = False,
 	) -> Tuple[List[str], List[str], List[str]]:
 		if self.relational_executor_adapter is not None:
 			out = self.relational_executor_adapter(
 				topic_entity=topic_entity,
 				relation_chain=tuple(relation_chain),
-				constraints=self._active_relational_constraints,
+				constraints=self._active_relational_constraints if terminal else (),
+				terminal=terminal,
 			)
 			if not isinstance(out, dict):
 				raise TypeError("relational_executor_adapter must return a mapping")
@@ -450,6 +455,14 @@ class CoRAgent:
 				raise ValueError("relational executor results need a trace event list")
 			self._relational_execution_state = state
 			self._relational_execution_trace = trace
+			self._relational_execution_history.append(
+				{
+					"relation_ids": [relation.id for relation in relation_chain],
+					"terminal_constraints_applied": terminal,
+					"state": state,
+					"trace": trace,
+				}
+			)
 			if not complete:
 				self._relational_execution_incomplete = True
 				return [], [], []
@@ -464,7 +477,7 @@ class CoRAgent:
 				or any(not isinstance(value, str) for value in entity_ids + entity_names + literal_entities)
 			):
 				raise ValueError("relational executor result bindings must be aligned string lists")
-			if self._active_relational_constraints:
+			if terminal and self._active_relational_constraints:
 				constraint_complete = out.get("constraint_complete")
 				constraint_state = out.get("constraint_state")
 				constraint_ids = out.get("constraint_entity_ids")
@@ -524,6 +537,8 @@ class CoRAgent:
 			"relational_execution": {
 				"state": self._relational_execution_state,
 				"trace": self._relational_execution_trace,
+				"executions": self._relational_execution_history,
+				"snapshot_consistency": self._relational_snapshot_consistency,
 			}
 		}
 
@@ -532,9 +547,30 @@ class CoRAgent:
 		path_entity_ids: List[str],
 		path_entity_names: List[str],
 		path_literal_entities: List[str],
+		topic_entity: Entity,
+		relation_chain: List[Relation],
+		sparql_history: List[Dict[str, Any]],
 	) -> Tuple[List[str], List[str], List[str]]:
 		if not self._active_relational_constraints:
 			return path_entity_ids, path_entity_names, path_literal_entities
+		terminal_path_ids, _, _ = self.entity_search(
+			topic_entity=topic_entity,
+			relation_chain=relation_chain,
+			sparql_history=sparql_history,
+			terminal=True,
+		)
+		if self._relational_execution_incomplete:
+			return [], [], []
+		consistent = set(terminal_path_ids) == set(path_entity_ids)
+		self._relational_snapshot_consistency = {
+			"status": "consistent" if consistent else "mismatch",
+			"reasoner_path_ids": list(path_entity_ids),
+			"terminal_path_ids": list(terminal_path_ids),
+		}
+		if not consistent:
+			self._relational_execution_incomplete = True
+			self._relational_execution_state = "inconsistent_snapshot"
+			return [], [], []
 		terminal = self._relational_terminal_result
 		if terminal is None:
 			raise ValueError("the relational adapter did not return terminal constraint results")
@@ -740,6 +776,8 @@ class CoRAgent:
 		self._relational_execution_state = None
 		self._relational_execution_trace = None
 		self._relational_terminal_result = None
+		self._relational_execution_history = []
+		self._relational_snapshot_consistency = None
 
 		prompt_history = kwargs.get("prompt_history", [])
 		sparql_history = kwargs.get("sparql_history", [])
@@ -904,6 +942,9 @@ class CoRAgent:
 						entity_ids,
 						entity_names,
 						literal_candidates,
+						topic_entity=root_entity,
+						relation_chain=relation_chain,
+						sparql_history=sparql_history,
 					)
 					if self._relational_execution_incomplete:
 						return {

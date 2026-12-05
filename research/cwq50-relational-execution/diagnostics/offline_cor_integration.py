@@ -84,9 +84,12 @@ class OfflineConstrainedCoRAgent(CoRAgent):
         self.reasoning_answer_selection = tuple(reasoning_answer_selection)
         self.last_execution: CoRRelationalExecution | None = None
         self.executions: list[CoRRelationalExecution] = []
+        self.execution_invocation = 0
         self.relation_search_calls = 0
         self.relation_prune_calls = 0
         self.entity_search_calls = 0
+        self.terminal_execution_calls = 0
+        self.execution_query_counts: list[int] = []
         self.reasoning_calls = 0
         self.direct_fallback_calls = 0
         self.reasoning_candidates: list[str] = []
@@ -122,35 +125,47 @@ class OfflineConstrainedCoRAgent(CoRAgent):
             return []
         return [Relation(id="rel.employer", score=1.0, left=False)]
 
-    def _execute_relational_path(self, *, topic_entity, relation_chain, constraints):
+    def _execute_relational_path(self, *, topic_entity, relation_chain, constraints, terminal=False):
         self.entity_search_calls += 1
+        self.execution_invocation += 1
+        if terminal:
+            self.terminal_execution_calls += 1
+        calls_before = len(self.fixture_adapter.calls)
         self.last_execution = execute_cor_constraints(
             topic_entity,
             relation_chain,
-            constraints,
+            constraints if terminal else (),
             self.fixture_adapter,
-            run_id=self.run_id,
+            run_id=f"{self.run_id}-execution-{self.execution_invocation}",
         )
+        self.execution_query_counts.append(len(self.fixture_adapter.calls) - calls_before)
         self.executions.append(self.last_execution)
         path_result = self.last_execution.path_result
-        constraint_result = self.last_execution.constrained_result
         entity_ids = list(path_result.emitted_ids)
         entity_names = [self.entity_names.get(entity_id, entity_id) for entity_id in entity_ids]
-        constraint_ids = list(constraint_result.emitted_ids)
-        constraint_names = [self.entity_names.get(entity_id, entity_id) for entity_id in constraint_ids]
-        return {
+        result = {
             "entity_ids": entity_ids,
             "entity_names": entity_names,
             "literal_entities": [],
             "complete": path_result.state.value == "complete",
             "state": path_result.state.value,
-            "constraint_entity_ids": constraint_ids,
-            "constraint_entity_names": constraint_names,
-            "constraint_literal_entities": [],
-            "constraint_complete": constraint_result.state.value == "complete",
-            "constraint_state": constraint_result.state.value,
             "trace": list(self.last_execution.trace.events),
         }
+        if terminal:
+            constraint_result = self.last_execution.constrained_result
+            result.update(
+                {
+                    "constraint_entity_ids": list(constraint_result.emitted_ids),
+                    "constraint_entity_names": [
+                        self.entity_names.get(entity_id, entity_id)
+                        for entity_id in constraint_result.emitted_ids
+                    ],
+                    "constraint_literal_entities": [],
+                    "constraint_complete": constraint_result.state.value == "complete",
+                    "constraint_state": constraint_result.state.value,
+                }
+            )
+        return result
 
     def reasoning(
         self,
@@ -171,8 +186,237 @@ class OfflineConstrainedCoRAgent(CoRAgent):
         return ""
 
 
+class OfflineTwoHopCoRAgent(OfflineConstrainedCoRAgent):
+    """Synthetic path that first reverses, then follows a forward relation."""
+
+    def relation_search(self, topic_entity, relation_chain, sparql_history):
+        self.relation_search_calls += 1
+        if not relation_chain:
+            return [], ["rel.employer"]
+        if len(relation_chain) == 1:
+            return ["rel.manager"], []
+        return [], []
+
+    def relation_prune(
+        self,
+        question,
+        topic_entity,
+        relation_chain,
+        head_relations,
+        tail_relations,
+        prompt_history,
+    ):
+        self.relation_prune_calls += 1
+        if not relation_chain and "rel.employer" in tail_relations:
+            return [Relation(id="rel.employer", score=1.0, left=False)]
+        if len(relation_chain) == 1 and "rel.manager" in head_relations:
+            return [Relation(id="rel.manager", score=1.0, left=True)]
+        return []
+
+    def reasoning(
+        self,
+        question,
+        topic_entity,
+        relation_chain,
+        target_entity_candidates,
+        prompt_history,
+        candidate_maxsize=None,
+    ):
+        self.reasoning_calls += 1
+        self.reasoning_candidates = list(target_entity_candidates)
+        self.reasoning_candidate_history.append(list(target_entity_candidates))
+        if len(relation_chain) == 1:
+            if len(target_entity_candidates) == 2:
+                return "Forward", "both synthetic employees remain available", []
+            return "Stop", "prefix candidate was incorrectly narrowed", ["Alice Example"]
+        return "Stop", "terminal synthetic answer path", []
+
+
 def _uri(value: str) -> BindingValue:
     return BindingValue.uri(value)
+
+
+def _two_hop_fixture():
+    triples = (
+        Triple(_uri("m.alice"), "rel.employer", _uri("m.acme")),
+        Triple(_uri("m.blair"), "rel.employer", _uri("m.acme")),
+        Triple(_uri("m.alice"), "rel.manager", _uri("m.manager1")),
+        Triple(_uri("m.blair"), "rel.manager", _uri("m.manager2")),
+        Triple(_uri("m.alice"), "rel.nationality", _uri("m.us")),
+        Triple(_uri("m.blair"), "rel.nationality", _uri("m.ca")),
+        Triple(_uri("m.manager1"), "rel.nationality", _uri("m.us")),
+        Triple(_uri("m.manager2"), "rel.nationality", _uri("m.ca")),
+        Triple(_uri("m.alice"), "rel.profession", _uri("m.actor")),
+        Triple(_uri("m.blair"), "rel.profession", _uri("m.musician")),
+        Triple(_uri("m.manager1"), "rel.profession", _uri("m.actor")),
+        Triple(_uri("m.manager2"), "rel.profession", _uri("m.musician")),
+    )
+    constraints = (
+        RelationAtom(
+            Variable("answer", ValueKind.URI),
+            "rel.nationality",
+            _uri("m.us"),
+        ),
+        RelationAtom(
+            Variable("answer", ValueKind.URI),
+            "rel.profession",
+            _uri("m.actor"),
+        ),
+    )
+    chains = (
+        (Relation(id="rel.employer", score=1.0, left=False),),
+        (
+            Relation(id="rel.employer", score=1.0, left=False),
+            Relation(id="rel.manager", score=1.0, left=True),
+        ),
+    )
+    names = {
+        "m.alice": "Alice Example",
+        "m.blair": "Blair Example",
+        "m.manager1": "Manager One",
+        "m.manager2": "Manager Two",
+    }
+    return triples, constraints, chains, names
+
+
+def build_synthetic_two_hop_run(*, run_id: str = "synthetic-cor-two-hop-001") -> SyntheticCoRRun:
+    triples, constraints, _, names = _two_hop_fixture()
+    adapter = InMemoryGraphAdapter(triples)
+    agent = OfflineTwoHopCoRAgent(
+        adapter=adapter,
+        entity_names=names,
+        run_id=run_id,
+        depth=2,
+    )
+    answer = agent.answer(
+        "Which synthetic managers are from the US and are actors?",
+        [Entity(id="m.acme", name="Example Company")],
+        relational_constraints=constraints,
+    )
+    if agent.last_execution is None:
+        raise AssertionError("CoRAgent did not reach the two-hop terminal execution")
+    return SyntheticCoRRun(adapter, agent, answer, agent.last_execution)
+
+
+def build_snapshot_mismatch_run(*, run_id: str = "synthetic-cor-snapshot-change-001") -> SyntheticCoRRun:
+    """Add a path binding after reasoning and verify terminal recheck is rejected."""
+    triples, constraints, _, names = _two_hop_fixture()
+
+    class ChangingSnapshotCoRAgent(OfflineConstrainedCoRAgent):
+        def reasoning(
+            self,
+            question,
+            topic_entity,
+            relation_chain,
+            target_entity_candidates,
+            prompt_history,
+            candidate_maxsize=None,
+        ):
+            self.reasoning_calls += 1
+            self.fixture_adapter.triples = (
+                *self.fixture_adapter.triples,
+                Triple(_uri("m.new"), "rel.employer", _uri("m.acme")),
+            )
+            return "Stop", "synthetic graph changed between executions", []
+
+    adapter = InMemoryGraphAdapter(triples)
+    names["m.new"] = "New Example"
+    agent = ChangingSnapshotCoRAgent(
+        adapter=adapter,
+        entity_names=names,
+        run_id=run_id,
+    )
+    answer = agent.answer(
+        "Which synthetic employees are from the US and are actors?",
+        [Entity(id="m.acme", name="Example Company")],
+        relational_constraints=constraints,
+    )
+    if agent.last_execution is None:
+        raise AssertionError("snapshot-change fixture did not reach terminal execution")
+    return SyntheticCoRRun(adapter, agent, answer, agent.last_execution)
+
+
+def two_hop_query_cost_comparison() -> dict[str, object]:
+    """Measure terminal-only versus eager predicates on the same graph."""
+    triples, constraints, chains, _ = _two_hop_fixture()
+    root = Entity(id="m.acme", name="Example Company")
+    single_deferred_adapter = InMemoryGraphAdapter(triples)
+    single_prefix = execute_cor_constraints(
+        root,
+        chains[0],
+        (),
+        single_deferred_adapter,
+        run_id="synthetic-cor-single-prefix",
+    )
+    single_prefix_count = len(single_deferred_adapter.calls)
+    single_terminal = execute_cor_constraints(
+        root,
+        chains[0],
+        constraints,
+        single_deferred_adapter,
+        run_id="synthetic-cor-single-terminal",
+    )
+    single_terminal_count = len(single_deferred_adapter.calls) - single_prefix_count
+    single_eager_adapter = InMemoryGraphAdapter(triples)
+    single_eager = execute_cor_constraints(
+        root,
+        chains[0],
+        constraints,
+        single_eager_adapter,
+        run_id="synthetic-cor-single-eager",
+    )
+    single_eager_count = len(single_eager_adapter.calls)
+    if single_prefix.path_result.emitted_ids != single_terminal.path_result.emitted_ids:
+        raise AssertionError("single-hop terminal rerun changed the synthetic path bindings")
+    if single_terminal.constrained_result.emitted_ids != single_eager.constrained_result.emitted_ids:
+        raise AssertionError("single-hop deferred and eager executions disagree")
+
+    deferred = build_synthetic_two_hop_run()
+    eager_adapter = InMemoryGraphAdapter(triples)
+    eager_counts = []
+    eager_answer_ids: list[str] = []
+    for index, chain in enumerate(chains, start=1):
+        calls_before = len(eager_adapter.calls)
+        eager_execution = execute_cor_constraints(
+            Entity(id="m.acme", name="Example Company"),
+            chain,
+            constraints,
+            eager_adapter,
+            run_id=f"synthetic-cor-eager-prefix-{index}",
+        )
+        eager_counts.append(len(eager_adapter.calls) - calls_before)
+        eager_answer_ids = list(eager_execution.constrained_result.emitted_ids)
+
+    deferred_total = sum(deferred.agent.execution_query_counts)
+    eager_total = sum(eager_counts)
+    deferred_ids = [item["id"] for item in deferred.answer.get("results", []) if isinstance(item, dict)]
+    if deferred_ids != ["m.manager1"] or eager_answer_ids != deferred_ids:
+        raise AssertionError("deferred two-hop execution returned an unexpected synthetic answer")
+    if deferred_total >= eager_total:
+        raise AssertionError("terminal-only predicates did not reduce two-hop synthetic adapter queries")
+    return {
+        "evidence_scope": "same fixed synthetic graph; adapter calls only; no benchmark or remote cost claim",
+        "single_hop": {
+            "terminal_only_query_calls_by_execution": [single_prefix_count, single_terminal_count],
+            "terminal_only_query_calls_total": single_prefix_count + single_terminal_count,
+            "eager_query_calls_total": single_eager_count,
+            "query_calls_added": single_prefix_count + single_terminal_count - single_eager_count,
+            "answer_ids": list(single_terminal.constrained_result.emitted_ids),
+        },
+        "deferred_terminal_only": {
+            "query_calls_by_cor_execution": list(deferred.agent.execution_query_counts),
+            "query_calls_total": deferred_total,
+            "terminal_constraint_executions": deferred.agent.terminal_execution_calls,
+            "answer_ids": deferred_ids,
+        },
+        "eager_constraints_on_each_prefix": {
+            "query_calls_by_prefix": eager_counts,
+            "query_calls_total": eager_total,
+            "answer_ids": eager_answer_ids,
+        },
+        "query_calls_avoided": eager_total - deferred_total,
+        "query_call_reduction_fraction": (eager_total - deferred_total) / eager_total,
+    }
 
 
 def build_synthetic_run(
@@ -302,10 +546,22 @@ def run_synthetic_demo() -> dict[str, object]:
     trace_errors = execution.trace.validate()
     if trace_errors:
         raise AssertionError(f"integration trace did not validate: {trace_errors}")
+    execution_history = [
+        {
+            **item,
+            "trace_validation_errors": run.agent.executions[index].trace.validate(),
+        }
+        for index, item in enumerate(run.answer["relational_execution"]["executions"])
+    ]
+    if len(execution_history) != 2 or [
+        item["terminal_constraints_applied"] for item in execution_history
+    ] != [False, True] or any(item["trace_validation_errors"] for item in execution_history):
+        raise AssertionError("CoR must execute path discovery first and constraints only after Stop")
     complete_control_flow_calls = {
         "relation_search": run.agent.relation_search_calls,
         "relation_prune": run.agent.relation_prune_calls,
         "entity_search": run.agent.entity_search_calls,
+        "terminal_constraint_execution": run.agent.terminal_execution_calls,
         "reasoning": run.agent.reasoning_calls,
         "llm_generate": _OfflineLLM.calls,
         "direct_generation_fallback": run.agent.direct_fallback_calls,
@@ -321,11 +577,11 @@ def run_synthetic_demo() -> dict[str, object]:
     if truncated_trace_errors or truncated.execution.constrained_result.emitted_ids:
         raise AssertionError("truncated CoR integration must validate and emit no terminal IDs")
     constraint_truncated = build_terminal_constraint_truncated_run()
-    constraint_terminal = next(
+    constraint_terminal = [
         event
         for event in constraint_truncated.execution.trace.events
         if event["event_type"] == "terminal_selection"
-    )
+    ][-1]
     constraint_trace_errors = constraint_truncated.execution.trace.validate()
     if (
         constraint_truncated.execution.path_result.state.value != "complete"
@@ -381,6 +637,16 @@ def run_synthetic_demo() -> dict[str, object]:
     duplicate_ids = [item["id"] for item in duplicate_name.answer.get("results", [])]
     if duplicate_ids != ["m.alice", "m.blair"]:
         raise AssertionError("same-name executor bindings must retain their distinct URI IDs")
+    query_cost_comparison = two_hop_query_cost_comparison()
+    snapshot_mismatch = build_snapshot_mismatch_run()
+    snapshot_mismatch_errors = [execution.trace.validate() for execution in snapshot_mismatch.agent.executions]
+    if (
+        snapshot_mismatch.answer.get("action") != "INCOMPLETE_EXECUTION"
+        or snapshot_mismatch.answer.get("results")
+        or snapshot_mismatch.answer.get("relational_execution", {}).get("state") != "inconsistent_snapshot"
+        or snapshot_mismatch_errors != [[], []]
+    ):
+        raise AssertionError("a changed path between reasoning and terminal execution must fail closed")
     return {
         "schema": "cor-relational-integration.v1",
         "evidence_scope": "deterministic synthetic graph; not benchmark or accuracy evidence",
@@ -415,6 +681,21 @@ def run_synthetic_demo() -> dict[str, object]:
                 event["event_type"] == "query_completed"
                 for event in execution.constrained_result.events
             ),
+            "terminal_adapter_query_count": run.agent.execution_query_counts[-1],
+        },
+        "adapter_query_count": len(run.adapter.calls),
+        "execution_history": execution_history,
+        "two_hop_query_cost_comparison": query_cost_comparison,
+        "snapshot_consistency": run.answer["relational_execution"]["snapshot_consistency"],
+        "snapshot_mismatch_control": {
+            "reasoner_path_ids": list(snapshot_mismatch.agent.executions[0].path_result.emitted_ids),
+            "terminal_recheck_path_ids": list(snapshot_mismatch.execution.path_result.emitted_ids),
+            "execution_state": snapshot_mismatch.answer["relational_execution"]["state"],
+            "snapshot_consistency": snapshot_mismatch.answer["relational_execution"]["snapshot_consistency"],
+            "cor_answer_action": snapshot_mismatch.answer.get("action"),
+            "cor_answer_results": snapshot_mismatch.answer.get("results", []),
+            "direct_generation_fallback_calls": snapshot_mismatch.agent.direct_fallback_calls,
+            "trace_validation_errors": snapshot_mismatch_errors,
         },
         "candidate_reduction": {
             "baseline_path_count": baseline_count,

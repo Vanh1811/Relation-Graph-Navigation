@@ -23,6 +23,59 @@ export function summarizeIntegration(record) {
   if (!Array.isArray(record.trace) || !record.trace.length || record.trace_validation_errors?.length) {
     throw new TypeError("A complete validated execution trace is required");
   }
+  const history = record.execution_history;
+  if (
+    !Array.isArray(history) || history.length !== 2 ||
+    history[0]?.terminal_constraints_applied !== false ||
+    history[1]?.terminal_constraints_applied !== true ||
+    history.some((item) => !Array.isArray(item.trace) || !item.trace.length) ||
+    history.some((item) => !Array.isArray(item.trace_validation_errors) || item.trace_validation_errors.length) ||
+    record.adapter_query_count !== 5
+  ) {
+    throw new TypeError("The CoR path and terminal-constraint execution history is incomplete");
+  }
+  const singleHop = record.two_hop_query_cost_comparison?.single_hop;
+  const queryComparison = record.two_hop_query_cost_comparison;
+  const deferredQueries = queryComparison?.deferred_terminal_only;
+  const eagerQueries = queryComparison?.eager_constraints_on_each_prefix;
+  if (
+    !singleHop || singleHop.terminal_only_query_calls_total !== 5 ||
+    singleHop.eager_query_calls_total !== 4 || singleHop.query_calls_added !== 1 ||
+    !Array.isArray(deferredQueries?.query_calls_by_cor_execution) ||
+    deferredQueries.query_calls_by_cor_execution.join(",") !== "1,2,6" ||
+    deferredQueries.query_calls_total !== 9 || deferredQueries.terminal_constraint_executions !== 1 ||
+    !Array.isArray(eagerQueries?.query_calls_by_prefix) || eagerQueries.query_calls_by_prefix.join(",") !== "4,6" ||
+    eagerQueries.query_calls_total !== 10 ||
+    JSON.stringify(deferredQueries.answer_ids) !== JSON.stringify(eagerQueries.answer_ids) ||
+    queryComparison.query_calls_avoided !== 1
+  ) {
+    throw new TypeError("Synthetic query-count comparison is inconsistent or changes the answer IDs");
+  }
+  const snapshot = record.snapshot_mismatch_control;
+  const mainSnapshot = record.snapshot_consistency;
+  if (
+    mainSnapshot?.status !== "consistent" ||
+    JSON.stringify(mainSnapshot.reasoner_path_ids) !== JSON.stringify(mainSnapshot.terminal_path_ids)
+  ) {
+    throw new TypeError("The main terminal execution must confirm the path IDs seen by the reasoner");
+  }
+  if (
+    !snapshot || snapshot.execution_state !== "inconsistent_snapshot" ||
+    snapshot.cor_answer_action !== "INCOMPLETE_EXECUTION" ||
+    !Array.isArray(snapshot.reasoner_path_ids) || !snapshot.reasoner_path_ids.length ||
+    !Array.isArray(snapshot.terminal_recheck_path_ids) ||
+    snapshot.terminal_recheck_path_ids.length <= snapshot.reasoner_path_ids.length ||
+    !snapshot.reasoner_path_ids.every((id) => snapshot.terminal_recheck_path_ids.includes(id)) ||
+    !Array.isArray(snapshot.cor_answer_results) || snapshot.cor_answer_results.length ||
+    snapshot.direct_generation_fallback_calls !== 0 ||
+    !Array.isArray(snapshot.trace_validation_errors) ||
+    snapshot.trace_validation_errors.some((errors) => !Array.isArray(errors) || errors.length) ||
+    snapshot.snapshot_consistency?.status !== "mismatch" ||
+    JSON.stringify(snapshot.snapshot_consistency.reasoner_path_ids) !== JSON.stringify(snapshot.reasoner_path_ids) ||
+    JSON.stringify(snapshot.snapshot_consistency.terminal_path_ids) !== JSON.stringify(snapshot.terminal_recheck_path_ids)
+  ) {
+    throw new TypeError("A changed terminal path snapshot must suppress the CoR answer");
+  }
   const incomplete = record.incomplete_control;
   if (
     incomplete?.execution_state !== "truncated" ||
@@ -117,6 +170,14 @@ export function summarizeIntegration(record) {
     emptyConstraintInputCount: emptyControl.path_candidate_ids.length,
     emptyConstraintOutputCount: emptyControl.emitted_ids.length,
     duplicateDisplayNameBindingCount: duplicateResultIds.length,
+    singleHopDeferredQueries: singleHop.terminal_only_query_calls_total,
+    singleHopEagerQueries: singleHop.eager_query_calls_total,
+    twoHopDeferredQueries: deferredQueries.query_calls_total,
+    twoHopEagerQueries: eagerQueries.query_calls_total,
+    twoHopQueryReductionFraction: queryComparison.query_call_reduction_fraction,
+    twoHopAnswerIds: deferredQueries.answer_ids,
+    snapshotPathCandidateCount: snapshot.reasoner_path_ids.length,
+    snapshotTerminalCandidateCount: snapshot.terminal_recheck_path_ids.length,
     state: record.constrained_execution.state,
   };
 }
@@ -145,7 +206,22 @@ export function renderIntegration(container, record) {
   metrics.append(metric("After typed constraints", summary.after, "Complete relational executor result"));
   metrics.append(metric("Removed by constraints", summary.removed, "Synthetic candidate-set reduction"));
   metrics.append(metric("Execution state", summary.state, "Only complete execution emits IDs"));
+  metrics.append(metric(
+    "Two-hop adapter queries",
+    `${summary.twoHopDeferredQueries} vs ${summary.twoHopEagerQueries}`,
+    `Terminal-only predicates avoid 1 of 10 fixture queries (${(summary.twoHopQueryReductionFraction * 100).toFixed(0)}%).`,
+  ));
+  metrics.append(metric(
+    "One-hop query tradeoff",
+    `${summary.singleHopDeferredQueries} vs ${summary.singleHopEagerQueries}`,
+    "One-hop terminal-only execution adds 1 fixture query because the path is read again after Stop.",
+  ));
   container.append(metrics);
+
+  const history = node("details", "card");
+  history.append(node("summary", "", "Complete CoR execution history (path discovery and terminal constraints)"));
+  history.append(node("pre", "", JSON.stringify(record.execution_history, null, 2)));
+  container.append(history);
 
   const flowCard = node("section", "card card-content");
   flowCard.append(node("h2", "", "End-to-end execution"));
@@ -175,6 +251,11 @@ export function renderIntegration(container, record) {
   const orderLabel = node("h2", "", "Planner's selected relation order");
   flowCard.append(orderLabel, order);
   flowCard.append(node("p", "caveat", record.candidate_reduction.interpreted_as));
+  flowCard.append(node(
+    "p",
+    "caveat",
+    `The two-hop synthetic path returns ${summary.twoHopAnswerIds.join(", ")} under both schedules. Counts include fixed in-memory adapter atom queries; they do not estimate remote latency or API spend.`,
+  ));
   container.append(flowCard);
 
   const selection = node("section", "card card-content");
@@ -234,6 +315,16 @@ export function renderIntegration(container, record) {
   constraintTrace.append(node("pre", "", JSON.stringify(record.terminal_constraint_incomplete_control.trace, null, 2)));
   constraintIncomplete.append(constraintTrace);
   container.append(constraintIncomplete);
+
+  const snapshot = node("section", "card card-content");
+  snapshot.append(node("h2", "", "Path changes before terminal execution"));
+  snapshot.append(node(
+    "p",
+    "question",
+    `The reasoner saw ${summary.snapshotPathCandidateCount} path IDs; the terminal recheck found ${summary.snapshotTerminalCandidateCount}. CoR returns INCOMPLETE_EXECUTION and emits no answer.`,
+  ));
+  snapshot.append(node("p", "caveat", "This synthetic control checks that a second path read cannot silently introduce an answer the reasoner never saw."));
+  container.append(snapshot);
 
   const trace = node("details", "card");
   trace.append(node("summary", "", `Validated cwq50.trace.v1 evidence (${summary.traceEventCount} events)`));
