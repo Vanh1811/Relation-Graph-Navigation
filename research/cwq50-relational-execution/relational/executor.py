@@ -409,6 +409,10 @@ class RelationalExecutor:
             raise ExecutionContractError("query adapter must return QueryResponse or None")
 
         rows: list[BindingRow] = []
+        row_occurrences: dict[
+            tuple[tuple[str, tuple[str, str, str | None, str | None]], ...],
+            int,
+        ] = {}
         for index, raw in enumerate(response.rows):
             if set(raw) != variable_names:
                 raise ExecutionContractError(
@@ -420,10 +424,20 @@ class RelationalExecutor:
                     raise ExecutionContractError(
                         f"query row {index} has an incompatible type for variable {name!r}"
                     )
+            typed_identity = tuple(
+                (name, raw[name].identity_key)
+                for name in sorted(raw)
+            )
+            duplicate_ordinal = row_occurrences.get(typed_identity, 0)
+            row_occurrences[typed_identity] = duplicate_ordinal + 1
             row_id = self._stable_id(
                 "r",
-                f"{path}.row.{index}",
-                {"query_id": query_id, "bindings": _typed_bindings(raw)},
+                f"{path}.row",
+                {
+                    "query_id": query_id,
+                    "bindings": _typed_bindings(raw),
+                    "duplicate_ordinal": duplicate_ordinal,
+                },
             )
             rows.append(
                 BindingRow(

@@ -577,6 +577,32 @@ class RelationalExecutorTests(unittest.TestCase):
         self.assertEqual([row.row_id for row in first.rows], [row.row_id for row in second.rows])
         self.assertEqual(first.emitted_ids, second.emitted_ids)
 
+    def test_query_row_ids_survive_filtered_rows_and_distinguish_duplicate_occurrences(self):
+        answer = Variable("answer", ValueKind.URI)
+        plan = RelationalPlan(
+            RelationAtom(answer, "rel.values", uri("m.root")),
+            answer,
+        )
+
+        def execute(values):
+            adapter = FakeAdapter({
+                "rel.values": QueryResponse(rows=tuple({"answer": uri(value)} for value in values)),
+            })
+            return RelationalExecutor(adapter, execution_id="stable-row-provenance").execute(plan)
+
+        baseline = execute(("m.a", "m.a", "m.c"))
+        with_unrelated_row = execute(("m.unrelated", "m.a", "m.a", "m.c"))
+
+        def ids_for(result, value):
+            return tuple(
+                row.row_id for row in result.rows
+                if row.bindings["answer"] == uri(value)
+            )
+
+        self.assertEqual(ids_for(baseline, "m.a"), ids_for(with_unrelated_row, "m.a"))
+        self.assertEqual(len(set(ids_for(baseline, "m.a"))), 2)
+        self.assertEqual(ids_for(baseline, "m.c"), ids_for(with_unrelated_row, "m.c"))
+
 
 if __name__ == "__main__":
     unittest.main()
