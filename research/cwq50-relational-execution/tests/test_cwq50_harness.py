@@ -119,8 +119,8 @@ class FrozenCwqHarnessTests(unittest.TestCase):
             "rows": [
                 {
                     "question_id": question_id,
-                    "control": {"exact_match": True, "precision": 1.0, "recall": 1.0, "f1": 1.0},
-                    "treatment": {"exact_match": True, "precision": 1.0, "recall": 1.0, "f1": 1.0},
+                    "control": {"exact_match": True, "precision": 1.0, "recall": 1.0, "f1": 1.0, "hits_at_1": None},
+                    "treatment": {"exact_match": True, "precision": 1.0, "recall": 1.0, "f1": 1.0, "hits_at_1": None},
                 }
                 for question_id in MANIFEST_IDS
             ],
@@ -340,6 +340,7 @@ class FrozenCwqHarnessTests(unittest.TestCase):
                     "observed_query_row_ids": row_ids,
                     "logical_atom_sources": logical_sources,
                 }],
+                "ranked_answer_ids": None,
                 "accounting": {
                     "llm_requests": 0,
                     "input_tokens": 0,

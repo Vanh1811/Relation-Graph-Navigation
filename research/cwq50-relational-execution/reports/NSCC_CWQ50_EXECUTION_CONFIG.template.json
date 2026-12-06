@@ -1,0 +1,59 @@
+{
+  "schema": "cwq50.nscc-live-config-template.v1",
+  "status": "BLOCKED_NOT_EXECUTABLE",
+  "dataset": {
+    "name": "frozen_cwq_train_development_50",
+    "manifest_sha256": "82f9ecac5450357e55962cf2c8e65c3e86c9d64f2021e065f713b8db623e869f",
+    "question_count": 50,
+    "included_splits": ["CWQ train development frozen manifest only"],
+    "excluded_data": ["Fresh50", "GrailQA", "sealed holdouts"]
+  },
+  "plan_set": {
+    "path": "MISSING",
+    "sha256": "UNKNOWN",
+    "generation_source_sha256": "UNKNOWN",
+    "gold_free_input_sha256": "cf0ad6b62fe1a0839f6a42c4837b4b78c8fdfda94294482684294c5d364ef4ba"
+  },
+  "methods": ["per_atom_control", "conjunction_pushdown_treatment"],
+  "shared_plan_set_for_both_methods": true,
+  "model": {
+    "requests_for_plan_pinned_execution": 0,
+    "provider_if_plan_generation_is_later_required": "UNKNOWN",
+    "model_if_plan_generation_is_later_required": "UNKNOWN",
+    "max_input_tokens": 0,
+    "max_output_tokens": 0,
+    "max_model_spend_usd": 0
+  },
+  "freebase": {
+    "endpoint": "UNKNOWN",
+    "graph_snapshot_or_date": "UNKNOWN",
+    "credential_source": "UNKNOWN",
+    "redirect_policy": "UNKNOWN",
+    "endpoint_cost_or_quota": "UNKNOWN"
+  },
+  "proposed_limits_not_yet_enforced_for_live_transport": {
+    "max_physical_sparql_attempts_total": 10000,
+    "max_physical_attempts_per_question_method": 100,
+    "max_retries_per_logical_query": 1,
+    "max_request_timeout_seconds": 30,
+    "max_total_wall_seconds": 21600,
+    "maximum_total_spend_usd": "UNKNOWN"
+  },
+  "stop_conditions": [
+    "manifest, plan, or config hash mismatch",
+    "unknown endpoint, host change, redirect, or snapshot change",
+    "any request, retry, timeout, token, or spend ceiling reached",
+    "incomplete or malformed response",
+    "missing trace, ledger, or physical-attempt reconciliation",
+    "missing provenance or incomplete paired question"
+  ],
+  "live_dispatch_enabled": false,
+  "required_before_separate_approval": [
+    "actual reviewed typed plan set and plan-generation provenance",
+    "eligible CoR and TGAR reference artifacts or an explicitly narrower comparison scope",
+    "known NSCC environment and Freebase endpoint/snapshot",
+    "reviewed live transport enforcing hard limits and disabling hidden retries/redirects",
+    "endpoint cost/quota evidence and finite maximum spend",
+    "owner's separate explicit approval"
+  ]
+}

@@ -28,8 +28,8 @@ from diagnostics.trace_contract import validate_trace_events
 FROZEN_CWQ50_MANIFEST_SHA256 = "82f9ecac5450357e55962cf2c8e65c3e86c9d64f2021e065f713b8db623e869f"
 PLAN_INPUT_SCHEMA = "cwq50.gold-free-plan-input.v1"
 PAIRED_CONFIG_SCHEMA = "cwq50.paired-execution-config.v1"
-EXECUTION_RECORD_SCHEMA = "cwq50.paired-execution-record.v1"
-SCORE_BUNDLE_SCHEMA = "cwq50.paired-score-bundle.v1"
+EXECUTION_RECORD_SCHEMA = "cwq50.paired-execution-record.v2"
+SCORE_BUNDLE_SCHEMA = "cwq50.paired-score-bundle.v2"
 COMPLETENESS_STATES = {"complete", "truncated", "partial", "timeout", "failed", "missing", "unknown"}
 HASH_RE = re.compile(r"[0-9a-f]{64}\Z")
 COMMIT_RE = re.compile(r"[0-9a-f]{40,64}\Z")
@@ -487,6 +487,7 @@ def _validate_execution_record(
             "shared_execution_config_sha256",
             "completeness",
             "typed_result_rows",
+            "ranked_answer_ids",
             "accounting",
             "trace_path",
             "trace_sha256",
@@ -509,6 +510,12 @@ def _validate_execution_record(
         raise FrozenCohortError(f"execution record {question_id} shared execution config differs between arms")
     if record["completeness"] not in COMPLETENESS_STATES:
         raise FrozenCohortError(f"execution record {question_id} has an unknown completeness state")
+    ranked_answer_ids = record["ranked_answer_ids"]
+    if ranked_answer_ids is not None and (
+        not isinstance(ranked_answer_ids, list)
+        or any(not isinstance(value, str) or not value.strip() for value in ranked_answer_ids)
+    ):
+        raise FrozenCohortError(f"execution record {question_id} ranked_answer_ids must be null or an ordered string list")
     _require_sha(record["trace_sha256"], f"{question_id}.trace_sha256")
 
     atoms = _plan_atoms(plan.root)
@@ -572,7 +579,16 @@ def _validate_execution_record(
         or trace_start.get("config_hash") != record["config_sha256"]
     ):
         raise FrozenCohortError(f"{question_id} trace identity does not match its pinned execution")
-    if trace_events[-1].get("terminal_status") != record["completeness"]:
+    trace_terminal_states = {
+        "complete": "complete",
+        "truncated": "truncated",
+        "partial": "partial",
+        "timeout": "partial",
+        "failed": "partial",
+        "missing": "unknown",
+        "unknown": "unknown",
+    }
+    if trace_events[-1].get("terminal_status") != trace_terminal_states[record["completeness"]]:
         raise FrozenCohortError(f"{question_id} trace terminal state differs from its execution record")
     terminal_events = [event for event in trace_events if event.get("event_type") == "terminal_selection"]
     if len(terminal_events) != 1 or terminal_events[0].get("completeness", {}).get("source_state") != record["completeness"]:
@@ -706,33 +722,72 @@ def _validate_execution_record(
         evidence = event.get("dispatch_evidence")
         if not isinstance(evidence, dict) or "query_sha256" not in evidence:
             continue
-        query_hash = _require_sha(evidence["query_sha256"], f"{question_id} traced query hash")
-        query_bytes = evidence.get("query_bytes")
-        response_rows = evidence.get("transport_response_row_count")
-        outcome = evidence.get("outcome")
+        physical_attempts = evidence.get("physical_attempts")
+        if physical_attempts is None:
+            physical_attempts = [{
+                "request_sha256": evidence.get("query_sha256"),
+                "query_bytes": evidence.get("query_bytes"),
+                "response_rows": evidence.get("transport_response_row_count"),
+                "dispatched": evidence.get("outcome") != "denied_before_dispatch",
+            }]
+        if not isinstance(physical_attempts, list) or not physical_attempts:
+            raise FrozenCohortError(f"{question_id} traced physical query needs at least one attempt")
+        event_retry_count = 0
+        for physical in physical_attempts:
+            if not isinstance(physical, dict):
+                raise FrozenCohortError(f"{question_id} traced physical attempt must be an object")
+            query_hash = _require_sha(
+                physical.get("request_sha256", physical.get("query_sha256")),
+                f"{question_id} traced query hash",
+            )
+            query_bytes = physical.get("query_bytes")
+            response_rows = physical.get("response_rows", physical.get("transport_response_row_count"))
+            dispatched = physical.get("dispatched")
+            request_id = physical.get("request_id")
+            attempt_no = physical.get("attempt_no")
+            retry = physical.get("retry")
+            physical_outcome = physical.get("outcome")
+            if (
+                not isinstance(query_bytes, int)
+                or isinstance(query_bytes, bool)
+                or query_bytes < 0
+                or not isinstance(response_rows, int)
+                or isinstance(response_rows, bool)
+                or response_rows < 0
+                or not isinstance(dispatched, bool)
+                or attempt_no is not None and (
+                    not isinstance(attempt_no, int) or isinstance(attempt_no, bool) or attempt_no < 1
+                )
+                or retry is not None and not isinstance(retry, bool)
+            ):
+                raise FrozenCohortError(f"{question_id} traced physical query evidence is incomplete")
+            match_index = next((
+                index for index, attempt in enumerate(pending_sparql)
+                if attempt["request_sha256"] == query_hash
+                and attempt["query_bytes"] == query_bytes
+                and attempt["response_rows"] == response_rows
+                and attempt["dispatched"] == dispatched
+                and (request_id is None or attempt["request_id"] == request_id)
+                and (attempt_no is None or attempt["attempt_no"] == attempt_no)
+                and (physical_outcome is None or attempt["outcome"] == physical_outcome)
+                and (retry is None or attempt["retry"] == retry)
+            ), None)
+            if match_index is None:
+                raise FrozenCohortError(f"{question_id} traced physical query differs from its SPARQL attempt ledger")
+            pending_sparql.pop(match_index)
+            traced_physical_queries += 1
+            event_retry_count += int(bool(retry))
+        trace_retry_count = event.get("completeness", {}).get("retry_count", 0)
         if (
-            not isinstance(query_bytes, int)
-            or isinstance(query_bytes, bool)
-            or query_bytes < 0
-            or not isinstance(response_rows, int)
-            or isinstance(response_rows, bool)
-            or response_rows < 0
-            or outcome not in {"response_complete", "response_rejected", "denied_before_dispatch"}
+            not isinstance(trace_retry_count, int)
+            or isinstance(trace_retry_count, bool)
+            or trace_retry_count != event_retry_count
         ):
-            raise FrozenCohortError(f"{question_id} traced physical query evidence is incomplete")
-        match_index = next((
-            index for index, attempt in enumerate(pending_sparql)
-            if attempt["request_sha256"] == query_hash
-            and attempt["query_bytes"] == query_bytes
-            and attempt["response_rows"] == response_rows
-            and attempt["dispatched"] == (outcome != "denied_before_dispatch")
-        ), None)
-        if match_index is None:
-            raise FrozenCohortError(f"{question_id} traced physical query differs from its SPARQL attempt ledger")
-        pending_sparql.pop(match_index)
-        traced_physical_queries += 1
+            raise FrozenCohortError(f"{question_id} query retry count differs from its physical attempt trace")
     if ledger_totals["sparql_dispatched"] and not traced_physical_queries:
         raise FrozenCohortError(f"{question_id} dispatched SPARQL calls lack query-level trace evidence")
+    if pending_sparql:
+        raise FrozenCohortError(f"{question_id} SPARQL attempt ledger contains untraced physical calls")
     return {**record, "typed_result_rows": validated_rows}
 
 
@@ -837,6 +892,8 @@ def _score_summary(
     metrics_by_condition: dict[str, dict[str, list[float]]] = {
         name: {metric: [] for metric in ("precision", "recall", "f1")} for name in ("control", "treatment")
     }
+    ranked_hits: dict[str, list[float]] = {name: [] for name in ("control", "treatment")}
+    paired_ranked_hits: dict[str, list[float]] = {name: [] for name in ("control", "treatment")}
     exact: dict[str, list[bool]] = {name: [] for name in ("control", "treatment")}
     f1_outcomes = {"control_wins": 0, "treatment_wins": 0, "ties": 0}
     for row, question_id in zip(rows, question_ids):
@@ -849,7 +906,7 @@ def _score_summary(
             score = row[condition_name]
             if not isinstance(score, dict):
                 raise FrozenCohortError(f"scorer row {question_id} {condition_name} score must be an object")
-            _require_exact_keys(score, {"exact_match", "precision", "recall", "f1"}, f"{question_id} {condition_name} score")
+            _require_exact_keys(score, {"exact_match", "precision", "recall", "f1", "hits_at_1"}, f"{question_id} {condition_name} score")
             if not isinstance(score["exact_match"], bool):
                 raise FrozenCohortError(f"{question_id} {condition_name} exact_match must be boolean")
             exact[condition_name].append(score["exact_match"])
@@ -858,6 +915,11 @@ def _score_summary(
                 if not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(value) or not 0 <= value <= 1:
                     raise FrozenCohortError(f"{question_id} {condition_name} {metric} must be between zero and one")
                 metrics_by_condition[condition_name][metric].append(float(value))
+            hits = score["hits_at_1"]
+            if hits is not None:
+                if not isinstance(hits, (int, float)) or isinstance(hits, bool) or not math.isfinite(hits) or not 0 <= hits <= 1:
+                    raise FrozenCohortError(f"{question_id} {condition_name} hits_at_1 must be between zero and one or null")
+                ranked_hits[condition_name].append(float(hits))
         control_f1 = float(row["control"]["f1"])
         treatment_f1 = float(row["treatment"]["f1"])
         if treatment_f1 > control_f1:
@@ -866,6 +928,9 @@ def _score_summary(
             f1_outcomes["control_wins"] += 1
         else:
             f1_outcomes["ties"] += 1
+        if row["control"]["hits_at_1"] is not None and row["treatment"]["hits_at_1"] is not None:
+            paired_ranked_hits["control"].append(float(row["control"]["hits_at_1"]))
+            paired_ranked_hits["treatment"].append(float(row["treatment"]["hits_at_1"]))
     aggregates = {
         condition_name: {
             "exact_match_rate": sum(exact[condition_name]) / len(question_ids),
@@ -873,13 +938,20 @@ def _score_summary(
                 f"macro_{metric}": mean(values)
                 for metric, values in metrics_by_condition[condition_name].items()
             },
+            "ranking_denominator": len(ranked_hits[condition_name]),
+            "macro_hits_at_1": mean(ranked_hits[condition_name]) if ranked_hits[condition_name] else None,
         }
         for condition_name in ("control", "treatment")
     }
     deltas = {
         metric: aggregates["treatment"][metric] - aggregates["control"][metric]
-        for metric in aggregates["control"]
+        for metric in ("exact_match_rate", "macro_precision", "macro_recall", "macro_f1")
     }
+    deltas["macro_hits_at_1"] = (
+        mean(paired_ranked_hits["treatment"]) - mean(paired_ranked_hits["control"])
+        if paired_ranked_hits["control"]
+        else None
+    )
     return {
         "status": "scored_50_pairs",
         "score_bundle_sha256": score_bundle_hash,
@@ -888,6 +960,7 @@ def _score_summary(
         "control_records_sha256": control_records_sha256,
         "treatment_records_sha256": treatment_records_sha256,
         "paired_denominator": len(question_ids),
+        "paired_ranking_denominator": len(paired_ranked_hits["control"]),
         "aggregates": aggregates,
         "treatment_minus_control": deltas,
         "macro_f1_outcomes": f1_outcomes,

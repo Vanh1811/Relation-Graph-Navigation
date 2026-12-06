@@ -1,0 +1,10 @@
+{
+  "schema": "cwq50.exact-answer-id-scoring.v1",
+  "normalization": "trim; accept canonical m./g. IDs, /m/ or /g/ paths, ns: QNames, and rdf.freebase.com/ns IRIs; preserve case; reject labels and unknown forms",
+  "prediction_semantics": "deduplicated set of exact entity IDs",
+  "exact_match": "normalized prediction set equals normalized gold set",
+  "precision_recall_f1": "set micro-counts per question; macro-average question scores",
+  "empty_sets": "both empty => exact=1 and P/R/F1=1; exactly one empty => exact=0 and P/R/F1=0",
+  "hits_at_1": "first item of an explicitly supplied ranked list is in nonempty gold; null when ranking is absent or gold is empty",
+  "historical_scorer_compatibility": false
+}

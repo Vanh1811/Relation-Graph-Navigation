@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
+import math
 import re
 from types import MappingProxyType
 from typing import Mapping
@@ -200,9 +201,28 @@ class QueryResponse:
                 raise TypeError("dispatch_evidence must be a mapping")
             if any(not isinstance(key, str) or not key for key in self.dispatch_evidence):
                 raise ValueError("dispatch evidence keys must be non-empty strings")
-            if any(
-                value is not None and type(value) not in {str, int, bool}
-                for value in self.dispatch_evidence.values()
-            ):
-                raise TypeError("dispatch evidence values must be JSON primitive values")
-            object.__setattr__(self, "dispatch_evidence", MappingProxyType(dict(self.dispatch_evidence)))
+            copied_dispatch: dict[str, object] = {}
+            for key, value in self.dispatch_evidence.items():
+                if key == "physical_attempts":
+                    if not isinstance(value, (list, tuple)):
+                        raise TypeError("physical_attempts must be a sequence")
+                    attempts = []
+                    for attempt in value:
+                        if not isinstance(attempt, Mapping) or any(
+                            not isinstance(attempt_key, str)
+                            or attempt_value is not None and (
+                                type(attempt_value) not in {str, int, bool, float}
+                                or isinstance(attempt_value, float) and not math.isfinite(attempt_value)
+                            )
+                            for attempt_key, attempt_value in attempt.items()
+                        ):
+                            raise TypeError("physical attempt evidence must contain JSON primitive fields")
+                        attempts.append(dict(attempt))
+                    copied_dispatch[key] = attempts
+                elif value is None or type(value) in {str, int, bool} or (
+                    type(value) is float and math.isfinite(value)
+                ):
+                    copied_dispatch[key] = value
+                else:
+                    raise TypeError("dispatch evidence values must be JSON primitives or physical_attempts")
+            object.__setattr__(self, "dispatch_evidence", MappingProxyType(copied_dispatch))

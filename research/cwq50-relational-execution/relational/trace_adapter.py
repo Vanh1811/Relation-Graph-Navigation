@@ -82,6 +82,17 @@ def append_execution_events(result: ExecutionResult, trace: TraceRecorder) -> No
         event_type = event.get("event_type")
         if event_type == "query_completed":
             source_state = CompletenessState(event["completeness"]["state"])
+            dispatch_evidence = event.get("dispatch_evidence")
+            physical_attempts = (
+                dispatch_evidence.get("physical_attempts", [])
+                if isinstance(dispatch_evidence, dict)
+                else []
+            )
+            retry_count = sum(
+                bool(attempt.get("retry"))
+                for attempt in physical_attempts
+                if isinstance(attempt, dict)
+            ) if isinstance(physical_attempts, (list, tuple)) else 0
             source_relations = event.get("relation_ids")
             if source_relations is None:
                 source_relations = [{
@@ -103,7 +114,7 @@ def append_execution_events(result: ExecutionResult, trace: TraceRecorder) -> No
                     for relation in source_relations
                 ],
                 request_outcome=_query_outcome(source_state),
-                dispatch_evidence=event.get("dispatch_evidence"),
+                dispatch_evidence=dispatch_evidence,
                 returned_row_count=event["returned_row_count"],
                 captured_row_count=event["captured_row_count"],
                 returned_rows=event["returned_rows"],
@@ -117,7 +128,7 @@ def append_execution_events(result: ExecutionResult, trace: TraceRecorder) -> No
                     "limit": event["completeness"]["limit"],
                     "timed_out": source_state == CompletenessState.TIMEOUT,
                     "failure_reason": event["completeness"]["failure_code"],
-                    "retry_count": 0,
+                    "retry_count": retry_count,
                     "row_set_sha256": event["completeness"]["row_set_sha256"],
                     "digest_scope": event["completeness"]["digest_scope"],
                 },

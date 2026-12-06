@@ -27,7 +27,29 @@ Typed-answer parity compares every typed result binding and preserves row multip
 
 All JSONL inputs use UTF-8 and one object per line. Per-arm run records reference `trace_path` and `accounting.request_ledger_path` relative to the directory containing that arm's JSONL file; paths may not escape that directory. Every trace and ledger is independently hash-checked.
 
-The paired config and field-level schemas are enforced in `evaluation/cwq50_harness.py`. The score bundle has schema `cwq50.paired-score-bundle.v1` and contains the frozen manifest hash, scorer and scorer-config hashes, hashes of both paired run JSONL inputs, and only `question_id`, `control`, and `treatment` metrics for each question. Each condition metric object contains `exact_match`, `precision`, `recall`, and `f1`. The harness does not execute the scorer; it verifies the supplied scorer files and binds the output to the exact run artifacts.
+The paired config and field-level schemas are enforced in `evaluation/cwq50_harness.py`. Execution records use `cwq50.paired-execution-record.v2`; `ranked_answer_ids` is either an explicit ordered entity-ID list or null. The relational executor writes null because executor row order is not evidence of a ranking.
+
+The exact-ID scorer is `evaluation/cwq50_id_scorer.py`, pinned by `evaluation/cwq50_id_scorer_config.json`. It accepts canonical `m.*`/`g.*` IDs, `/m/` and `/g/` paths, `ns:` QNames, and `rdf.freebase.com/ns` IRIs. It trims outer whitespace, preserves case, deduplicates IDs, and rejects labels or unknown forms. Per-question exact match is normalized set equality; precision, recall, and F1 use set intersection and per-question denominators, then report macro averages across the fixed cohort. Both empty sets score exact/P/R/F1 as 1; exactly one empty scores all as 0. Hits@1 is computed only when an explicit ranking exists and gold is nonempty; otherwise it is null. The summary reports both per-method ranking denominators and a paired ranking denominator. This is a new scoring contract and is **not claimed compatible with the historical name/substring evaluator**.
+
+The score bundle has schema `cwq50.paired-score-bundle.v2` and contains the frozen manifest hash, scorer and scorer-config hashes, hashes of both paired run JSONL inputs, and only `question_id`, `control`, and `treatment` metrics for each question. Each condition metric object contains `exact_match`, `precision`, `recall`, `f1`, and nullable `hits_at_1`. The harness does not execute the scorer; it verifies the supplied scorer files and binds the output to the exact run artifacts.
+
+The offline paired producer is `evaluation/cwq50_runner.py`. It accepts the exact frozen manifest, verified gold-free plan inputs, a hash-pinned typed plan set, paired config, a new empty output directory, and an injected service marked `offline_mock_only`. It constructs `RelationalSparqlAdapter` around that mock, then runs the same plans with per-atom control and conjunction treatment. Its artifacts are always tagged `cwq50_synthetic_mock`, so they are not CWQ results. The finite attempt, retry, request-timeout, and total-wall-time limits are explicit arguments. The runner has no live transport or model-generation interface.
+
+```python
+from evaluation.cwq50_runner import OfflineRunBudget, run_offline_paired
+
+run_offline_paired(
+    manifest_path="/approved/archive/cohort_manifest.csv",
+    plan_inputs_path="data/cwq50_gold_free_plan_inputs.jsonl",
+    plan_set_path="/pinned/synthetic-or-approved-plans.jsonl",
+    paired_config_path="/pinned/paired-config.json",
+    output_dir="/new/empty/output-directory",
+    service=mock_service,  # must set offline_mock_only = True
+    run_budget=OfflineRunBudget(),
+)
+```
+
+Score saved records separately with `python3 -m evaluation.cwq50_id_scorer --manifest ... --plans ... --control ... --treatment ... --config evaluation/cwq50_id_scorer_config.json --output ...`, then pass the score bundle and the exact scorer/config files to the harness. The test fixture demonstrates this interface with a synthetic 50-row cohort only.
 
 ## Invocation after prerequisites exist
 

@@ -34,7 +34,7 @@
       <p class="eyebrow">Frozen CWQ train development cohort · 50 questions</p>
       <h1>Evaluation readiness</h1>
       <p class="blocked">CWQ50_BLOCKED</p>
-      <p>The ordered cohort inputs are recovered and validated. There are no actual typed plans or eligible baseline runs for these 50 questions, and live request budgets are not yet enforceable.</p>
+      <p>The ordered cohort inputs are recovered. An exact-ID scorer and mock-only paired runner now pass a synthetic end-to-end harness check. Actual CWQ plans, eligible baseline runs, and enforceable live request budgets are still missing.</p>
       <p>No live model, Freebase, or SPARQL requests have been made.</p>
     </header>
 
@@ -78,13 +78,13 @@
           </article>
           <article class="status-card">
             <p class="label">Relational paired runs</p>
-            <p class="status missing">Missing · no records, traces, or ledgers</p>
-            <p>Per-atom and conjunction execution must reuse the same typed plan.</p>
+            <p class="status missing">Missing · no actual CWQ records, traces, or ledgers</p>
+            <p>The mock-only producer runs both methods with the same pinned plans and emits harness-checked records. Synthetic output is not a CWQ result.</p>
           </article>
           <article class="status-card">
             <p class="label">Scorer and config</p>
-            <p class="status missing">Missing · not pinned</p>
-            <p>The project evaluator is not yet approved as the exact-ID CWQ scorer.</p>
+            <p class="status ready">Implemented · exact-ID contract v1</p>
+            <p>Set F1/exact match, empty-set behavior, and explicit-ranking Hits@1 are pinned. Historical scorer compatibility is not claimed; approve/pin it for cohort reporting.</p>
           </article>
         </div>
       </section>
@@ -92,10 +92,9 @@
       <section aria-labelledby="gates-title">
         <h2 id="gates-title">Execution gates</h2>
         <ul>
-          <li><span class="status ready">Validated:</span> exact manifest fingerprint, gold-free 50-row projection, synthetic harness behavior.</li>
-          <li><span class="status missing">Missing:</span> semantic plan provider and actual frozen-cohort plans; eligible CoR/TGAR outputs; paired run records, traces, and request ledgers.</li>
-          <li><span class="status missing">Missing:</span> selected exact-ID scorer and frozen scoring configuration.</li>
-          <li><span class="status unknown">UNKNOWN:</span> provider/model version, Freebase endpoint snapshot, model/token/SPARQL/retry/timeout/spend limits.</li>
+          <li><span class="status ready">Validated:</span> exact manifest fingerprint, gold-free 50-row input, exact-ID scoring rules, and synthetic producer-to-harness artifacts including a forced retry.</li>
+          <li><span class="status missing">Missing:</span> semantic plan provider and actual frozen-cohort plans; eligible CoR/TGAR outputs; actual paired records, traces, and request ledgers.</li>
+          <li><span class="status unknown">UNKNOWN:</span> NSCC runtime, Freebase endpoint/snapshot and cost. Proposed live attempt/timeout ceilings are not enforced by a live transport.</li>
           <li><strong>Current external request allowance: 0.</strong> Any future live run requires separate explicit approval with enforceable numerical ceilings.</li>
         </ul>
       </section>
@@ -105,7 +104,9 @@
         <ul>
           <li><a href="../reports/CWQ50_EVALUATION_READINESS.md">Readiness evidence and blockers</a></li>
           <li><a href="../reports/NSCC_CWQ50_EXECUTION_RUNBOOK.md">NSCC execution runbook</a></li>
+          <li><a href="../reports/CWQ50_LIVE_RUN_APPROVAL_REQUEST.md">Live-run approval request draft</a></li>
           <li><a href="../reports/FROZEN_CWQ50_HARNESS.md">Offline paired harness contract</a></li>
+          <li><a href="../reports/NSCC_CWQ50_EXECUTION_CONFIG.template.json">NSCC config template (blocked)</a></li>
         </ul>
       </section>
     </main>

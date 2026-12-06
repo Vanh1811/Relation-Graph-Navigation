@@ -8,7 +8,7 @@ test("readiness page reports a blocked frozen-cohort state", () => {
   assert.match(page, /CWQ50_BLOCKED/);
   assert.match(page, /Verified · 50 ordered IDs/);
   assert.match(page, /0\/50 eligible predictions/);
-  assert.match(page, /no records, traces, or ledgers/);
+  assert.match(page, /no actual CWQ records, traces, or ledgers/);
 });
 
 test("readiness page separates actual cohort evidence from synthetic tests", () => {

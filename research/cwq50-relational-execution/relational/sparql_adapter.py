@@ -103,6 +103,9 @@ def _dispatch_evidence(
         evidence["query_sha256"] = query_hash
     if isinstance(query_bytes, str) and query_bytes.isdigit():
         evidence["query_bytes"] = int(query_bytes)
+    physical_attempts = call.get("physical_attempts")
+    if isinstance(physical_attempts, list):
+        evidence["physical_attempts"] = physical_attempts
     return evidence
 
 
@@ -434,7 +437,7 @@ class RelationalSparqlAdapter:
             raise ValueError("query_id must be non-empty")
         if not checked_atoms or any(not isinstance(atom, RelationAtom) for atom in checked_atoms):
             raise TypeError("conjunction candidates must contain RelationAtom values")
-        call: dict[str, str] = {
+        call: dict[str, object] = {
             "query_id": query_id,
             "relation_id": "*",
             "relation_ids": json.dumps(
@@ -503,9 +506,18 @@ class RelationalSparqlAdapter:
         call["input_row_count"] = str(len(normalized_rows) if normalized_rows is not None else 0)
         call["transport_executed"] = "true"
         call["dispatch_outcome"] = "transport_invoked"
+        attempt_start = len(self.request_attempts)
+
+        def capture_physical_attempts() -> None:
+            call["physical_attempts"] = [
+                dict(item) for item in self.request_attempts[attempt_start:]
+            ]
+
         try:
             metadata = self._query_executor(query)
+            capture_physical_attempts()
         except SparqlDispatchDenied as exc:
+            capture_physical_attempts()
             call["transport_executed"] = "false"
             call["dispatch_outcome"] = "denied_before_dispatch"
             call["dispatch_denial_reason"] = exc.reason
@@ -518,6 +530,7 @@ class RelationalSparqlAdapter:
                 ),
             )
         except TimeoutError:
+            capture_physical_attempts()
             call["failure_code"] = "TIMEOUT"
             call["dispatch_outcome"] = "response_rejected"
             return QueryResponse(
@@ -526,6 +539,7 @@ class RelationalSparqlAdapter:
                 dispatch_evidence=_dispatch_evidence(call, outcome="response_rejected"),
             )
         except Exception as exc:
+            capture_physical_attempts()
             failure_code = self._failure_code(exc)
             call["failure_code"] = failure_code
             call["dispatch_outcome"] = "response_rejected"
@@ -1369,9 +1383,18 @@ class RelationalSparqlAdapter:
             call["transport_executed"] = "false"
             return QueryResponse(state=CompletenessState.FAILED, failure_code=self._failure_code(exc))
 
+        attempt_start = len(self.request_attempts)
+
+        def capture_physical_attempts() -> None:
+            call["physical_attempts"] = [
+                dict(item) for item in self.request_attempts[attempt_start:]
+            ]
+
         try:
             metadata = self._query_executor(sparql)
+            capture_physical_attempts()
         except SparqlDispatchDenied as exc:
+            capture_physical_attempts()
             call["transport_executed"] = "false"
             call["dispatch_outcome"] = "denied_before_dispatch"
             call["dispatch_denial_reason"] = exc.reason
@@ -1384,12 +1407,14 @@ class RelationalSparqlAdapter:
                 ),
             )
         except TimeoutError:
+            capture_physical_attempts()
             return QueryResponse(
                 state=CompletenessState.TIMEOUT,
                 failure_code="TIMEOUT",
                 dispatch_evidence=_dispatch_evidence(call, outcome="response_rejected"),
             )
         except Exception as exc:
+            capture_physical_attempts()
             failure_code = self._failure_code(exc)
             call["failure_code"] = failure_code
             return QueryResponse(
