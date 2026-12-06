@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import hashlib
 from pathlib import Path
+from collections.abc import Mapping
 from typing import Callable
 
 from evaluation import cwq50_harness as harness
@@ -26,6 +27,40 @@ class GoldFreePlanInput:
     question_id: str
     question_text: str
     topic_entity_ids: tuple[str, ...]
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.question_id, str) or not self.question_id.strip():
+            raise harness.FrozenCohortError("gold-free plan input needs a question_id")
+        if not isinstance(self.question_text, str) or not self.question_text.strip():
+            raise harness.FrozenCohortError("gold-free plan input needs question_text")
+        if isinstance(self.topic_entity_ids, (str, bytes)):
+            raise harness.FrozenCohortError("topic_entity_ids must be a sequence of IDs")
+        try:
+            topic_ids = tuple(self.topic_entity_ids)
+        except TypeError as exc:
+            raise harness.FrozenCohortError("topic_entity_ids must be a sequence of IDs") from exc
+        if any(not isinstance(topic_id, str) or not topic_id.strip() for topic_id in topic_ids):
+            raise harness.FrozenCohortError("topic_entity_ids must contain non-empty strings")
+        object.__setattr__(self, "topic_entity_ids", topic_ids)
+
+    @classmethod
+    def from_record(cls, record: Mapping[str, object]) -> "GoldFreePlanInput":
+        """Build the strict, gold-free value from one projection record."""
+        expected_keys = {"schema", "question_id", "question_text", "topic_entity_ids"}
+        if not isinstance(record, Mapping) or set(record) != expected_keys:
+            raise harness.FrozenCohortError(
+                "gold-free plan input fields must be exactly schema, question_id, question_text, and topic_entity_ids"
+            )
+        if record["schema"] != harness.PLAN_INPUT_SCHEMA:
+            raise harness.FrozenCohortError("gold-free plan input schema is unsupported")
+        topics = record["topic_entity_ids"]
+        if not isinstance(topics, (list, tuple)):
+            raise harness.FrozenCohortError("topic_entity_ids must be an array")
+        return cls(
+            question_id=record["question_id"],
+            question_text=record["question_text"],
+            topic_entity_ids=tuple(topics),
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,11 +111,7 @@ def generate_typed_plan_set(
 
     plan_records: list[dict[str, object]] = []
     for question_id, record in zip(question_ids, input_records):
-        visible_input = GoldFreePlanInput(
-            question_id=question_id,
-            question_text=record["question_text"],
-            topic_entity_ids=tuple(record["topic_entity_ids"]),
-        )
+        visible_input = GoldFreePlanInput.from_record(record)
         try:
             plan = builder(visible_input)
         except Exception as exc:
