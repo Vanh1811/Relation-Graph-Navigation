@@ -353,6 +353,22 @@ _MOCK_VALUES_PATTERN = re.compile(
     re.DOTALL,
 )
 _MOCK_COUNT_PATTERN = re.compile(r"SELECT\s+\(COUNT\(\*\)\s+AS\s+\?__count\)", re.IGNORECASE)
+_MOCK_BATCH_COUNT_PATTERN = re.compile(
+    r"SELECT\s+(\?[A-Za-z_][A-Za-z0-9_]*)\s+"
+    r"\(COUNT\(\*\)\s+AS\s+(\?[A-Za-z_][A-Za-z0-9_]*)\)",
+    re.IGNORECASE,
+)
+_MOCK_BATCH_BRANCH_PATTERN = re.compile(
+    r"\{\s*SELECT\s+DISTINCT\s+(?P<projection>.+?)\s+WHERE\s*\{\s*"
+    r"BIND\s*\((?P<tag>\"(?:\\.|[^\"\\])*\")\s+AS\s+"
+    r"\?(?P<tag_variable>[A-Za-z_][A-Za-z0-9_]*)\)\s*"
+    r"VALUES\s+\((?P<variables>[^)]*)\)\s*\{(?P<values>.*?)\}\s*"
+    r"(?P<subject>\?[A-Za-z_][A-Za-z0-9_]*|ns:[A-Za-z0-9_.-]+)\s+"
+    r"(?P<relation>ns:[A-Za-z0-9_.-]+)\s+"
+    r"(?P<object>\?[A-Za-z_][A-Za-z0-9_]*|ns:[A-Za-z0-9_.-]+)\s+\.\s*"
+    r"\}\s*\}",
+    re.IGNORECASE | re.DOTALL,
+)
 _MOCK_DISTINCT_PROJECTION = re.compile(
     r"SELECT\s+DISTINCT\s+(.+?)\s+WHERE\s*\{",
     re.IGNORECASE | re.DOTALL,
@@ -388,6 +404,15 @@ class _SyntheticSparqlJsonTransport:
 
     def __call__(self, query: str) -> dict[str, object]:
         self.queries.append(query)
+        batch_count_match = _MOCK_BATCH_COUNT_PATTERN.search(query)
+        if batch_count_match is not None:
+            result = self._evaluate_count_batch(
+                query,
+                tag_variable=batch_count_match.group(1).removeprefix("?"),
+                count_variable=batch_count_match.group(2).removeprefix("?"),
+            )
+            self.returned_row_counts.append(len(result["rows"]))
+            return result
         count_query = _MOCK_COUNT_PATTERN.search(query) is not None
         match = _MOCK_TRIPLE_PATTERN.search(query)
         if match is None:
@@ -468,6 +493,104 @@ class _SyntheticSparqlJsonTransport:
             result_rows = rows
         self.returned_row_counts.append(len(result_rows))
         return {"status": "ok", "rows": result_rows}
+
+    def _evaluate_count_batch(
+        self,
+        query: str,
+        *,
+        tag_variable: str,
+        count_variable: str,
+    ) -> dict[str, object]:
+        """Evaluate the adapter's bounded UNION of distinct candidate branches."""
+        branches = list(_MOCK_BATCH_BRANCH_PATTERN.finditer(query))
+        if not branches:
+            raise AssertionError("mock batch COUNT has no supported candidate branches")
+        distinct_rows_by_token: dict[str, set[tuple[str, ...]]] = {}
+        for branch in branches:
+            projection = tuple(re.findall(r"\?([A-Za-z_][A-Za-z0-9_]*)", branch.group("projection")))
+            value_variables = tuple(
+                re.findall(r"\?([A-Za-z_][A-Za-z0-9_]*)", branch.group("variables"))
+            )
+            if (
+                not projection
+                or not value_variables
+                or branch.group("tag_variable") != tag_variable
+                or tag_variable not in projection
+                or tag_variable in value_variables
+            ):
+                raise AssertionError("mock batch COUNT projection or tag schema is invalid")
+            try:
+                token = json.loads(branch.group("tag"))
+            except (TypeError, json.JSONDecodeError) as exc:
+                raise AssertionError("mock batch COUNT atom tag is not a string literal") from exc
+            if not isinstance(token, str):
+                raise AssertionError("mock batch COUNT atom tag is not a string literal")
+            subject_term, relation_term, object_term = (
+                branch.group("subject"),
+                branch.group("relation"),
+                branch.group("object"),
+            )
+            value_bindings: list[tuple[str, dict[str, str]]] = []
+            for raw_row in re.findall(r"\(([^()]*)\)", branch.group("values")):
+                terms = re.findall(
+                    r'"(?:\\.|[^"\\])*"(?:\^\^<[^>]*>|@[A-Za-z0-9-]+)?|ns:[^\s()]+',
+                    raw_row,
+                )
+                if len(terms) != len(value_variables):
+                    raise AssertionError("mock batch COUNT VALUES row has the wrong arity")
+                values: dict[str, str] = {}
+                for variable, term in zip(value_variables, terms):
+                    if not term.startswith("ns:"):
+                        raise AssertionError("synthetic batch VALUES supports URI fixture bindings only")
+                    values[variable] = term.removeprefix("ns:")
+                value_bindings.append((token, values))
+
+            relation_id = relation_term.removeprefix("ns:")
+            projected_atom_variables = tuple(name for name in projection if name != tag_variable)
+            for triple in self.triples:
+                self.triple_visits += 1
+                self.predicate_checks += 1
+                if triple.relation_id != relation_id:
+                    continue
+                row: dict[str, str] = {}
+
+                def match_term(term: str, value: BindingValue) -> bool:
+                    if term.startswith("ns:"):
+                        return term.removeprefix("ns:") == value.value
+                    name = term.removeprefix("?")
+                    previous = row.get(name)
+                    if previous is not None:
+                        return previous == value.value
+                    row[name] = value.value
+                    return True
+
+                if not match_term(subject_term, triple.subject) or not match_term(object_term, triple.object):
+                    continue
+                if any(name not in row for name in projected_atom_variables):
+                    raise AssertionError("mock batch COUNT could not bind every projected atom variable")
+                for token, values in value_bindings:
+                    if all(row.get(name) == value for name, value in values.items()):
+                        distinct_rows_by_token.setdefault(token, set()).add(
+                            tuple(row[name] for name in projected_atom_variables)
+                        )
+
+        rows = [
+            {
+                tag_variable: {
+                    "type": "literal",
+                    "datatype": "http://www.w3.org/2001/XMLSchema#string",
+                    "value": token,
+                },
+                count_variable: {
+                    "type": "literal",
+                    "datatype": _XSD_INTEGER,
+                    "value": str(len(distinct_rows)),
+                },
+            }
+            for token, distinct_rows in sorted(distinct_rows_by_token.items())
+            if distinct_rows
+        ]
+        return {"status": "ok", "rows": rows}
 
 
 def _run_mock_sparql_cor(

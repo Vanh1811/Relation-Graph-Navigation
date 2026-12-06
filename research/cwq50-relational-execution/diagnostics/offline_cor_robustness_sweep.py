@@ -38,7 +38,11 @@ REPLICATES_PER_SIZE = 2
 EXPECTED_TERMINAL_RELATIONS = ("rel.a", "rel.b", "rel.c", "rel.d")
 EXPECTED_LINEAGE_RELATIONS = tuple(sorted((PATH_RELATION, *EXPECTED_TERMINAL_RELATIONS)))
 _VALUES_ROWS = re.compile(r"\bVALUES\s+\([^)]*\)\s*\{(.*?)\}", re.DOTALL)
-_COUNT_QUERY = re.compile(r"SELECT\s+\(COUNT\(\*\)\s+AS\s+\?__count\)", re.IGNORECASE)
+_COUNT_QUERY = re.compile(
+    r"SELECT\s+(?:\?[A-Za-z_][A-Za-z0-9_]*\s+)?"
+    r"\(COUNT\(\*\)\s+AS\s+\?[A-Za-z_][A-Za-z0-9_]*\)",
+    re.IGNORECASE,
+)
 
 
 def _answer_id(index: int) -> str:
@@ -163,6 +167,7 @@ class _MockProductionSparqlAdapter(RelationalSparqlAdapter):
         transport: _MeasuredMockTransport,
         *,
         statistics_policy: str | None,
+        batch_statistics_queries: bool = False,
     ) -> None:
         self.statistics_graph = InMemoryGraphAdapter(triples)
         self.statistics_policy = statistics_policy
@@ -173,7 +178,12 @@ class _MockProductionSparqlAdapter(RelationalSparqlAdapter):
         backend = _SyntheticSparqlBackend(
             snapshot_sha256=self.statistics_graph.snapshot_sha256
         )
-        super().__init__(backend, query_executor=transport, row_limit=1000)
+        super().__init__(
+            backend,
+            query_executor=transport,
+            row_limit=1000,
+            batch_statistics_queries=batch_statistics_queries,
+        )
 
     def statistics_for_bound_candidates(
         self,
@@ -275,11 +285,13 @@ def _run_case(
     started_ns = perf_counter_ns()
     triples, constraints, names = _build_fixture(overlap_size, seed)
     policy = strategy if strategy in {"neutral", "incorrect"} else None
+    batch_statistics_queries = strategy == "exact_batched"
     transport = _MeasuredMockTransport(triples)
     adapter = _MockProductionSparqlAdapter(
         triples,
         transport,
         statistics_policy=policy,
+        batch_statistics_queries=batch_statistics_queries,
     )
     use_feedback = strategy != "baseline"
     agent = OfflineConstrainedCoRAgent(
@@ -326,6 +338,7 @@ def _run_case(
     expected_statistics_queries = {
         "baseline": 0,
         "exact": 7,
+        "exact_batched": 2,
         "neutral": 4,
         "incorrect": 7,
     }[strategy]
@@ -384,6 +397,27 @@ def _run_case(
         raise AssertionError(f"feedback did not preserve heterogeneous binding signatures: {signatures!r}")
 
     query_to_relation = {query_id: call["relation_id"] for query_id, call in calls_by_id.items()}
+    statistics_count_calls: list[dict[str, object]] = []
+    for call in adapter.statistics_calls:
+        if call.get("transport_executed") != "true":
+            continue
+        if "candidate_estimates" in call:
+            candidate_estimates = json.loads(call["candidate_estimates"])
+        else:
+            candidate_estimates = [{
+                "relation_id": call["relation_id"],
+                "binding_variables": call["binding_variables"].split(","),
+                "input_row_count": int(call["input_row_count"]),
+                "row_count": int(call["reported_count"]),
+                "query_sha256": call["query_sha256"],
+            }]
+        statistics_count_calls.extend({
+            "relation_id": candidate["relation_id"],
+            "binding_variables": ",".join(candidate["binding_variables"]),
+            "input_row_count": candidate["input_row_count"],
+            "reported_count": candidate["row_count"],
+            "query_sha256": candidate["query_sha256"],
+        } for candidate in candidate_estimates)
     return {
         "strategy": strategy,
         "overlap_size": overlap_size,
@@ -429,17 +463,7 @@ def _run_case(
         "transport_statistics_query_bytes": transport.query_bytes_by_kind["statistics"],
         "statistics_batches": adapter.statistics_passes,
         "statistics_control_overrides": adapter.statistics_control_overrides,
-        "statistics_count_calls": [
-            {
-                "relation_id": call["relation_id"],
-                "binding_variables": call["binding_variables"],
-                "input_row_count": int(call["input_row_count"]),
-                "reported_count": int(call["reported_count"]),
-                "query_sha256": call["query_sha256"],
-            }
-            for call in adapter.statistics_calls
-            if call.get("transport_executed") == "true"
-        ],
+        "statistics_count_calls": statistics_count_calls,
         "mock_evaluator_triple_visits": transport.transport.triple_visits,
         "mock_evaluator_predicate_checks": transport.transport.predicate_checks,
         "statistics_elapsed_ms": adapter.statistics_elapsed_ns / 1_000_000,
@@ -456,7 +480,7 @@ def _run_case(
 
 def run_robustness_sweep() -> dict[str, object]:
     """Run four execution policies over twelve fixed-seed overlap fixtures."""
-    strategies = ("baseline", "exact", "neutral", "incorrect")
+    strategies = ("baseline", "exact", "exact_batched", "neutral", "incorrect")
     runs: list[dict[str, object]] = []
     for overlap_size in OVERLAP_SIZES:
         for replicate in range(REPLICATES_PER_SIZE):
@@ -479,6 +503,24 @@ def run_robustness_sweep() -> dict[str, object]:
                 raise AssertionError(f"answer bindings changed for fixture {fixture}, strategy {strategy}")
             if candidate["provenance"] != reference["provenance"]:
                 raise AssertionError(f"provenance changed for fixture {fixture}, strategy {strategy}")
+        exact_counts = sorted(
+            (
+                item["relation_id"],
+                tuple(item["binding_variables"]),
+                item["reported_count"],
+            )
+            for item in strategies_by_name["exact"]["statistics_count_calls"]
+        )
+        batched_counts = sorted(
+            (
+                item["relation_id"],
+                tuple(item["binding_variables"]),
+                item["reported_count"],
+            )
+            for item in strategies_by_name["exact_batched"]["statistics_count_calls"]
+        )
+        if exact_counts != batched_counts:
+            raise AssertionError(f"batched COUNT estimates differ for fixture {fixture}")
 
     grouped = {
         strategy: [item for item in runs if item["strategy"] == strategy]
@@ -526,7 +568,7 @@ def run_robustness_sweep() -> dict[str, object]:
         }
 
     return {
-        "schema": "cor-mock-sparql-robustness-sweep.v2",
+        "schema": "cor-mock-sparql-robustness-sweep.v3",
         "dataset_scope": DATASET_SCOPE,
         "fixture_design": {
             "overlap_sizes": list(OVERLAP_SIZES),
@@ -542,6 +584,10 @@ def run_robustness_sweep() -> dict[str, object]:
             "feedback_cap": 1,
             "mock_total_request_cap": 12,
             "statistics_query_cap_per_batch": 16,
+            "statistics_branch_cap_per_query": 16,
+            "statistics_values_row_cap_per_query": 1024,
+            "statistics_query_byte_cap": 262144,
+            "batched_statistics_query_cap_per_feedback_batch": 1,
             "mock_transport": "RelationalSparqlAdapter + injected local SPARQL JSON evaluator",
             "external_requests": {"model": 0, "sparql": 0, "graph": 0},
         },

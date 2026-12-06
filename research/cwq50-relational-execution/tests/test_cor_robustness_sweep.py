@@ -26,12 +26,20 @@ class CoRRobustnessSweepTests(unittest.TestCase):
     def test_sweep_is_bounded_and_uses_no_external_requests(self):
         fixture = self.result["fixture_design"]
         self.assertEqual(fixture["fixture_count"], 12)
-        self.assertEqual(fixture["total_end_to_end_runs"], 48)
+        self.assertEqual(fixture["strategy_count"], 5)
+        self.assertEqual(fixture["total_end_to_end_runs"], 60)
         self.assertEqual(fixture["feedback_cap"], 1)
         self.assertEqual(fixture["mock_total_request_cap"], 12)
         self.assertEqual(fixture["statistics_query_cap_per_batch"], 16)
+        self.assertEqual(fixture["statistics_branch_cap_per_query"], 16)
+        self.assertEqual(fixture["statistics_values_row_cap_per_query"], 1024)
+        self.assertEqual(fixture["statistics_query_byte_cap"], 262144)
+        self.assertEqual(fixture["batched_statistics_query_cap_per_feedback_batch"], 1)
         self.assertEqual(fixture["external_requests"], {"model": 0, "sparql": 0, "graph": 0})
-        self.assertEqual(set(self.result["strategy_summary"]), {"baseline", "exact", "neutral", "incorrect"})
+        self.assertEqual(
+            set(self.result["strategy_summary"]),
+            {"baseline", "exact", "exact_batched", "neutral", "incorrect"},
+        )
 
     def test_answer_binding_and_full_query_lineage_are_invariant(self):
         self.assertEqual(self.result["parity"], {
@@ -46,6 +54,7 @@ class CoRRobustnessSweepTests(unittest.TestCase):
             expected_calls = {
                 "baseline": [5, 5],
                 "exact": [12, 12],
+                "exact_batched": [7, 7],
                 "neutral": [9, 9],
                 "incorrect": [12, 12],
             }[strategy]
@@ -112,8 +121,11 @@ class CoRRobustnessSweepTests(unittest.TestCase):
             neutral = strategies["neutral"]
             incorrect = strategies["incorrect"]
             self.assertEqual(baseline["terminal_binding_count"], exact["terminal_binding_count"])
+            self.assertEqual(baseline["terminal_binding_count"], strategies["exact_batched"]["terminal_binding_count"])
             self.assertEqual(baseline["terminal_binding_count"], neutral["terminal_binding_count"])
             self.assertEqual(baseline["terminal_binding_count"], incorrect["terminal_binding_count"])
+            self.assertEqual(exact["join_output_rows"], strategies["exact_batched"]["join_output_rows"])
+            self.assertEqual(exact["query_relation_order"], strategies["exact_batched"]["query_relation_order"])
             self.assertEqual(baseline["query_relation_order"], ["rel.a", "rel.c", "rel.b", "rel.d"])
             self.assertEqual(neutral["query_relation_order"], ["rel.a", "rel.c", "rel.b", "rel.d"])
             self.assertEqual(incorrect["query_relation_order"][:2], ["rel.a", "rel.d"])
@@ -129,11 +141,17 @@ class CoRRobustnessSweepTests(unittest.TestCase):
     def test_cost_counts_include_bounded_statistics_transport_overhead(self):
         baseline = self.result["strategy_summary"]["baseline"]
         exact = self.result["strategy_summary"]["exact"]
+        batched = self.result["strategy_summary"]["exact_batched"]
         self.assertEqual(baseline["mean_statistics_batches"], 0)
         self.assertEqual(exact["mean_statistics_batches"], 2)
         self.assertEqual(baseline["mean_statistics_query_calls"], 0)
         self.assertEqual(exact["mean_statistics_query_calls"], 7)
         self.assertEqual(exact["query_calls_min_max"], [12, 12])
+        self.assertEqual(batched["mean_statistics_query_calls"], 2)
+        self.assertEqual(batched["query_calls_min_max"], [7, 7])
+        self.assertEqual(batched["mean_mock_evaluator_triple_visits"], exact["mean_mock_evaluator_triple_visits"])
+        self.assertLess(batched["mean_statistics_query_bytes"], exact["mean_statistics_query_bytes"])
+        self.assertLess(batched["mean_transport_query_bytes"], exact["mean_transport_query_bytes"])
         self.assertEqual(exact["mean_data_query_calls"], 5)
         self.assertGreater(exact["mean_statistics_query_bytes"], 0)
         self.assertGreater(exact["mean_transport_query_bytes"], baseline["mean_transport_query_bytes"])
@@ -148,6 +166,24 @@ class CoRRobustnessSweepTests(unittest.TestCase):
             4,
         )
         self.assertEqual(self.result["strategy_summary"]["incorrect"]["mean_statistics_query_calls"], 7)
+
+    def test_batched_statistics_returns_the_same_candidate_estimates_with_two_requests(self):
+        fixture = self.result["fixtures"][0]["strategies"]
+        exact = fixture["exact"]["statistics_count_calls"]
+        batched = fixture["exact_batched"]["statistics_count_calls"]
+        estimate_key = lambda item: (
+            item["relation_id"],
+            item["binding_variables"],
+            item["input_row_count"],
+            item["reported_count"],
+        )
+        self.assertEqual(sorted(map(estimate_key, batched)), sorted(map(estimate_key, exact)))
+        self.assertEqual(fixture["exact"]["transport_statistics_query_calls"], 7)
+        self.assertEqual(fixture["exact_batched"]["transport_statistics_query_calls"], 2)
+        self.assertEqual(
+            len({item["query_sha256"] for item in batched}),
+            2,
+        )
 
     def test_partial_count_response_fails_closed_before_terminal_data_queries(self):
         triples, constraints, names = _build_fixture(3, 20261506)
