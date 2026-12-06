@@ -11,10 +11,13 @@ from dataclasses import dataclass
 import hashlib
 from pathlib import Path
 from collections.abc import Mapping
-from typing import Callable
+from typing import TYPE_CHECKING, Callable
 
 from evaluation import cwq50_harness as harness
 from relational.plan import RelationalPlan, Variable
+
+if TYPE_CHECKING:
+    from evaluation.relation_grounding import GroundedPlanOutcome, RelationDiscoveryArtifact
 
 
 GENERATION_RECEIPT_SCHEMA = "cwq50.gold-free-plan-generation.v1"
@@ -74,6 +77,26 @@ class PlanGenerationBundle:
 
 
 PlanBuilder = Callable[[GoldFreePlanInput], RelationalPlan]
+GroundedPlanBuilder = Callable[[GoldFreePlanInput, "RelationDiscoveryArtifact"], RelationalPlan]
+
+
+def generate_grounded_plan(
+    *,
+    input_record: Mapping[str, object],
+    discovery_artifact: object | None,
+    builder: GroundedPlanBuilder,
+) -> "GroundedPlanOutcome":
+    """Pass one strict gold-free input and verified CoR evidence to a builder.
+
+    This bridge deliberately lives beside ``generate_typed_plan_set`` so
+    callers cannot bypass the projection schema when using relation-grounding
+    evidence. Missing or invalid evidence is returned as ``UNGROUNDED`` by the
+    verifier without calling ``builder``.
+    """
+    visible_input = GoldFreePlanInput.from_record(input_record)
+    from evaluation.relation_grounding import compile_grounded_plan
+
+    return compile_grounded_plan(visible_input, discovery_artifact, builder)
 
 
 def generate_typed_plan_set(

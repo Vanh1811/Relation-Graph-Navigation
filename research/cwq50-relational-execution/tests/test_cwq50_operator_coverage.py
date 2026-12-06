@@ -29,10 +29,14 @@ class Cwq50OperatorCoverageTests(unittest.TestCase):
         self.assertEqual([row.question_id for row in coverage], [row["question_id"] for row in self.rows])
         self.assertEqual(
             {label: sum(row.classification == label for row in coverage) for label in ("supported", "unsupported", "uncertain")},
-            {"supported": 14, "unsupported": 32, "uncertain": 4},
+            {"supported": 31, "unsupported": 15, "uncertain": 4},
         )
         self.assertTrue(all(row.relation_grounding == "unavailable" for row in coverage))
         self.assertTrue(all(row.plan_status == "not_generated" for row in coverage))
+        self.assertEqual(coverage[0].classification, "supported")
+        self.assertEqual(coverage[0].relation_grounding, "unavailable")
+        self.assertEqual(coverage[1].classification, "unsupported")
+        self.assertEqual(coverage[8].classification, "supported")
 
     def test_real_question_input_is_valid_and_only_exposes_gold_free_fields(self):
         visible = GoldFreePlanInput.from_record(self.rows[2])
@@ -69,16 +73,18 @@ class Cwq50OperatorCoverageTests(unittest.TestCase):
 
     def test_report_states_operator_only_scope_and_never_claims_a_plan(self):
         rendered = render_markdown(load_question_coverage(PROJECTION))
-        self.assertIn("Status: `PLANNING_BLOCKED`", rendered)
-        self.assertIn("No typed plan was generated for any question", rendered)
+        self.assertIn("Status: `PARTIALLY_READY`", rendered)
+        self.assertIn("No real typed plan was generated for any question", rendered)
         self.assertIn("RelationAtom` accepts any non-empty relation ID", rendered)
         self.assertIn("source manifest", rendered)
         self.assertIn("CoR `relation_search` queries both directions", rendered)
         self.assertIn("TGAR validates abstract branch roots and constraint summaries", rendered)
         self.assertNotIn("source directory is not available", rendered)
         self.assertEqual(rendered.count("not generated; relation grounding unavailable"), 50)
-        self.assertIn("120 total physical SPARQL attempts", rendered)
+        self.assertIn("144 total physical SPARQL attempts", rendered)
         self.assertIn("endpoint cost is unknown", rendered)
+        self.assertIn("31 structurally representable", rendered)
+        self.assertIn("0 grounded plans", rendered)
         self.assertIn("Professor-facing summary", rendered)
 
 

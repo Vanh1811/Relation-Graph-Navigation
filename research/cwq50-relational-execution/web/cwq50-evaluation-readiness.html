@@ -34,7 +34,7 @@
       <p class="eyebrow">Frozen CWQ train development cohort · 50 questions</p>
       <h1>Evaluation readiness</h1>
       <p class="blocked">CWQ50_BLOCKED</p>
-      <p>The ordered cohort inputs are recovered. An exact-ID scorer and mock-only paired runner now pass a synthetic end-to-end harness check. Actual CWQ plans, eligible baseline runs, and enforceable live request budgets are still missing.</p>
+      <p>The ordered cohort inputs are recovered. An exact-ID scorer and mock-only paired runner pass synthetic harness checks. Typed comparisons now make 17 additional question shapes expressible, and relation-discovery evidence can be captured and replayed offline. Actual grounded CWQ plans, eligible baseline runs, and enforceable live request budgets are still missing.</p>
       <p>No live model, Freebase, or SPARQL requests have been made.</p>
     </header>
 
@@ -59,6 +59,28 @@
             <p class="label">Typed plan set</p>
             <p class="status missing">Missing · 0 actual CWQ plans</p>
             <p>The offline builder interface is tested with synthetic fixtures only.</p>
+          </article>
+        </div>
+      </section>
+
+      <section aria-labelledby="grounding-title">
+        <h2 id="grounding-title">Relation grounding and operator coverage</h2>
+        <div class="grid">
+          <article class="status-card">
+            <p class="label">Discovery evidence interface</p>
+            <p class="status ready">Implemented · mock fixtures only</p>
+            <p>Artifacts retain exact query text, normalized response bytes, hashes, direction, completeness, candidate IDs, snapshot identity, and selection evidence.</p>
+            <p>All 50 real questions remain ungrounded; hashes do not authenticate a live endpoint.</p>
+          </article>
+          <article class="status-card">
+            <p class="label">Structural operator coverage</p>
+            <p class="status ready">31 representable · 15 unsupported · 4 uncertain</p>
+            <p>Typed numeric/date comparisons account for 17 newly representable shapes. This is structural coverage only.</p>
+          </article>
+          <article class="status-card">
+            <p class="label">Grounded real plans</p>
+            <p class="status missing">0/50 · no live discovery artifacts</p>
+            <p>No question is claimed to have a correct plan or answer.</p>
           </article>
         </div>
       </section>
@@ -93,6 +115,7 @@
         <h2 id="gates-title">Execution gates</h2>
         <ul>
           <li><span class="status ready">Validated:</span> exact manifest fingerprint, gold-free 50-row input, exact-ID scoring rules, and synthetic producer-to-harness artifacts including a forced retry.</li>
+          <li><span class="status ready">Offline architecture:</span> comparison filters preserve typed row provenance; the same mock-grounded plan runs in both relational arms; candidate evidence is hash-checked and replayable.</li>
           <li><span class="status missing">Missing:</span> semantic plan provider and actual frozen-cohort plans; eligible CoR/TGAR outputs; actual paired records, traces, and request ledgers.</li>
           <li><span class="status unknown">UNKNOWN:</span> NSCC runtime, Freebase endpoint/snapshot and cost. Proposed live attempt/timeout ceilings are not enforced by a live transport.</li>
           <li><strong>Current external request allowance: 0.</strong> Any future live run requires separate explicit approval with enforceable numerical ceilings.</li>
@@ -103,6 +126,7 @@
         <h2 id="links-title">Research records</h2>
         <ul>
           <li><a href="../reports/CWQ50_EVALUATION_READINESS.md">Readiness evidence and blockers</a></li>
+          <li><a href="../reports/CWQ50_GROUNDING_PILOT_READINESS.md">Relation-grounding pilot readiness and limits</a></li>
           <li><a href="../reports/NSCC_CWQ50_EXECUTION_RUNBOOK.md">NSCC execution runbook</a></li>
           <li><a href="../reports/CWQ50_LIVE_RUN_APPROVAL_REQUEST.md">Live-run approval request draft</a></li>
           <li><a href="../reports/FROZEN_CWQ50_HARNESS.md">Offline paired harness contract</a></li>

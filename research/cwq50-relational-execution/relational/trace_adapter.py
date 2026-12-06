@@ -156,6 +156,32 @@ def append_execution_events(result: ExecutionResult, trace: TraceRecorder) -> No
                     "skipped_branch_reasons": event["completeness"].get("skipped_branch_reasons", {}),
                 },
             )
+        elif event_type == "comparison_filter":
+            source_state = CompletenessState(event["completeness"]["state"])
+            input_state = CompletenessState(event["completeness"]["input_state"])
+            trace.emit(
+                "comparison_filter",
+                source_component="relational_executor",
+                plan_sha256=result.plan_sha256,
+                branch_id=event["branch_id"],
+                input_branch_id=event["input_branch_id"],
+                variable=event["variable"],
+                operator=event["operator"],
+                comparison_constant=event["comparison_constant"],
+                input_row_ids=event["input_row_ids"],
+                matched_row_ids=event["matched_row_ids"],
+                rejected_row_ids=event["rejected_row_ids"],
+                input_row_count=event["input_row_count"],
+                evaluated_row_count=event["evaluated_row_count"],
+                matched_row_count=event["matched_row_count"],
+                rejected_row_count=event["rejected_row_count"],
+                failure_code=event["failure_code"],
+                completeness={
+                    "state": trace_state(source_state),
+                    "source_state": source_state.value,
+                    "input_state": trace_state(input_state),
+                },
+            )
         elif event_type == "terminal_selection":
             source_state = CompletenessState(event["completeness"]["state"])
             observed_ids = list(dict.fromkeys(

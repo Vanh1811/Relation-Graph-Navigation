@@ -89,7 +89,7 @@ class RelationalPlanTests(unittest.TestCase):
         plan = person_plan()
 
         wrong_version = plan.to_dict()
-        wrong_version["schema"] = "relational-plan.v2"
+        wrong_version["schema"] = "relational-plan.v3"
         with self.assertRaisesRegex(PlanValidationError, "unsupported plan schema"):
             RelationalPlan.from_dict(wrong_version)
 

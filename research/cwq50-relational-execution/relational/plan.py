@@ -10,6 +10,7 @@ import re
 from typing import Mapping, TypeAlias
 
 from .bindings import BindingValue, ValueKind
+from .comparisons import ComparisonOperator, validate_comparison_constant
 
 
 class PlanValidationError(ValueError):
@@ -72,7 +73,34 @@ class Or:
             raise PlanValidationError("OR requires at least two arms")
 
 
-PlanNode: TypeAlias = RelationAtom | And | Or
+@dataclass(frozen=True, slots=True)
+class Compare:
+    """Filter the rows from ``input`` using one typed literal comparison."""
+
+    input: "PlanNode"
+    variable: Variable
+    operator: ComparisonOperator
+    value: BindingValue
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.variable, Variable):
+            raise PlanValidationError("comparison variable must be a Variable")
+        if not isinstance(self.operator, ComparisonOperator):
+            try:
+                object.__setattr__(self, "operator", ComparisonOperator(self.operator))
+            except (TypeError, ValueError) as exc:
+                raise PlanValidationError("comparison operator is unsupported") from exc
+        if not isinstance(self.value, BindingValue) or self.value.kind != ValueKind.LITERAL:
+            raise PlanValidationError("comparison value must be a typed literal constant")
+        try:
+            validate_comparison_constant(self.value)
+        except ValueError as exc:
+            raise PlanValidationError(str(exc)) from exc
+        if self.variable.expected_kind != ValueKind.LITERAL:
+            raise PlanValidationError("comparison variable must have literal value kind")
+
+
+PlanNode: TypeAlias = RelationAtom | And | Or | Compare
 
 
 def _node_variables(node: PlanNode) -> dict[str, Variable]:
@@ -97,6 +125,19 @@ def _node_variables(node: PlanNode) -> dict[str, Variable]:
                     )
                 elif prior.expected_kind is None and term.expected_kind is not None:
                     found[term.name] = term
+            return
+        if isinstance(item, Compare):
+            visit(item.input)
+            prior = found.get(item.variable.name)
+            if prior is None:
+                raise PlanValidationError(
+                    f"comparison variable {item.variable.name!r} is not bound by its input"
+                )
+            if prior.expected_kind not in (None, ValueKind.LITERAL):
+                raise PlanValidationError("comparison variable input is not a literal")
+            if item.variable.expected_kind != ValueKind.LITERAL:
+                raise PlanValidationError("comparison variable must have literal value kind")
+            found[item.variable.name] = Variable(item.variable.name, ValueKind.LITERAL)
             return
         if isinstance(item, And):
             visit(item.left)
@@ -135,6 +176,14 @@ def node_to_dict(node: PlanNode) -> dict[str, object]:
         return {"node": "and", "left": node_to_dict(node.left), "right": node_to_dict(node.right)}
     if isinstance(node, Or):
         return {"node": "or", "arms": [node_to_dict(arm) for arm in node.arms]}
+    if isinstance(node, Compare):
+        return {
+            "node": "compare",
+            "input": node_to_dict(node.input),
+            "variable": _term_dict(node.variable),
+            "operator": node.operator.value,
+            "value": _term_dict(node.value),
+        }
     raise PlanValidationError(f"unsupported plan node: {type(node).__name__}")
 
 
@@ -198,7 +247,7 @@ def _term_from_dict(value: object) -> Term:
     )
 
 
-def _node_from_dict(value: object) -> PlanNode:
+def _node_from_dict(value: object, *, allow_comparison: bool = False) -> PlanNode:
     if not isinstance(value, Mapping):
         raise PlanValidationError("plan node must be an object")
     node_kind = value.get("node")
@@ -222,12 +271,33 @@ def _node_from_dict(value: object) -> PlanNode:
         )
     if node_kind == "and":
         raw = _require_keys(value, {"node", "left", "right"}, "AND node")
-        return And(_node_from_dict(raw["left"]), _node_from_dict(raw["right"]))
+        return And(
+            _node_from_dict(raw["left"], allow_comparison=allow_comparison),
+            _node_from_dict(raw["right"], allow_comparison=allow_comparison),
+        )
     if node_kind == "or":
         raw = _require_keys(value, {"node", "arms"}, "OR node")
         if not isinstance(raw["arms"], list):
             raise PlanValidationError("OR arms must be an array")
-        return Or(tuple(_node_from_dict(arm) for arm in raw["arms"]))
+        return Or(tuple(_node_from_dict(arm, allow_comparison=allow_comparison) for arm in raw["arms"]))
+    if node_kind == "compare":
+        if not allow_comparison:
+            raise PlanValidationError("comparison nodes require relational-plan.v2")
+        raw = _require_keys(value, {"node", "input", "variable", "operator", "value"}, "comparison node")
+        variable = _term_from_dict(raw["variable"])
+        constant = _term_from_dict(raw["value"])
+        if not isinstance(variable, Variable) or not isinstance(constant, BindingValue):
+            raise PlanValidationError("comparison needs a variable and typed literal constant")
+        try:
+            operator = ComparisonOperator(raw["operator"])
+        except (TypeError, ValueError) as exc:
+            raise PlanValidationError("comparison operator is unsupported") from exc
+        return Compare(
+            input=_node_from_dict(raw["input"], allow_comparison=allow_comparison),
+            variable=variable,
+            operator=operator,
+            value=constant,
+        )
     raise PlanValidationError(f"unknown plan node kind: {node_kind!r}")
 
 
@@ -263,22 +333,26 @@ class RelationalPlan:
 
     def to_dict(self) -> dict[str, object]:
         return {
-            "schema": "relational-plan.v1",
+            "schema": "relational-plan.v2" if _contains_comparison(self.root) else "relational-plan.v1",
             "root": node_to_dict(self.root),
             "answer": _term_dict(self.answer),
         }
 
     @classmethod
     def from_dict(cls, value: object) -> "RelationalPlan":
-        """Validate and reconstruct a plan encoded with the v1 JSON schema."""
+        """Validate and reconstruct a plan encoded with a supported versioned schema."""
         raw = _require_keys(value, {"schema", "root", "answer"}, "relational plan")
-        if raw["schema"] != "relational-plan.v1":
+        if raw["schema"] not in {"relational-plan.v1", "relational-plan.v2"}:
             raise PlanValidationError(f"unsupported plan schema: {raw['schema']!r}")
+        allow_comparison = raw["schema"] == "relational-plan.v2"
         try:
             answer = _term_from_dict(raw["answer"])
             if not isinstance(answer, Variable):
                 raise PlanValidationError("plan answer must be a variable term")
-            return cls(root=_node_from_dict(raw["root"]), answer=answer)
+            return cls(
+                root=_node_from_dict(raw["root"], allow_comparison=allow_comparison),
+                answer=answer,
+            )
         except PlanValidationError:
             raise
         except (TypeError, ValueError) as exc:
@@ -325,6 +399,9 @@ class RelationalPlan:
     def _validate_unions(cls, node: PlanNode) -> None:
         if isinstance(node, RelationAtom):
             return
+        if isinstance(node, Compare):
+            cls._validate_unions(node.input)
+            return
         if isinstance(node, And):
             cls._validate_unions(node.left)
             cls._validate_unions(node.right)
@@ -342,3 +419,13 @@ class RelationalPlan:
                 cls._validate_unions(arm)
             return
         raise PlanValidationError(f"unsupported plan node: {type(node).__name__}")
+
+
+def _contains_comparison(node: PlanNode) -> bool:
+    if isinstance(node, Compare):
+        return True
+    if isinstance(node, And):
+        return _contains_comparison(node.left) or _contains_comparison(node.right)
+    if isinstance(node, Or):
+        return any(_contains_comparison(arm) for arm in node.arms)
+    return False

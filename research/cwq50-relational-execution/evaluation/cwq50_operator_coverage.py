@@ -8,6 +8,7 @@ relation catalog or valid gold-free relation-discovery result is available.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from collections import Counter
 import hashlib
 import json
 from pathlib import Path
@@ -20,6 +21,29 @@ from evaluation import cwq50_harness as harness
 EXPECTED_INPUT_SHA256 = "cf0ad6b62fe1a0839f6a42c4837b4b78c8fdfda94294482684294c5d364ef4ba"
 EXPECTED_QUESTION_COUNT = 50
 _INPUT_KEYS = {"schema", "question_id", "question_text", "topic_entity_ids"}
+_IMPLEMENTED_COMPARISON_OPERATORS = {"numeric_comparison", "date_comparison"}
+_STILL_UNSUPPORTED_OPERATORS = {
+    "temporal_superlative", "superlative_max", "superlative_min", "temporal_interval_overlap",
+}
+_COMPARISON_RATIONALES = {
+    1: "The requested tvrage_id threshold requires a numeric > comparison.",
+    5: "The tvrage_id threshold requires a numeric > comparison.",
+    6: "The residence/city result is filtered by GNIS feature ID < 1662328.",
+    7: "The film/runtime condition requires a numeric < comparison.",
+    9: "The opening date must be after 1966.",
+    10: "College candidates in a city are filtered by undergraduate enrollment < 10102.",
+    17: "The venue must satisfy opening date > 1975.",
+    20: "The tenure must be before February 1841.",
+    23: "The position end date must be after 18 January 1940.",
+    25: "The directed film must have released before the supplied date.",
+    26: "The Adam Sandler film set is filtered by release date before the supplied date.",
+    27: "The World Series event must occur after the supplied date.",
+    29: "The Cubs home stadium must have capacity < 41159.",
+    32: "The university must have postgraduate enrollment > 9153.",
+    39: "The attended college is filtered by undergraduate enrollment > 14872.",
+    43: "The attended university is filtered by postgraduate enrollment < 3708.",
+    49: "The hotel opening date must be before 1982.",
+}
 
 
 class CoverageInputError(ValueError):
@@ -165,15 +189,29 @@ def load_question_coverage(path: str | Path) -> tuple[CoverageRecord, ...]:
         review = _REVIEWS.get(ordinal)
         if review is None:
             raise CoverageInputError(f"projection row {ordinal} lacks a manual operator review")
+        classification = review.classification
+        rationale = review.rationale
+        required_set = set(review.required_operations)
+        if (
+            classification == "unsupported"
+            and ordinal in _COMPARISON_RATIONALES
+            and required_set & _IMPLEMENTED_COMPARISON_OPERATORS
+            and not required_set & _STILL_UNSUPPORTED_OPERATORS
+        ):
+            classification = "supported"
+            rationale = (
+                f"Typed numeric/date comparison is now representable. {_COMPARISON_RATIONALES[ordinal]} "
+                "Predicate identity, direction, source literal datatype, and plan correctness still require grounding."
+            )
         records.append(
             CoverageRecord(
                 ordinal=ordinal,
                 question_id=question_id,
                 question_text=record["question_text"],
                 topic_entity_ids=tuple(record["topic_entity_ids"]),
-                classification=review.classification,
+                classification=classification,
                 required_operations=review.required_operations,
-                rationale=review.rationale,
+                rationale=rationale,
             )
         )
     return tuple(records)
@@ -181,12 +219,19 @@ def load_question_coverage(path: str | Path) -> tuple[CoverageRecord, ...]:
 
 def render_markdown(records: Sequence[CoverageRecord]) -> str:
     counts = {label: sum(row.classification == label for row in records) for label in ("supported", "unsupported", "uncertain")}
+    missing_operator_counts = Counter(
+        operation
+        for row in records
+        if row.classification == "unsupported"
+        for operation in row.required_operations
+        if operation in _STILL_UNSUPPORTED_OPERATORS
+    )
     if len(records) != EXPECTED_QUESTION_COUNT or sum(counts.values()) != EXPECTED_QUESTION_COUNT:
         raise CoverageInputError("coverage report must include exactly 50 reviewed questions")
     lines = [
         "# CWQ-50 Real Planning Coverage",
         "",
-        "**Status: `PLANNING_BLOCKED`.** This report reviews only the verified gold-free question/topic projection. It classifies operator representability, not semantic correctness or plan validity. No typed plan was generated for any question.",
+        "**Status: `PARTIALLY_READY`.** This report reviews only the verified gold-free question/topic projection. It classifies structural operator representability, not semantic correctness or plan validity. No real typed plan was generated for any question, and no question has verified relation grounding.",
         "",
         "## Input and scope",
         "",
@@ -198,16 +243,37 @@ def render_markdown(records: Sequence[CoverageRecord]) -> str:
         "",
         "- A typed directed relation atom with variables, constants, and optional expected value kinds; nested `AND`; and `OR` branches with compatible variable schemas.",
         "- The executor evaluates natural joins on shared variable names and branch unions. The conjunction optimizer and fused-query path accept conjunctions only; they do not rewrite across `OR`.",
+        "- Typed `Compare` filters support `<`, `<=`, `=`, `!=`, `>=`, and `>` over XML Schema integer/decimal values, timezone-free `xsd:date`, and positive four-digit `xsd:gYear`. Numeric integer/decimal values compare exactly; implicit cross-family coercion is rejected.",
         "- A type restriction can be expressed as a relation atom or expected variable kind, but there is no dedicated type-filter node and no relation catalog in this checkout to ground a Freebase type predicate.",
-        "- There are no typed comparison/filter operators, `COUNT`, aggregation, `ORDER BY`/top-k, superlative, negation, or interval-overlap operators. Literal constants provide equality only.",
+        "- `COUNT`, aggregation, `ORDER BY`/top-k, argmin/argmax superlatives, negation, interval-overlap, timezone-bearing dates, `xsd:dateTime`, and floating-point numeric datatypes remain unsupported.",
         "",
-        "## Coverage totals",
+        "## Structural coverage totals",
+        "",
+        "| Audit point | Representable | Unsupported | Uncertain | Interpretation |",
+        "|---|---:|---:|---:|---|",
+        "| Before typed comparisons | 14 | 32 | 4 | Frozen audit at the prior plan schema. |",
+        f"| After typed comparisons | {counts['supported']} | {counts['unsupported']} | {counts['uncertain']} | Structural operator-shape count only; **0 grounded plans**. |",
+        "",
+        "Before the extension, missing comparison filters were the largest family (9 numeric + 8 date questions = 17), ahead of superlative selection (14) and interval overlap (1). This is why the comparison node was prioritized.",
         "",
         "| Classification | Questions | Meaning |",
         "|---|---:|---|",
         f"| Supported | {counts['supported']} | Required operator shape is present; relation grounding and executable-plan correctness remain unverified. |",
         f"| Unsupported | {counts['unsupported']} | Wording clearly requires an operator absent from the typed plan/executor. |",
         f"| Uncertain | {counts['uncertain']} | Wording or temporal/entity semantics do not establish a safe plan shape without additional evidence. |",
+        "",
+        "## Remaining missing-operator frequency",
+        "",
+        "Frequencies below count question-level labels in the unsupported portion of this 50-question audit. A question may require more than one missing operator; counts are not accuracy or dataset performance.",
+        "",
+        "| Missing operator family (ranked) | Questions |",
+        "|---|---:|",
+        f"| Superlative selection (date max/min, argmax/argmin) | {sum(missing_operator_counts.get(operator, 0) for operator in ('temporal_superlative', 'superlative_max', 'superlative_min'))} |",
+        f"| Temporal interval overlap | {missing_operator_counts.get('temporal_interval_overlap', 0)} |",
+        "",
+        "Superlative labels break down as: `temporal_superlative` = "
+        f"{missing_operator_counts.get('temporal_superlative', 0)}, `superlative_max` = {missing_operator_counts.get('superlative_max', 0)}, "
+        f"`superlative_min` = {missing_operator_counts.get('superlative_min', 0)}.",
         "",
         "## Question-level review",
         "",
@@ -229,31 +295,31 @@ def render_markdown(records: Sequence[CoverageRecord]) -> str:
             "",
             "`evaluation/plan_generation.py` is a gold-free injected-builder boundary: it passes only question ID, question text, and topic IDs, then pins builder/config/input/plan hashes. Its input constructor validates the exact projection schema and rejects extra answer-bearing fields; tests exercise real question rows without invoking a model or planner. It is not itself a semantic planner and does not verify that a `relation_id` exists in Freebase. `RelationalPlan.RelationAtom` accepts any non-empty relation ID.",
             "",
-            "The in-worktree `integrations/cor_relational.py` compiles an already selected CoR `Relation` chain and terminal constraints into typed atoms, preserving `Relation.left` as forward/reverse direction. It does not select or ground predicates from a question. A read-only source review was completed from the sibling Iteration 41 archive at `/Users/vietanh/Desktop/fyp/Chain-of-Relations-cwq50-relational-execution/research/cwq50-relational-execution/snapshots/iter41_checkpoint_a/source`; only source code and its source manifest were read. Manifest SHA-256: `4e48ac04d68a1712e579948631375e1f60f1c02b12343285f701445d3f0790e2`.",
+            "The in-worktree `integrations/cor_relational.py` compiles an already selected CoR `Relation` chain and terminal constraints into typed atoms, preserving `Relation.left` as forward/reverse direction, and now offers a typed comparison wrapper. `evaluation/relation_grounding.py` captures and replays discovery evidence, verifies the exact question/input hash, query and normalized response bytes, directional candidate membership, snapshot consistency, and selected plan predicates before marking a plan grounded. These paths use mock evidence only; no real candidates have been captured. A read-only source review was completed from the sibling Iteration 41 archive at `/Users/vietanh/Desktop/fyp/Chain-of-Relations-cwq50-relational-execution/research/cwq50-relational-execution/snapshots/iter41_checkpoint_a/source`; only source code and its source manifest were read. Manifest SHA-256: `4e48ac04d68a1712e579948631375e1f60f1c02b12343285f701445d3f0790e2`.",
             "",
             "Archived code hashes and findings: CoR orchestrator `methods/cor/agent.py` `2dc2ae3aedb148d792cd26a877b0ec88550406db91235fc55c55cdfba81c973c`; candidate discovery `tools/relation_search.py` `eb94fcec018f6046d09ca5ba22e6191710dd3d18a9e134128f345fa84faf03c`; candidate parser `tools/relation_prune.py` `6589817f5e46f74f1485a2bd9389b761ed3e8f7f28cfc1abc64dd09e244f8c2d`; TGAR router `methods/adaptive_v1_1_3/router.py` `e25b16fc7d8e5d91caf7c5ed4684525454237d416a1eece5145b1946dccf8a7e`; branch executor `methods/branch_v1/agent.py` `c8be9c07eb8ab67f94354bd7c9bef7cc345fc883f78f0d2157e0e799d4f89273`; adaptive wrapper `methods/adaptive_v1_1_3/agent.py` `a08ea8bff8b30dab4df433914469567518b6d36022d48bbc7e37c65c07e47617`.",
             "CoR `relation_search` queries both directions from the current path endpoint, filters candidates, and returns separate head/tail candidate lists. CoR `relation_prune` asks an LLM to select from those candidates and maps candidate membership back to direction; if one predicate is in both sets, the parser chooses head first. TGAR validates abstract branch roots and constraint summaries but names no predicates; BranchV1 then runs CoR per branch and intersects answer candidates. These components can be reused algorithmically, but the archive contains source only, not a verified relation catalog or gold-free per-question candidate/selection records. Relation discovery requires KG queries; relation pruning and TGAR routing require model output. Neither was invoked, and the active environment cannot import the archived `chain_of_relations` package.",
-            "Accordingly, no relation IDs are proposed and no question is claimed to have a correct executable plan. The existing typed bridge compiles a supplied CoR path and terminal constraints while preserving direction, but no path or directional selection artifact was recovered. Comparisons, aggregation, superlatives, and interval semantics additionally require explicit plan operators; they must not be approximated as conjunctions.",
+            "Accordingly, no relation IDs are proposed and no question is claimed to have a correct executable plan. The new artifact interface can verify that selected predicate/direction pairs occur in complete captured discovery evidence, but the current 50-question cohort has no real discovery artifacts. Numeric/date comparisons now have an explicit typed `Compare` node; aggregation, superlatives, and interval semantics remain separate unsupported operators and must not be approximated as conjunctions.",
             "",
             "## Decision and next evidence",
             "",
-            "Overall readiness is `PLANNING_BLOCKED`, not pilot-ready. Fourteen questions have an operator shape expressible in principle, four remain structurally uncertain, and 32 clearly require unsupported comparisons, superlatives, or interval operations. None has a grounded plan. A small execution pilot can be prepared around supported-shape questions only after their predicates/directions are verifiably grounded and the live transport is made enforceable; current endpoint, snapshot, and spend remain unknown.",
+            f"Overall readiness is `PARTIALLY_READY`: {counts['supported']} questions have an operator shape expressible in principle, {counts['uncertain']} remain structurally uncertain, and {counts['unsupported']} require unsupported operators. The extension accounts for 17 newly representable numeric/date-comparison questions; structural coverage rises from 14 to {counts['supported']}. None has a grounded plan. A small execution pilot still requires verified predicates/directions and an enforceable live transport; endpoint, snapshot, and spend remain unknown.",
             "",
             "The existing SPARQL adapter is a renderer/parser around an injected query executor or backend; it does not own endpoint allowlists, HTTP timeouts, redirects, or retry policy. `evaluation/cwq50_runner.py` deliberately accepts only an `offline_mock_only` service. `evaluation/gated_sparql_transport.py` now implements a disabled-by-default guard contract with exact endpoint allowlisting, pre-dispatch attempt/spend reservations, timeout/wall/query/response caps, redirect rejection, retry accounting, and traceable failures. It accepts only injected clients marked `offline_test_only`; no production HTTP client is included and no request was sent.",
             "",
             "## Proposed bounded NSCC pilot (not approved or executable)",
             "",
-            "Gold-free representative candidates are Q03 (`WebQTrn-1659_920387fd69ba8ecf8b37f30c53a296c5`, shared-variable team/mascot join), Q08 (`WebQTrn-1706_5c700e3bff39470405f500c2f1350b51`, multi-hop province/country/leader path), and Q37 (`WebQTrn-452_6faec3594e579b79f2d5a0fec379d188`, typed decimal equality). These are selected by visible operator shape only; they do not yet have plans or verified relation IDs.",
+            "Gold-free representative candidates are selected by visible operator shape only: Q03 (shared-variable multi-anchor conjunction), Q01 (numeric comparison), and Q09 (date comparison). Their exact frozen question IDs and topic IDs are recorded in `reports/CWQ50_GROUNDING_PILOT_READINESS.md`. They do not yet have real relation-discovery artifacts or plans.",
             "",
-            "Proposed ceiling after prerequisites are met: 3 questions × 2 relational arms × 20 physical attempts per question/arm = **120 total physical SPARQL attempts**, counting retries; **1 retry per logical query**; **30 seconds per request**; **30 minutes total wall time**; **0 model requests and 0 tokens** because plans must be pinned beforehand. Stop before dispatch on an endpoint/hash/budget mismatch. During the pilot, stop on the 20-attempt pair cap, 120-attempt run cap, 30-minute wall cap, spend cap, any redirect/host change, malformed response, or missing trace/ledger evidence. A timeout may be retried once; if the retry also fails, mark that pair incomplete and stop scoring. Any answer/provenance difference between complete arms fails the pilot gate.",
+            "Proposed ceiling after prerequisites are met: **24 discovery attempts** (at most 12 logical queries, one retry each) + **60 per-atom control attempts** (20 per question) + **60 conjunction-treatment attempts** (20 per question) = **144 total physical SPARQL attempts**, counting all retries; **30 seconds per request**; **30 minutes total wall time**; concurrency one; and **0 model requests / 0 model tokens** only if a pinned local selector/builder is used. Stop before dispatch on an endpoint/hash/budget mismatch. During the pilot, stop on any per-stage or total attempt cap, wall-time/spend cap, redirect/host change, malformed or incomplete response, missing trace/ledger evidence, or answer/provenance mismatch. A retry is permitted once per logical query; retries consume the same stage and total caps.",
             "",
-            "Known: the pilot uses only these three gold-free frozen questions and the same hash-pinned typed plan in both arms. Unknown: valid plans and relation provenance, NSCC host, exact HTTPS SPARQL endpoint/snapshot, endpoint quota/cost, maximum spend, client implementation, and authorization reference. The endpoint allowlist must contain only the exact approved endpoint; hidden retries and redirects must be disabled and verified. Because endpoint cost is unknown, the maximum total spend is `UNKNOWN`; this proposal cannot be approved or dispatched. CoR and TGAR remain separate reference baselines and are not part of this execution-only pilot.",
+            "Known: the three gold-free candidates are Q03 (two-anchor shared-variable join), Q01 (numeric comparison), and Q09 (date comparison), and both execution arms must use the same plan hash. Their exact IDs and topic IDs are in `reports/CWQ50_GROUNDING_PILOT_READINESS.md`. Unknown: valid plans and relation provenance, NSCC host, exact HTTPS SPARQL endpoint/snapshot, endpoint quota/cost, maximum spend, response-size cap, live client, and authorization reference. The allowlist must contain only the exact approved endpoint; hidden retries and redirects must be disabled and verified. Because endpoint cost is unknown, the maximum total spend is `UNKNOWN`; this proposal cannot be approved or dispatched. No production live client or pilot CLI exists. CoR and TGAR remain separate reference baselines and are not part of this execution-only pilot.",
             "",
             "## Professor-facing summary",
             "",
-            "Demonstrated: typed directed relation atoms, shared-variable natural joins, typed equality constraints, provenance traces, conjunction pushdown, and a reproducible mock-only paired runner. The current suites and fake-HTTP tests validate implementation behavior and fail-closed accounting. These are architectural results, not CWQ accuracy gains.",
+            "Demonstrated: typed directed relation atoms, shared-variable natural joins, typed numeric/date comparison filters, provenance-preserving filtering, conjunction pushdown, a mock-only paired runner, and a hash-checked relation-discovery/replay interface. Tests use synthetic relation evidence only. These are architectural results, not CWQ accuracy gains.",
             "",
-            "Not demonstrated: any correctly grounded plan for these 50 questions, a CWQ score, improvement over CoR/TGAR, endpoint-side work/latency/cost, or generalization. The audited operation profile is 14 structurally representable, 4 uncertain, and 32 currently unsupported; even the 14 have no verified predicates or executable plans. CoR/TGAR source was reviewed from the pinned archive, but no verified relation catalog or approved gold-free per-question discovery/selection output was found. The next gate is to obtain verifiable relation candidates and directional selections, then compile and validate real plans; unsupported comparisons and superlatives need explicit operators before those questions can be evaluated.",
+            f"Not demonstrated: any correctly grounded plan for these 50 questions, a CWQ score, improvement over CoR/TGAR, endpoint-side work/latency/cost, or generalization. The audited operation profile is {counts['supported']} structurally representable, {counts['uncertain']} uncertain, and {counts['unsupported']} currently unsupported; all 50 remain without verified real predicates/plans. CoR/TGAR source was reviewed from the pinned archive, but no verified relation catalog or approved gold-free per-question discovery/selection output was found. The next gate is to capture real, complete, snapshot-pinned relation candidates and directional selections, then build the gold-free plans. Superlatives and interval operations still need distinct operators.",
             "",
         ]
     )

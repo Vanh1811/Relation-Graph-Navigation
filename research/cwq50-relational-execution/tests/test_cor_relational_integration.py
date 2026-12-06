@@ -27,11 +27,13 @@ from integrations.cor_relational import (
     CoRIntegrationError,
     compile_cor_constraints,
     compile_cor_path,
+    compile_cor_path_with_comparison,
     execute_cor_constraints,
 )
+from relational.comparisons import ComparisonOperator
 from relational.bindings import BindingValue, ValueKind
 from relational.memory_adapter import InMemoryGraphAdapter, Triple
-from relational.plan import Direction, RelationAtom, Variable
+from relational.plan import Compare, Direction, RelationAtom, Variable
 
 
 def _network_forbidden():
@@ -43,6 +45,42 @@ def _network_forbidden():
 
 
 class CoRRelationalIntegrationTests(unittest.TestCase):
+    def test_path_compiler_adds_typed_comparison_only_for_a_bound_literal(self):
+        topic = Entity(id="m.topic", name="Mock Topic")
+        chain = (Relation(id="rel.answer", score=1.0, left=True),)
+        constraints = (
+            RelationAtom(
+                Variable("answer", ValueKind.URI),
+                "rel.year",
+                Variable("year", ValueKind.LITERAL),
+            ),
+        )
+        plan = compile_cor_path_with_comparison(
+            topic,
+            chain,
+            comparison_variable=Variable("year", ValueKind.LITERAL),
+            operator=ComparisonOperator.GT,
+            value=BindingValue.literal(
+                "1975",
+                datatype="http://www.w3.org/2001/XMLSchema#gYear",
+            ),
+            answer_constraints=constraints,
+        )
+        self.assertIsInstance(plan.root, Compare)
+        self.assertEqual(plan.to_dict()["schema"], "relational-plan.v2")
+        with self.assertRaisesRegex(CoRIntegrationError, "not bound"):
+            compile_cor_path_with_comparison(
+                topic,
+                chain,
+                comparison_variable=Variable("missing", ValueKind.LITERAL),
+                operator=ComparisonOperator.GT,
+                value=BindingValue.literal(
+                    "1975",
+                    datatype="http://www.w3.org/2001/XMLSchema#gYear",
+                ),
+                answer_constraints=constraints,
+            )
+
     def test_terminal_constraints_reuse_typed_path_rows_and_trace_lineage(self):
         root = Entity(id="m.acme", name="Example Company")
         chain = (Relation(id="rel.employer", score=1.0, left=False),)

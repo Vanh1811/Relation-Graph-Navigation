@@ -13,10 +13,12 @@ from chain_of_relations.schema import Entity, Relation
 
 from diagnostics.trace_contract import TraceContractError, TraceRecorder
 from relational.bindings import BindingRow, BindingValue, CompletenessState, ValueKind
+from relational.comparisons import ComparisonOperator
 from relational.executor import ExecutionResult, QueryAdapter, RelationalExecutor
 from relational.memory_adapter import AtomStatistics, InMemoryGraphAdapter
 from relational.plan import (
     And,
+    Compare,
     Direction,
     PlanNode,
     RelationAtom,
@@ -140,6 +142,41 @@ def compile_cor_path(
             raise CoRIntegrationError("every answer constraint must bind the CoR answer variable")
 
     return RelationalPlan(root=_and_all((*path_atoms, *checked_constraints)), answer=ANSWER_VARIABLE)
+
+
+def compile_cor_path_with_comparison(
+    topic_entity: Entity,
+    relation_chain: Sequence[Relation],
+    *,
+    comparison_variable: Variable,
+    operator: ComparisonOperator,
+    value: BindingValue,
+    answer_constraints: Sequence[RelationAtom] = (),
+) -> RelationalPlan:
+    """Compile a CoR path and a typed comparison over one bound variable.
+
+    The variable must be produced by the grounded path or its relation
+    constraints. This compiler never invents or selects relation predicates.
+    """
+    if not isinstance(comparison_variable, Variable):
+        raise CoRIntegrationError("comparison_variable must be a Variable")
+    base = compile_cor_path(
+        topic_entity,
+        relation_chain,
+        answer_constraints=answer_constraints,
+    )
+    if comparison_variable.name not in base.variables:
+        raise CoRIntegrationError("comparison variable is not bound by the CoR path constraints")
+    try:
+        root = Compare(
+            input=base.root,
+            variable=comparison_variable,
+            operator=operator,
+            value=value,
+        )
+        return RelationalPlan(root=root, answer=base.answer)
+    except (TypeError, ValueError) as exc:
+        raise CoRIntegrationError("comparison does not match the typed CoR path") from exc
 
 
 def compile_cor_constraints(answer_constraints: Sequence[RelationAtom]) -> RelationalPlan:

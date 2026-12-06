@@ -1,6 +1,7 @@
 """Offline typed relational plan and executor prototype."""
 
 from .bindings import BindingRow, BindingValue, CompletenessState, QueryResponse, ValueKind
+from .comparisons import ComparisonOperator, ComparisonValueError
 from .executor import (
     AnswerEvidence,
     BoundQueryAdapter,
@@ -10,7 +11,7 @@ from .executor import (
     RelationalExecutor,
 )
 from .memory_adapter import AtomStatistics, InMemoryGraphAdapter, Triple
-from .plan import And, Direction, Or, PlanValidationError, RelationAtom, RelationalPlan, Variable, relation_atom_key
+from .plan import And, Compare, Direction, Or, PlanValidationError, RelationAtom, RelationalPlan, Variable, relation_atom_key
 from .planner import (
     FrequencyEstimateEvidence,
     JoinCandidateEvidence,
@@ -28,6 +29,9 @@ __all__ = [
     "BindingValue",
     "BoundQueryAdapter",
     "CompletenessState",
+    "Compare",
+    "ComparisonOperator",
+    "ComparisonValueError",
     "Direction",
     "ExecutionContractError",
     "ExecutionResult",

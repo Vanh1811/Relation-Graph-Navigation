@@ -13,7 +13,8 @@ import re
 from typing import Mapping, Protocol, Sequence
 
 from .bindings import BindingRow, BindingValue, CompletenessState, QueryResponse, ValueKind
-from .plan import And, Direction, Or, PlanNode, RelationAtom, RelationalPlan, Variable, relation_atom_key, variables_in
+from .comparisons import ComparisonValueError, compare_values
+from .plan import And, Compare, Direction, Or, PlanNode, RelationAtom, RelationalPlan, Variable, relation_atom_key, variables_in
 
 
 class ExecutionContractError(ValueError):
@@ -346,6 +347,14 @@ class RelationalExecutor:
                     input_variable_names=shared_variables,
                 )
             return self._execute_and(node, path, branch_id, left, right)
+        if isinstance(node, Compare):
+            source = self._execute_node(
+                node.input,
+                f"{path}.compare_input",
+                input_rows=input_rows,
+                input_variable_names=input_variable_names,
+            )
+            return self._execute_compare(node, path, branch_id, source)
         if isinstance(node, Or):
             arms = [
                 self._execute_node(
@@ -358,6 +367,59 @@ class RelationalExecutor:
             ]
             return self._execute_or(node, path, branch_id, arms)
         raise ExecutionContractError(f"unsupported plan node: {type(node).__name__}")
+
+    def _execute_compare(
+        self,
+        node: Compare,
+        path: str,
+        branch_id: str,
+        source: _NodeResult,
+    ) -> _NodeResult:
+        """Filter complete or observed rows without changing source lineage."""
+        kept: list[BindingRow] = []
+        rejected: list[str] = []
+        failure_code: str | None = None
+        for row in source.rows:
+            value = row.bindings.get(node.variable.name)
+            if value is None:
+                failure_code = "COMPARISON_VARIABLE_UNBOUND"
+                break
+            try:
+                matches = compare_values(value, node.value, node.operator)
+            except (ComparisonValueError, TypeError, ValueError):
+                failure_code = "COMPARISON_VALUE_INVALID"
+                break
+            if matches:
+                kept.append(row)
+            else:
+                rejected.append(row.row_id)
+
+        state = CompletenessState.FAILED if failure_code else source.state
+        if failure_code:
+            kept = []
+            rejected = []
+        self._events.append({
+            "event_type": "comparison_filter",
+            "plan_sha256": self._require_plan().sha256,
+            "branch_id": branch_id,
+            "input_branch_id": source.branch_id,
+            "variable": node.variable.name,
+            "operator": node.operator.value,
+            "comparison_constant": node.value.to_dict(),
+            "input_row_ids": [row.row_id for row in source.rows],
+            "matched_row_ids": [row.row_id for row in kept],
+            "rejected_row_ids": rejected,
+            "input_row_count": len(source.rows),
+            "evaluated_row_count": len(source.rows),
+            "matched_row_count": len(kept),
+            "rejected_row_count": len(rejected),
+            "failure_code": failure_code,
+            "completeness": {
+                "state": state.value,
+                "input_state": source.state.value,
+            },
+        })
+        return _NodeResult(branch_id=branch_id, state=state, rows=tuple(kept))
 
     @staticmethod
     def _conjunctive_atoms(node: PlanNode) -> tuple[RelationAtom, ...]:

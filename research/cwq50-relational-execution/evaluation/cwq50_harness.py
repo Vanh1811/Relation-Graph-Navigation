@@ -21,7 +21,7 @@ from statistics import mean, median
 from typing import Any, Mapping, Sequence
 
 from relational.bindings import BindingValue, ValueKind
-from relational.plan import And, Direction, PlanNode, RelationAtom, RelationalPlan, Variable, relation_atom_key
+from relational.plan import And, Compare, Direction, PlanNode, RelationAtom, RelationalPlan, Variable, relation_atom_key
 from diagnostics.trace_contract import validate_trace_events
 
 
@@ -205,6 +205,8 @@ def _plan_atoms(node: PlanNode) -> tuple[RelationAtom, ...]:
         return (node,)
     if isinstance(node, And):
         return (*_plan_atoms(node.left), *_plan_atoms(node.right))
+    if isinstance(node, Compare):
+        return _plan_atoms(node.input)
     raise FrozenCohortError("paired conjunction comparison accepts only relation atoms joined by AND")
 
 
