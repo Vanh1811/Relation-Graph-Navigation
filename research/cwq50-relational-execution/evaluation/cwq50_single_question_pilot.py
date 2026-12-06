@@ -25,6 +25,7 @@ from evaluation.cwq50_runner import (
     OfflineRunBudget,
     _record_one,
 )
+from evaluation.gated_sparql_transport import transport_capture_manifest_verifier
 from evaluation.relation_grounding import (
     GroundedPlanOutcome,
     GroundingStatus,
@@ -36,7 +37,6 @@ from evaluation.relation_grounding import (
 Q03_QUESTION_ID = "WebQTrn-1659_920387fd69ba8ecf8b37f30c53a296c5"
 Q03_PROJECTION_SHA256 = "cf0ad6b62fe1a0839f6a42c4837b4b78c8fdfda94294482684294c5d364ef4ba"
 Q03_INPUT_SHA256 = "2fac423eb00d8a738bd4abefdfcd5f74fb6fbc9010dbeca0438d9234c378d6c2"
-LIVE_TRANSPORT_IMPLEMENTED = False
 
 
 class SingleQuestionPilotError(RuntimeError):
@@ -70,9 +70,15 @@ class LivePilotConfig:
     gold_free_question_input_sha256: str | None = None
     endpoint: str | None = None
     allowed_host: str | None = None
+    endpoint_allowlist: tuple[str, ...] | None = None
     snapshot_id: str | None = None
     snapshot_sha256: str | None = None
+    snapshot_provenance_ref: str | None = None
     source_provenance_ref: str | None = None
+    credential_source_ref: str | None = None
+    quota_evidence_ref: str | None = None
+    attempt_ledger_path: str | None = None
+    response_capture_directory: str | None = None
     max_discovery_attempts: int | None = None
     max_control_attempts: int | None = None
     max_treatment_attempts: int | None = None
@@ -83,8 +89,14 @@ class LivePilotConfig:
     request_timeout_seconds: float | None = None
     total_timeout_seconds: float | None = None
     max_spend_usd: float | None = None
+    max_cost_per_attempt_usd: float | None = None
     zero_cost_quota_evidence: str | None = None
     model_requests: int = 0
+    selection_review_sha256: str | None = None
+    capture_manifest_sha256: str | None = None
+    transport_policy_sha256: str | None = None
+    live_dispatch_enabled: bool = False
+    authorization_reference: str | None = None
 
 
 def live_pilot_blockers(
@@ -94,6 +106,9 @@ def live_pilot_blockers(
     discovery_artifact: Mapping[str, Any] | RelationDiscoveryArtifact | None,
     config: LivePilotConfig,
     trusted_outcome_verifier: Callable[[GroundedPlanOutcome, RelationDiscoveryArtifact], bool] | None = None,
+    transport_capture_manifest: Mapping[str, Any] | None = None,
+    trusted_manifest_verifier: Callable[[Mapping[str, Any], str], bool] | None = None,
+    trusted_authorization_verifier: Callable[[Mapping[str, Any], LivePilotConfig], bool] | None = None,
 ) -> tuple[str, ...]:
     """Return every missing live prerequisite without making a network call."""
     blockers: list[str] = []
@@ -130,14 +145,32 @@ def live_pilot_blockers(
             blockers.append("ENDPOINT_MUST_BE_EXACT_CREDENTIAL_FREE_HTTPS_URL")
         elif config.allowed_host is None or parsed.hostname.casefold() != config.allowed_host.casefold():
             blockers.append("ENDPOINT_HOST_NOT_EXACTLY_ALLOWLISTED")
+    if (
+        config.endpoint is not None
+        and (
+            not isinstance(config.endpoint_allowlist, tuple)
+            or config.endpoint_allowlist != (config.endpoint,)
+        )
+    ):
+        blockers.append("EXACT_SINGLE_ENDPOINT_ALLOWLIST_REQUIRED")
     if not known_text(config.allowed_host):
         blockers.append("ALLOWED_HOST_UNKNOWN")
     if not known_text(config.snapshot_id) or not known_text(config.snapshot_sha256):
         blockers.append("KG_SNAPSHOT_ID_OR_HASH_UNKNOWN")
     elif not re.fullmatch(r"[0-9a-f]{64}", config.snapshot_sha256):
         blockers.append("KG_SNAPSHOT_HASH_INVALID")
+    if not known_text(config.snapshot_provenance_ref):
+        blockers.append("SNAPSHOT_PROVENANCE_REFERENCE_MISSING")
     if not known_text(config.source_provenance_ref):
         blockers.append("SOURCE_PROVENANCE_REFERENCE_MISSING")
+    if not known_text(config.credential_source_ref):
+        blockers.append("AUTHENTICATION_SOURCE_UNKNOWN")
+    if not known_text(config.quota_evidence_ref):
+        blockers.append("ENDPOINT_QUOTA_EVIDENCE_MISSING")
+    if not known_text(config.attempt_ledger_path) or not Path(config.attempt_ledger_path).is_absolute():
+        blockers.append("DURABLE_ATTEMPT_LEDGER_PATH_MISSING_OR_NOT_ABSOLUTE")
+    if not known_text(config.response_capture_directory) or not Path(config.response_capture_directory).is_absolute():
+        blockers.append("DURABLE_RESPONSE_CAPTURE_DIRECTORY_MISSING_OR_NOT_ABSOLUTE")
     parsed_artifact: RelationDiscoveryArtifact | None = None
     if discovery_artifact is None:
         blockers.append("VERIFIED_DISCOVERY_ARTIFACT_MISSING")
@@ -179,6 +212,38 @@ def live_pilot_blockers(
                         attestation_ok = False
                     if attestation_ok is not True:
                         blockers.append("GROUNDING_ATTESTATION_UNVERIFIED")
+                if not isinstance(config.selection_review_sha256, str) or not re.fullmatch(
+                    r"[0-9a-f]{64}", config.selection_review_sha256
+                ):
+                    blockers.append("REVIEWED_SELECTION_RECORD_MISSING_OR_INVALID")
+                elif outcome.atom_evidence and any(
+                    evidence.get("selection_decision_sha256") != config.selection_review_sha256
+                    for evidence in outcome.atom_evidence
+                ):
+                    blockers.append("REVIEWED_SELECTION_RECORD_MISMATCH")
+                if transport_capture_manifest is None:
+                    blockers.append("TRANSPORT_CAPTURE_MANIFEST_MISSING")
+                else:
+                    try:
+                        capture_verifier = transport_capture_manifest_verifier(
+                            transport_capture_manifest,
+                            trusted_manifest_verifier,
+                        )
+                        if capture_verifier(parsed_artifact) is not True:
+                            blockers.append("TRANSPORT_CAPTURE_PROVENANCE_UNVERIFIED")
+                        manifest_hash = transport_capture_manifest.get("manifest_sha256")
+                        if config.capture_manifest_sha256 != manifest_hash:
+                            blockers.append("TRANSPORT_CAPTURE_MANIFEST_HASH_MISMATCH")
+                        if transport_capture_manifest.get("policy_sha256") != config.transport_policy_sha256:
+                            blockers.append("TRANSPORT_POLICY_HASH_MISMATCH")
+                        if transport_capture_manifest.get("approval_reference") != config.authorization_reference:
+                            blockers.append("CAPTURE_OWNER_AUTHORIZATION_MISMATCH")
+                        if transport_capture_manifest.get("attempt_ledger_ref") != config.attempt_ledger_path:
+                            blockers.append("ATTEMPT_LEDGER_PATH_MISMATCH")
+                        if transport_capture_manifest.get("response_capture_directory") != config.response_capture_directory:
+                            blockers.append("RESPONSE_CAPTURE_DIRECTORY_MISMATCH")
+                    except Exception:
+                        blockers.append("TRANSPORT_CAPTURE_PROVENANCE_UNVERIFIED")
             if type(config.max_discovery_attempts) is int and config.max_discovery_attempts >= 1:
                 if sum(query.physical_attempts for query in parsed_artifact.queries) > config.max_discovery_attempts:
                     blockers.append("DISCOVERY_ATTEMPT_CAP_EXCEEDED")
@@ -210,10 +275,38 @@ def live_pilot_blockers(
         blockers.append("MAXIMUM_SPEND_MISSING_OR_INVALID")
     elif config.max_spend_usd == 0 and not known_text(config.zero_cost_quota_evidence):
         blockers.append("ZERO_COST_QUOTA_EVIDENCE_MISSING")
+    if not isinstance(config.max_cost_per_attempt_usd, (int, float)) or isinstance(config.max_cost_per_attempt_usd, bool) or not math.isfinite(config.max_cost_per_attempt_usd) or config.max_cost_per_attempt_usd < 0:
+        blockers.append("MAXIMUM_COST_PER_ATTEMPT_MISSING_OR_INVALID")
+    elif isinstance(config.max_spend_usd, (int, float)) and config.max_cost_per_attempt_usd > config.max_spend_usd:
+        blockers.append("PER_ATTEMPT_COST_EXCEEDS_TOTAL_SPEND")
+    elif config.max_spend_usd == 0 and config.max_cost_per_attempt_usd != 0:
+        blockers.append("ZERO_COST_QUOTA_REQUIRES_ZERO_PER_ATTEMPT_COST")
     if config.model_requests != 0:
         blockers.append("MODEL_REQUESTS_REQUIRE_SEPARATE_APPROVAL")
-    if not LIVE_TRANSPORT_IMPLEMENTED:
-        blockers.append("BOUNDED_LIVE_TRANSPORT_NOT_IMPLEMENTED")
+    if config.live_dispatch_enabled is not True:
+        blockers.append("LIVE_DISPATCH_DISABLED")
+    if not known_text(config.authorization_reference):
+        blockers.append("EXPLICIT_OWNER_AUTHORIZATION_MISSING")
+    authorization_payload = {
+        "question_id": question_id,
+        "endpoint": config.endpoint,
+        "policy_sha256": config.transport_policy_sha256,
+        "max_physical_attempts": config.max_total_attempts,
+        "approval_reference": config.authorization_reference,
+    }
+    if not callable(trusted_authorization_verifier):
+        blockers.append("OWNER_AUTHORIZATION_VERIFIER_MISSING")
+    else:
+        try:
+            authorization_is_trusted = trusted_authorization_verifier(authorization_payload, config)
+        except Exception:
+            authorization_is_trusted = False
+        if authorization_is_trusted is not True:
+            blockers.append("OWNER_AUTHORIZATION_UNVERIFIED")
+    if not isinstance(config.transport_policy_sha256, str) or not re.fullmatch(
+        r"[0-9a-f]{64}", config.transport_policy_sha256
+    ):
+        blockers.append("TRANSPORT_POLICY_HASH_MISSING_OR_INVALID")
     return tuple(dict.fromkeys(blockers))
 
 
@@ -224,19 +317,23 @@ def require_live_pilot_ready(
     discovery_artifact: Mapping[str, Any] | None,
     config: LivePilotConfig,
     trusted_outcome_verifier: Callable[[GroundedPlanOutcome, RelationDiscoveryArtifact], bool] | None = None,
+    transport_capture_manifest: Mapping[str, Any] | None = None,
+    trusted_manifest_verifier: Callable[[Mapping[str, Any], str], bool] | None = None,
+    trusted_authorization_verifier: Callable[[Mapping[str, Any], LivePilotConfig], bool] | None = None,
 ) -> None:
-    """Raise with all blockers; this gate never dispatches a request."""
+    """Validate the Q03 live preflight; this function never dispatches."""
     blockers = live_pilot_blockers(
         question_id=question_id,
         outcome=outcome,
         discovery_artifact=discovery_artifact,
         config=config,
         trusted_outcome_verifier=trusted_outcome_verifier,
+        transport_capture_manifest=transport_capture_manifest,
+        trusted_manifest_verifier=trusted_manifest_verifier,
+        trusted_authorization_verifier=trusted_authorization_verifier,
     )
     if blockers:
         raise SingleQuestionPilotError("live pilot blocked: " + ",".join(blockers))
-    # Even a clear preflight cannot dispatch here: the live transport is absent.
-    raise SingleQuestionPilotError("live pilot blocked: BOUNDED_LIVE_TRANSPORT_NOT_IMPLEMENTED")
 
 
 def _json_bytes(value: Any) -> bytes:

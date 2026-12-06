@@ -1,19 +1,30 @@
-"""Fake-only implementation of the bounded SPARQL transport contract.
+"""Separately gated, bounded SPARQL transport.
 
-This module deliberately ships no production HTTP client. It exercises the
-guards against an injected client marked ``offline_test_only`` so the future
-live adapter can be reviewed against the same policy without making requests.
+Offline tests inject fake clients. The production urllib client is usable only
+with an explicit question/endpoint-scoped approval capability, a durable
+write-ahead request ledger, a durable response capture directory, pinned
+endpoint/snapshot/provenance/quota metadata, and live dispatch enabled.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
+from datetime import datetime, timezone
+import fcntl
 import hashlib
+from http.client import HTTPSConnection
 import json
 import math
+import os
+from pathlib import Path
+import queue
+import re
+import socket
+import ssl
+import stat
 import threading
 import time
-from typing import Any, Mapping, Protocol
+from typing import Any, Callable, Mapping, Protocol
 from urllib.parse import urlsplit
 
 from relational.sparql_adapter import SparqlDispatchDenied
@@ -34,8 +45,19 @@ class SparqlTransportPolicy:
     max_total_wall_seconds: float
     max_total_spend_usd: float
     max_cost_per_attempt_usd: float
+    attempt_caps_by_method: tuple[tuple[str, int], ...] = ()
     max_query_bytes: int = 262_144
     max_response_bytes: int = 10_000_000
+    max_response_rows: int = 100_000
+    allowed_hostname: str | None = None
+    kg_snapshot_id: str | None = None
+    kg_snapshot_sha256: str | None = None
+    snapshot_provenance_ref: str | None = None
+    source_provenance_ref: str | None = None
+    credential_source_ref: str | None = None
+    quota_evidence_ref: str | None = None
+    attempt_ledger_path: str | None = None
+    response_capture_directory: str | None = None
     live_dispatch_enabled: bool = False
     approval_reference: str | None = None
 
@@ -48,6 +70,10 @@ class SparqlTransportPolicy:
             raise ValueError("endpoint_allowlist must not contain duplicates")
         for endpoint in self.endpoint_allowlist:
             parts = urlsplit(endpoint)
+            try:
+                _ = parts.port
+            except ValueError as exc:
+                raise ValueError("allowlisted endpoints must have a valid HTTPS port") from exc
             if (
                 parts.scheme != "https"
                 or not parts.hostname
@@ -59,34 +85,91 @@ class SparqlTransportPolicy:
                 raise ValueError("allowlisted endpoints must be credential-free HTTPS URLs without query or fragment")
         if self.endpoint not in self.endpoint_allowlist:
             raise ValueError("selected endpoint is not an exact allowlist member")
+        endpoint_host = urlsplit(self.endpoint).hostname
+        if self.allowed_hostname is not None and (
+            not isinstance(self.allowed_hostname, str)
+            or endpoint_host is None
+            or endpoint_host.casefold() != self.allowed_hostname.casefold()
+        ):
+            raise ValueError("allowed_hostname must exactly match the selected endpoint hostname")
         for name in (
             "max_total_attempts",
             "max_attempts_per_question_method",
             "max_query_bytes",
             "max_response_bytes",
+            "max_response_rows",
         ):
             value = getattr(self, name)
             if type(value) is not int or value < 1:
                 raise ValueError(f"{name} must be a positive integer")
         if type(self.max_retries_per_query) is not int or self.max_retries_per_query < 0:
             raise ValueError("max_retries_per_query must be a non-negative integer")
-        for name in (
-            "request_timeout_seconds",
-            "max_total_wall_seconds",
-            "max_total_spend_usd",
-            "max_cost_per_attempt_usd",
-        ):
+        if not isinstance(self.attempt_caps_by_method, tuple):
+            raise ValueError("attempt_caps_by_method must be a tuple of (method, cap) pairs")
+        method_names: list[str] = []
+        for pair in self.attempt_caps_by_method:
+            if (
+                not isinstance(pair, tuple) or len(pair) != 2
+                or not isinstance(pair[0], str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,24}", pair[0])
+                or type(pair[1]) is not int or pair[1] < 1
+                or pair[1] > self.max_attempts_per_question_method
+                or pair[1] > self.max_total_attempts
+            ):
+                raise ValueError("method attempt caps must be unique positive integers within the per-method ceiling")
+            method_names.append(pair[0])
+        if len(set(method_names)) != len(method_names):
+            raise ValueError("attempt_caps_by_method contains duplicate method names")
+        for name in ("request_timeout_seconds", "max_total_wall_seconds"):
             value = getattr(self, name)
             if not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(value) or value <= 0:
                 raise ValueError(f"{name} must be finite and positive; UNKNOWN is not executable")
-        if self.max_cost_per_attempt_usd > self.max_total_spend_usd:
-            raise ValueError("spend cap must cover at least one maximum-cost attempt")
+        for name in ("max_total_spend_usd", "max_cost_per_attempt_usd"):
+            value = getattr(self, name)
+            if not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(value) or value < 0:
+                raise ValueError(f"{name} must be a finite non-negative spend limit")
+        if self.max_total_spend_usd == 0:
+            if self.max_cost_per_attempt_usd != 0 or not self._known_reference(self.quota_evidence_ref):
+                raise ValueError("zero-cost dispatch requires zero per-attempt cost and verified quota evidence")
+        elif self.max_cost_per_attempt_usd <= 0 or self.max_cost_per_attempt_usd > self.max_total_spend_usd:
+            raise ValueError("spend cap must cover at least one positive maximum-cost attempt")
         if type(self.live_dispatch_enabled) is not bool:
             raise ValueError("live_dispatch_enabled must be a boolean")
-        if self.live_dispatch_enabled and (
-            not isinstance(self.approval_reference, str) or not self.approval_reference.strip()
-        ):
-            raise ValueError("enabled dispatch requires a recorded approval reference")
+        if self.live_dispatch_enabled:
+            required = (
+                ("allowed_hostname", self.allowed_hostname),
+                ("kg_snapshot_id", self.kg_snapshot_id),
+                ("kg_snapshot_sha256", self.kg_snapshot_sha256),
+                ("snapshot_provenance_ref", self.snapshot_provenance_ref),
+                ("source_provenance_ref", self.source_provenance_ref),
+                ("credential_source_ref", self.credential_source_ref),
+                ("quota_evidence_ref", self.quota_evidence_ref),
+                ("attempt_ledger_path", self.attempt_ledger_path),
+                ("response_capture_directory", self.response_capture_directory),
+                ("approval_reference", self.approval_reference),
+            )
+            missing = [name for name, value in required if not self._known_reference(value)]
+            if missing:
+                raise ValueError("enabled dispatch requires: " + ",".join(missing))
+            if not re.fullmatch(r"[0-9a-f]{64}", self.kg_snapshot_sha256 or ""):
+                raise ValueError("enabled dispatch requires a lowercase KG snapshot SHA-256")
+            if len(self.endpoint_allowlist) != 1:
+                raise ValueError("production dispatch requires a single exact endpoint allowlist entry")
+            if set(method_names) != {"discovery", "control", "treatment"}:
+                raise ValueError("production dispatch requires discovery, control, and treatment attempt caps")
+
+    def attempt_cap(self, method: str) -> int:
+        return dict(self.attempt_caps_by_method).get(method, self.max_attempts_per_question_method)
+
+    @staticmethod
+    def _known_reference(value: object) -> bool:
+        return isinstance(value, str) and bool(value.strip()) and value.strip().casefold() not in {
+            "unknown", "missing", "none", "null",
+        }
+
+    @property
+    def policy_sha256(self) -> str:
+        payload = json.dumps(asdict(self), sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+        return hashlib.sha256(payload).hexdigest()
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,6 +179,10 @@ class SparqlHttpResponse:
     redirect_count: int
     headers: Mapping[str, str]
     body: bytes
+    tls_verified: bool = False
+    transport_name: str = "offline_fake"
+    tls_peer_certificate_sha256: str | None = None
+    body_truncated: bool = False
 
     def __post_init__(self) -> None:
         if type(self.status_code) is not int or not 100 <= self.status_code <= 599:
@@ -111,6 +198,16 @@ class SparqlHttpResponse:
             raise ValueError("headers must map strings to strings")
         if not isinstance(self.body, bytes):
             raise ValueError("body must be response bytes")
+        if type(self.tls_verified) is not bool:
+            raise ValueError("tls_verified must be a boolean")
+        if type(self.body_truncated) is not bool:
+            raise ValueError("body_truncated must be a boolean")
+        if not isinstance(self.transport_name, str) or not self.transport_name:
+            raise ValueError("transport_name must be non-empty text")
+        if self.tls_peer_certificate_sha256 is not None and not re.fullmatch(
+            r"[0-9a-f]{64}", self.tls_peer_certificate_sha256
+        ):
+            raise ValueError("tls_peer_certificate_sha256 must be a lowercase SHA-256 or null")
 
 
 class SingleAttemptSparqlClient(Protocol):
@@ -132,6 +229,496 @@ class SingleAttemptSparqlClient(Protocol):
     ) -> SparqlHttpResponse: ...
 
 
+@dataclass(frozen=True, slots=True)
+class LiveDispatchApproval:
+    """Explicit, narrowly scoped approval supplied by an operator at run time."""
+
+    question_id: str
+    run_id: str
+    endpoint: str
+    approval_reference: str
+    max_physical_attempts: int
+    policy_sha256: str
+    attempt_ledger_path: str
+    response_capture_directory: str
+
+    def __post_init__(self) -> None:
+        if any(not isinstance(value, str) or not value.strip() for value in (
+            self.question_id, self.run_id, self.endpoint, self.approval_reference,
+            self.policy_sha256, self.attempt_ledger_path, self.response_capture_directory,
+        )):
+            raise ValueError("live dispatch approval requires question, endpoint, and approval reference")
+        if type(self.max_physical_attempts) is not int or self.max_physical_attempts < 1:
+            raise ValueError("approval physical-attempt ceiling must be a positive integer")
+        if not re.fullmatch(r"[0-9a-f]{64}", self.policy_sha256):
+            raise ValueError("approval must bind the complete transport policy SHA-256")
+        if (
+            not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", self.run_id)
+            or not Path(self.attempt_ledger_path).is_absolute()
+            or not Path(self.response_capture_directory).is_absolute()
+        ):
+            raise ValueError("approval requires a safe run ID and absolute evidence-store paths")
+
+
+class AttemptLedger(Protocol):
+    durable: bool
+
+    def reserve_before_dispatch(self, record: Mapping[str, Any]) -> None: ...
+    def complete_attempt(self, record: Mapping[str, Any]) -> None: ...
+    def record_denial(self, record: Mapping[str, Any]) -> None: ...
+
+
+def _canonical_json_line(value: Mapping[str, Any]) -> bytes:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8") + b"\n"
+
+
+def _resolve_host_with_timeout(
+    hostname: str,
+    port: int,
+    timeout_seconds: float,
+    *,
+    resolver: Callable[..., Any] = socket.getaddrinfo,
+) -> tuple[tuple[Any, ...], ...]:
+    """Resolve before opening a socket, with a bounded wait and no late connect."""
+    result_queue: queue.Queue[tuple[bool, Any]] = queue.Queue(maxsize=1)
+
+    def resolve() -> None:
+        try:
+            result_queue.put((True, resolver(hostname, port, type=socket.SOCK_STREAM)))
+        except Exception as exc:
+            result_queue.put((False, exc))
+
+    worker = threading.Thread(target=resolve, name="sparql-dns-resolution", daemon=True)
+    worker.start()
+    try:
+        succeeded, result = result_queue.get(timeout=timeout_seconds)
+    except queue.Empty as exc:
+        raise TimeoutError("SPARQL hostname resolution exceeded request deadline") from exc
+    if not succeeded:
+        raise OSError("SPARQL hostname resolution failed") from result
+    addresses = tuple(
+        item for item in result
+        if isinstance(item, tuple) and len(item) == 5 and item[0] in {socket.AF_INET, socket.AF_INET6}
+    )
+    if not addresses:
+        raise OSError("SPARQL hostname resolution returned no supported address")
+    return addresses
+
+
+class _ResolvedAddressHTTPSConnection(HTTPSConnection):
+    """Verified-TLS HTTPS connection pinned to the bounded DNS result set."""
+
+    def __init__(self, host: str, port: int, *, timeout: float, context: ssl.SSLContext, addresses: tuple[tuple[Any, ...], ...]):
+        super().__init__(host, port=port, timeout=timeout, context=context)
+        self._resolved_addresses = addresses
+
+    def connect(self) -> None:
+        if self.sock is not None:
+            return
+        last_error: OSError | None = None
+        for family, socktype, proto, _canonname, sockaddr in self._resolved_addresses:
+            raw_socket = socket.socket(family, socktype, proto)
+            try:
+                raw_socket.settimeout(self.timeout)
+                raw_socket.connect(sockaddr)
+                self.sock = self._context.wrap_socket(raw_socket, server_hostname=self.host)
+                return
+            except OSError as exc:
+                last_error = exc
+                raw_socket.close()
+        if last_error is not None:
+            raise last_error
+        raise OSError("SPARQL hostname has no connectable addresses")
+
+
+class MemoryAttemptLedger:
+    """In-memory ledger used only by fake-client tests."""
+
+    durable = False
+
+    def __init__(self) -> None:
+        self.events: list[dict[str, Any]] = []
+
+    def reserve_before_dispatch(self, record: Mapping[str, Any]) -> None:
+        self.events.append({**record, "event": "pre_dispatch_reservation"})
+
+    def complete_attempt(self, record: Mapping[str, Any]) -> None:
+        self.events.append({**record, "event": "attempt_result"})
+
+    def record_denial(self, record: Mapping[str, Any]) -> None:
+        self.events.append({**record, "event": "dispatch_denied"})
+
+
+class JsonlAttemptLedger:
+    """Append-only write-ahead ledger; every append is flushed before return."""
+
+    durable = True
+
+    def __init__(self, path: str | Path) -> None:
+        self.path = Path(path)
+        self._lock = threading.Lock()
+
+    def _append(self, record: Mapping[str, Any], event: str) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        event_record = {**record, "event": event}
+        payload = _canonical_json_line(event_record)
+        flags = os.O_RDWR | os.O_APPEND | os.O_CREAT
+        if hasattr(os, "O_NOFOLLOW"):
+            flags |= os.O_NOFOLLOW
+        with self._lock:
+            fd = os.open(self.path, flags, 0o600)
+            try:
+                if not stat.S_ISREG(os.fstat(fd).st_mode):
+                    raise OSError("attempt ledger target is not a regular file")
+                os.fchmod(fd, 0o600)
+                fcntl.flock(fd, fcntl.LOCK_EX)
+                if event in {"pre_dispatch_reservation", "attempt_result"}:
+                    os.lseek(fd, 0, os.SEEK_SET)
+                    previous_bytes = os.read(fd, os.fstat(fd).st_size)
+                    previous_events: list[dict[str, Any]] = []
+                    for line in previous_bytes.splitlines():
+                        try:
+                            parsed = json.loads(line)
+                        except json.JSONDecodeError as exc:
+                            raise SparqlDispatchDenied("ATTEMPT_LEDGER_MALFORMED") from exc
+                        if not isinstance(parsed, dict):
+                            raise SparqlDispatchDenied("ATTEMPT_LEDGER_MALFORMED")
+                        previous_events.append(parsed)
+                    if event == "pre_dispatch_reservation":
+                        self._enforce_reservation_caps(record, previous_events)
+                    else:
+                        matching_reservation = any(
+                            prior.get("event") == "pre_dispatch_reservation"
+                            and prior.get("request_id") == record.get("request_id")
+                            for prior in previous_events
+                        )
+                        prior_result = any(
+                            prior.get("event") == "attempt_result"
+                            and prior.get("request_id") == record.get("request_id")
+                            for prior in previous_events
+                        )
+                        if not matching_reservation or prior_result:
+                            raise SparqlDispatchDenied("ATTEMPT_RESULT_WITHOUT_UNIQUE_RESERVATION")
+                view = memoryview(payload)
+                while view:
+                    written = os.write(fd, view)
+                    if written <= 0:
+                        raise OSError("short write to attempt ledger")
+                    view = view[written:]
+                os.fsync(fd)
+            finally:
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_UN)
+                except OSError:
+                    pass
+                os.close(fd)
+            directory_fd = os.open(self.path.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+            try:
+                os.fsync(directory_fd)
+            finally:
+                os.close(directory_fd)
+
+    @staticmethod
+    def _enforce_reservation_caps(record: Mapping[str, Any], events: list[dict[str, Any]]) -> None:
+        run_id = record.get("run_id")
+        question_id = record.get("question_id")
+        method = record.get("method")
+        matching = [
+            event for event in events
+            if event.get("event") == "pre_dispatch_reservation"
+            and event.get("run_id") == run_id
+            and event.get("question_id") == question_id
+        ]
+        if any(event.get("policy_sha256") != record.get("policy_sha256") for event in matching):
+            raise SparqlDispatchDenied("ATTEMPT_LEDGER_POLICY_MISMATCH")
+        if any(event.get("request_id") == record.get("request_id") for event in matching):
+            raise SparqlDispatchDenied("ATTEMPT_LEDGER_REQUEST_ID_COLLISION")
+        total_cap = record.get("max_total_physical_attempts")
+        method_cap = record.get("max_attempts_per_question_method")
+        if type(total_cap) is not int or type(method_cap) is not int:
+            raise SparqlDispatchDenied("ATTEMPT_LEDGER_CAPS_MISSING")
+        if len(matching) >= total_cap:
+            raise SparqlDispatchDenied("TOTAL_PHYSICAL_ATTEMPT_CAP")
+        method_events = [event for event in matching if event.get("method") == method]
+        if len(method_events) >= method_cap:
+            raise SparqlDispatchDenied("QUESTION_METHOD_ATTEMPT_CAP")
+        retries_cap = record.get("max_retries_per_query")
+        attempt_no = record.get("attempt_no")
+        logical_query_no = record.get("logical_query_no")
+        logical_attempts = [
+            event for event in method_events
+            if event.get("logical_query_no") == logical_query_no
+        ]
+        if type(retries_cap) is not int or type(attempt_no) is not int:
+            raise SparqlDispatchDenied("ATTEMPT_LEDGER_RETRY_CAP_MISSING")
+        if attempt_no != len(logical_attempts) + 1 or attempt_no > retries_cap + 1:
+            raise SparqlDispatchDenied("QUERY_RETRY_CAP")
+        spend_cap = record.get("max_total_spend_usd")
+        reserved_cost = record.get("reserved_cost_usd")
+        if not isinstance(spend_cap, (int, float)) or not isinstance(reserved_cost, (int, float)):
+            raise SparqlDispatchDenied("ATTEMPT_LEDGER_SPEND_CAP_MISSING")
+        spend_used = sum(float(event.get("reserved_cost_usd", 0.0)) for event in matching)
+        if spend_used + float(reserved_cost) > float(spend_cap) + 1e-12:
+            raise SparqlDispatchDenied("TOTAL_SPEND_CAP")
+        wall_cap = record.get("max_total_wall_seconds")
+        if not isinstance(wall_cap, (int, float)) or wall_cap <= 0:
+            raise SparqlDispatchDenied("ATTEMPT_LEDGER_WALL_CAP_MISSING")
+        if matching:
+            try:
+                first_start = min(
+                    datetime.fromisoformat(event["reserved_at_utc"])
+                    for event in matching
+                )
+                current = datetime.fromisoformat(str(record["reserved_at_utc"]))
+            except (KeyError, TypeError, ValueError) as exc:
+                raise SparqlDispatchDenied("ATTEMPT_LEDGER_TIMESTAMP_INVALID") from exc
+            if (current - first_start).total_seconds() >= float(wall_cap):
+                raise SparqlDispatchDenied("TOTAL_WALL_TIME_CAP")
+
+    def reserve_before_dispatch(self, record: Mapping[str, Any]) -> None:
+        self._append(record, "pre_dispatch_reservation")
+
+    def complete_attempt(self, record: Mapping[str, Any]) -> None:
+        self._append(record, "attempt_result")
+
+    def record_denial(self, record: Mapping[str, Any]) -> None:
+        self._append(record, "dispatch_denied")
+
+
+class ResponseCaptureStore(Protocol):
+    durable: bool
+
+    def capture(self, request_id: str, body: bytes) -> str: ...
+
+
+class MemoryResponseCaptureStore:
+    durable = False
+
+    def __init__(self) -> None:
+        self.responses: dict[str, bytes] = {}
+
+    def capture(self, request_id: str, body: bytes) -> str:
+        digest = hashlib.sha256(body).hexdigest()
+        self.responses[request_id] = body
+        return f"memory:{digest}"
+
+
+class FileResponseCaptureStore:
+    """Create-only response evidence files with restrictive permissions."""
+
+    durable = True
+
+    def __init__(self, directory: str | Path) -> None:
+        self.directory = Path(directory)
+
+    def capture(self, request_id: str, body: bytes) -> str:
+        if not re.fullmatch(r"[A-Za-z0-9_.:-]{1,180}", request_id):
+            raise ValueError("request_id contains unsafe path characters")
+        self.directory.mkdir(parents=True, exist_ok=True)
+        digest = hashlib.sha256(body).hexdigest()
+        path = self.directory / f"{request_id.replace(':', '_')}-{digest}.response.bin"
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+        if hasattr(os, "O_NOFOLLOW"):
+            flags |= os.O_NOFOLLOW
+        fd = os.open(path, flags, 0o600)
+        try:
+            view = memoryview(body)
+            while view:
+                written = os.write(fd, view)
+                view = view[written:]
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        directory_fd = os.open(self.directory, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+        try:
+            os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
+        return str(path)
+
+
+class ProductionSparqlHttpClient:
+    """Single HTTPS POST; no proxy, redirect, or hidden retry.
+
+    Authentication is supplied by an owner-configured callback. The callback
+    returns a header name/value pair; values are never written to logs.
+    """
+
+    offline_test_only = False
+    automatic_retries = 0
+    follows_redirects = False
+
+    def __init__(
+        self,
+        *,
+        endpoint: str,
+        allowed_hostname: str,
+        credential_source_ref: str,
+        auth_header_provider: Callable[[], tuple[str, str] | None],
+        connection_factory: Callable[..., Any] | None = None,
+    ) -> None:
+        parts = urlsplit(endpoint)
+        try:
+            _ = parts.port
+        except ValueError as exc:
+            raise ValueError("production client requires a valid HTTPS port") from exc
+        if (
+            not isinstance(allowed_hostname, str) or not allowed_hostname.strip()
+            or parts.scheme != "https" or not parts.hostname
+            or parts.username is not None or parts.password is not None
+            or parts.query or parts.fragment
+            or parts.hostname.casefold() != allowed_hostname.casefold()
+        ):
+            raise ValueError("production client requires an exact credential-free HTTPS endpoint and hostname")
+        if not credential_source_ref.strip() or not callable(auth_header_provider):
+            raise ValueError("production client requires an explicit credential source and provider")
+        if connection_factory is not None and getattr(connection_factory, "offline_test_only", False) is not True:
+            raise ValueError("injected connection factories must declare offline_test_only=True")
+        self.endpoint = endpoint
+        self.allowed_hostname = allowed_hostname
+        self.credential_source_ref = credential_source_ref
+        self.auth_header_provider = auth_header_provider
+        self.trusted_tls_transport = connection_factory is None
+        self.transport_name = "python_https_verified_tls" if connection_factory is None else "injected_test_connection"
+        self._gate_binding: tuple[str, str, str, str] | None = None
+        self.connection_factory = connection_factory
+
+    def request_once(
+        self,
+        endpoint: str,
+        query: str,
+        *,
+        timeout_seconds: float,
+        allow_redirects: bool,
+        automatic_retries: int,
+        max_response_bytes: int,
+        gate_binding: tuple[str, str, str, str] | None = None,
+    ) -> SparqlHttpResponse:
+        if self.trusted_tls_transport and (self._gate_binding is None or gate_binding != self._gate_binding):
+            raise SparqlDispatchDenied("PRODUCTION_CLIENT_REQUIRES_GATED_TRANSPORT")
+        if endpoint != self.endpoint or urlsplit(endpoint).hostname.casefold() != self.allowed_hostname.casefold():
+            raise GatedTransportError("ENDPOINT_OR_HOST_MISMATCH")
+        if allow_redirects is not False or automatic_retries != 0:
+            raise GatedTransportError("REDIRECTS_AND_HIDDEN_RETRIES_FORBIDDEN")
+        try:
+            auth = self.auth_header_provider()
+        except Exception:
+            raise SparqlDispatchDenied("AUTHENTICATION_SOURCE_UNAVAILABLE_OR_INVALID") from None
+        if (
+            not isinstance(auth, tuple) or len(auth) != 2
+            or not isinstance(auth[0], str) or not re.fullmatch(r"[A-Za-z0-9-]+", auth[0])
+            or auth[0].casefold() in {"host", "content-length", "content-type", "accept", "transfer-encoding"}
+            or not isinstance(auth[1], str) or not auth[1].strip()
+            or any((ord(char) < 0x20 and char != "\t") or ord(char) == 0x7F for char in auth[1])
+        ):
+            raise SparqlDispatchDenied("AUTHENTICATION_SOURCE_UNAVAILABLE_OR_INVALID")
+        parts = urlsplit(endpoint)
+        port = parts.port or 443
+        target = parts.path or "/"
+        headers = {
+            "Content-Type": "application/sparql-query; charset=utf-8",
+            "Accept": "application/sparql-results+json",
+            "Accept-Encoding": "identity",
+            auth[0]: auth[1],
+        }
+        deadline = time.monotonic() + timeout_seconds
+        if self.connection_factory is None:
+            addresses = _resolve_host_with_timeout(
+                parts.hostname,
+                port,
+                max(0.0, deadline - time.monotonic()),
+            )
+            connection = _ResolvedAddressHTTPSConnection(
+                parts.hostname,
+                port,
+                timeout=max(0.0, deadline - time.monotonic()),
+                context=ssl.create_default_context(),
+                addresses=addresses,
+            )
+        else:
+            connection = self.connection_factory(parts.hostname, port, timeout_seconds)
+        try:
+            def apply_deadline() -> None:
+                remaining_time = deadline - time.monotonic()
+                if remaining_time <= 0:
+                    raise TimeoutError("SPARQL request exceeded total request timeout")
+                if hasattr(connection, "timeout"):
+                    connection.timeout = remaining_time
+                sock = getattr(connection, "sock", None)
+                if sock is not None:
+                    sock.settimeout(remaining_time)
+
+            connect = getattr(connection, "connect", None)
+            if callable(connect):
+                apply_deadline()
+                connect()
+            apply_deadline()
+            connection.request("POST", target, body=query.encode("utf-8"), headers=headers)
+            apply_deadline()
+            response_obj = connection.getresponse()
+            apply_deadline()
+            socket_obj = getattr(connection, "sock", None)
+            certificate = socket_obj.getpeercert(binary_form=True) if socket_obj is not None else None
+            certificate_hash = hashlib.sha256(certificate).hexdigest() if certificate else None
+            chunks: list[bytes] = []
+            remaining_bytes = max_response_bytes
+            while remaining_bytes > 0:
+                apply_deadline()
+                chunk = response_obj.read(min(65_536, remaining_bytes))
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                remaining_bytes -= len(chunk)
+            body = b"".join(chunks)
+            response_headers = {key: value for key, value in response_obj.getheaders()}
+            declared_length = next(
+                (value for key, value in response_headers.items() if key.casefold() == "content-length"),
+                None,
+            )
+            try:
+                declared_too_large = declared_length is not None and int(declared_length) > max_response_bytes
+            except (TypeError, ValueError):
+                declared_too_large = True
+            response_is_closed = getattr(response_obj, "isclosed", None)
+            try:
+                response_finished = bool(response_is_closed()) if callable(response_is_closed) else False
+            except Exception:
+                response_finished = False
+            body_truncated = declared_too_large or (remaining_bytes == 0 and not response_finished)
+            status_code = int(response_obj.status)
+            final_url = endpoint
+        finally:
+            close = getattr(connection, "close", None)
+            if callable(close):
+                close()
+        return SparqlHttpResponse(
+            status_code=status_code,
+            final_url=final_url,
+            redirect_count=0,
+            headers=response_headers,
+            body=body,
+            tls_verified=self.trusted_tls_transport,
+            transport_name=self.transport_name,
+            tls_peer_certificate_sha256=certificate_hash,
+            body_truncated=body_truncated,
+        )
+
+    def _bind_live_gate(
+        self,
+        *,
+        question_id: str,
+        run_id: str,
+        policy_sha256: str,
+        approval_reference: str,
+    ) -> None:
+        """Bind this client to the already validated one-question policy gate."""
+        if not self.trusted_tls_transport:
+            raise GatedTransportError("injected test connections cannot be live-bound")
+        if not question_id or not run_id or not policy_sha256 or not approval_reference:
+            raise GatedTransportError("live gate binding is incomplete")
+        self._gate_binding = (question_id, run_id, policy_sha256, approval_reference)
+
+
 @dataclass(slots=True)
 class SharedSparqlBudget:
     policy: SparqlTransportPolicy
@@ -145,7 +732,7 @@ class SharedSparqlBudget:
     def __post_init__(self) -> None:
         self.started_at = self.clock()
 
-    def reserve(self, case_key: str) -> tuple[float, int]:
+    def reserve(self, case_key: str, method: str) -> tuple[float, int]:
         with self._lock:
             elapsed = self.clock() - self.started_at
             if elapsed >= self.policy.max_total_wall_seconds:
@@ -153,7 +740,7 @@ class SharedSparqlBudget:
             case_count = self.attempts_by_case.get(case_key, 0)
             if self.reserved_attempts >= self.policy.max_total_attempts:
                 raise SparqlDispatchDenied("TOTAL_PHYSICAL_ATTEMPT_CAP")
-            if case_count >= self.policy.max_attempts_per_question_method:
+            if case_count >= self.policy.attempt_cap(method):
                 raise SparqlDispatchDenied("QUESTION_METHOD_ATTEMPT_CAP")
             next_spend = self.reserved_spend_usd + self.policy.max_cost_per_attempt_usd
             if next_spend > self.policy.max_total_spend_usd + 1e-12:
@@ -166,7 +753,7 @@ class SharedSparqlBudget:
 
 
 class GatedSparqlTransport:
-    """Bounded SPARQL query executor tested only with injected fake clients."""
+    """Bounded SPARQL query executor with write-ahead accounting and capture."""
 
     RETRYABLE_STATUS_CODES = frozenset({429, 500, 502, 503, 504})
 
@@ -179,25 +766,156 @@ class GatedSparqlTransport:
         question_id: str,
         method: str,
         run_id: str,
+        ledger: AttemptLedger | None = None,
+        capture_store: ResponseCaptureStore | None = None,
+        dispatch_approval: LiveDispatchApproval | None = None,
+        trusted_approval_verifier: Callable[[LiveDispatchApproval, SparqlTransportPolicy], bool] | None = None,
     ) -> None:
-        if getattr(client, "offline_test_only", False) is not True:
-            raise GatedTransportError("no production HTTP client is included; this transport accepts offline fakes only")
         if type(getattr(client, "automatic_retries", None)) is not int or client.automatic_retries != 0:
-            raise GatedTransportError("injected client must disable hidden automatic retries")
+            raise GatedTransportError("client must disable hidden automatic retries")
         if getattr(client, "follows_redirects", None) is not False:
-            raise GatedTransportError("injected client must disable automatic redirects")
+            raise GatedTransportError("client must disable automatic redirects")
         if budget.policy != policy:
             raise GatedTransportError("shared budget policy does not match transport policy")
         for label, value in (("question_id", question_id), ("method", method), ("run_id", run_id)):
             if not isinstance(value, str) or not value.strip():
                 raise ValueError(f"{label} must be a non-empty string")
+        if not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", run_id):
+            raise ValueError("run_id contains unsafe characters for evidence filenames")
+        if not re.fullmatch(r"[A-Za-z0-9_.-]{1,24}", method):
+            raise ValueError("method contains unsafe characters for evidence filenames")
+        offline_client = getattr(client, "offline_test_only", False) is True
+        if offline_client:
+            self.ledger = ledger or MemoryAttemptLedger()
+            self.capture_store = capture_store or MemoryResponseCaptureStore()
+        else:
+            if not isinstance(client, ProductionSparqlHttpClient):
+                raise GatedTransportError("non-test clients must use ProductionSparqlHttpClient")
+            if not policy.live_dispatch_enabled:
+                raise GatedTransportError("production dispatch is disabled by policy")
+            if method not in dict(policy.attempt_caps_by_method):
+                raise GatedTransportError("production method has no explicit per-phase attempt cap")
+            q03_phase_caps = dict(policy.attempt_caps_by_method)
+            if not (
+                policy.max_total_attempts <= 10
+                and q03_phase_caps.get("discovery", 11) <= 4
+                and q03_phase_caps.get("control", 11) <= 4
+                and q03_phase_caps.get("treatment", 11) <= 2
+                and policy.max_retries_per_query == 0
+                and policy.request_timeout_seconds <= 30
+                and policy.max_total_wall_seconds <= 300
+                and policy.max_response_rows <= 100
+                and policy.max_response_bytes <= 1_000_000
+                and policy.max_query_bytes <= 262_144
+            ):
+                raise GatedTransportError("production policy exceeds the fixed Q03 pilot safety ceilings")
+            if not client.trusted_tls_transport:
+                raise GatedTransportError("production dispatch requires the built-in verified TLS opener")
+            if (
+                client.endpoint != policy.endpoint
+                or client.allowed_hostname != policy.allowed_hostname
+                or client.credential_source_ref != policy.credential_source_ref
+            ):
+                raise GatedTransportError("production client endpoint, hostname, or credential source mismatch")
+            if not isinstance(dispatch_approval, LiveDispatchApproval):
+                raise GatedTransportError("production dispatch requires explicit scoped owner authorization")
+            if (
+                dispatch_approval.question_id != question_id
+                or dispatch_approval.endpoint != policy.endpoint
+                or dispatch_approval.approval_reference != policy.approval_reference
+                or dispatch_approval.max_physical_attempts != policy.max_total_attempts
+                or dispatch_approval.policy_sha256 != policy.policy_sha256
+            ):
+                raise GatedTransportError("owner authorization does not cover this question, endpoint, and attempt cap")
+            if not callable(trusted_approval_verifier):
+                raise GatedTransportError("production dispatch requires an independent trusted authorization verifier")
+            try:
+                approval_is_trusted = trusted_approval_verifier(dispatch_approval, policy)
+            except Exception:
+                approval_is_trusted = False
+            if approval_is_trusted is not True:
+                raise GatedTransportError("owner authorization evidence is unverified")
+            if not isinstance(ledger, JsonlAttemptLedger):
+                raise GatedTransportError("production dispatch requires a durable write-ahead attempt ledger")
+            if not isinstance(capture_store, FileResponseCaptureStore):
+                raise GatedTransportError("production dispatch requires durable raw-response capture")
+            if (
+                dispatch_approval.run_id != run_id
+                or Path(dispatch_approval.attempt_ledger_path).resolve() != ledger.path.resolve()
+                or Path(dispatch_approval.response_capture_directory).resolve() != capture_store.directory.resolve()
+                or Path(policy.attempt_ledger_path or "").resolve() != ledger.path.resolve()
+                or Path(policy.response_capture_directory or "").resolve() != capture_store.directory.resolve()
+            ):
+                raise GatedTransportError("approval does not cover this run ID and evidence-store paths")
+            client._bind_live_gate(
+                question_id=question_id,
+                run_id=run_id,
+                policy_sha256=policy.policy_sha256,
+                approval_reference=policy.approval_reference or "",
+            )
+            self.ledger = ledger
+            self.capture_store = capture_store
         self.client = client
         self.policy = policy
         self.budget = budget
+        self.question_id = question_id
+        self.method = method
+        self.dispatch_approval = dispatch_approval
         self.case_key = f"{question_id}:{method}"
         self.run_id = run_id
         self.logical_queries = 0
         self.attempts: list[dict[str, Any]] = []
+
+    def _request_id(self, logical_query_no: int, attempt_no: int) -> str:
+        question_short = hashlib.sha256(self.question_id.encode("utf-8")).hexdigest()[:10]
+        return f"{self.run_id}:{self.method}:{question_short}:sparql:{logical_query_no:04d}:{attempt_no:02d}"
+
+    def capture_manifest(self, *, question_input_sha256: str) -> dict[str, Any]:
+        """Return a hashed manifest that a trusted verifier must independently attest."""
+        if not re.fullmatch(r"[0-9a-f]{64}", question_input_sha256):
+            raise ValueError("question_input_sha256 must be a lowercase SHA-256")
+        ledger_path = getattr(self.ledger, "path", None)
+        ledger_sha256 = (
+            hashlib.sha256(Path(ledger_path).read_bytes()).hexdigest()
+            if ledger_path is not None and Path(ledger_path).is_file()
+            else None
+        )
+        payload = {
+            "schema": "cwq50.sparql-transport-capture.v1",
+            "capture_origin": (
+                "captured_runtime"
+                if isinstance(self.client, ProductionSparqlHttpClient) and self.client.trusted_tls_transport
+                else "mock_fixture"
+            ),
+            "question_id": self.question_id,
+            "question_input_sha256": question_input_sha256,
+            "run_id": self.run_id,
+            "method": self.method,
+            "endpoint_url": self.policy.endpoint,
+            "allowed_hostname": self.policy.allowed_hostname or urlsplit(self.policy.endpoint).hostname,
+            "kg_snapshot_id": self.policy.kg_snapshot_id,
+            "kg_snapshot_sha256": self.policy.kg_snapshot_sha256,
+            "snapshot_provenance_ref": self.policy.snapshot_provenance_ref,
+            "source_provenance_ref": self.policy.source_provenance_ref,
+            "credential_source_ref": self.policy.credential_source_ref,
+            "quota_evidence_ref": self.policy.quota_evidence_ref,
+            "policy_sha256": self.policy.policy_sha256,
+            "attempt_ledger_ref": str(ledger_path) if ledger_path is not None else None,
+            "attempt_ledger_sha256": ledger_sha256,
+            "response_capture_directory": self.policy.response_capture_directory,
+            "max_total_attempts": self.policy.max_total_attempts,
+            "max_retries_per_query": self.policy.max_retries_per_query,
+            "max_response_bytes": self.policy.max_response_bytes,
+            "max_response_rows": self.policy.max_response_rows,
+            "request_timeout_seconds": self.policy.request_timeout_seconds,
+            "max_total_wall_seconds": self.policy.max_total_wall_seconds,
+            "max_total_spend_usd": self.policy.max_total_spend_usd,
+            "max_cost_per_attempt_usd": self.policy.max_cost_per_attempt_usd,
+            "approval_reference": self.policy.approval_reference,
+            "attempts": [dict(attempt) for attempt in self.attempts],
+        }
+        digest = hashlib.sha256(_canonical_json_line(payload).rstrip(b"\n")).hexdigest()
+        return {**payload, "manifest_sha256": digest}
 
     @staticmethod
     def _header(headers: Mapping[str, str], name: str) -> str | None:
@@ -247,15 +965,22 @@ class GatedSparqlTransport:
         status_code: int | None = None,
         response: SparqlHttpResponse | None = None,
         failure_code: str | None = None,
+        capture_ref: str | None = None,
+        response_rows: int = 0,
     ) -> None:
         body = response.body if response is not None and isinstance(response.body, bytes) else b""
-        self.attempts.append(
-            {
+        record = {
                 "request_id": request_id,
                 "attempt_no": attempt_no,
+                "logical_query_no": self.logical_queries,
+                "question_id": self.question_id,
+                "method": self.method,
+                "run_id": self.run_id,
                 "service": "sparql",
                 "outcome": outcome,
                 "request_sha256": query_hash,
+                "endpoint_url": self.policy.endpoint,
+                "allowed_hostname": self.policy.allowed_hostname or urlsplit(self.policy.endpoint).hostname,
                 "dispatched": dispatched,
                 "retry": attempt_no > 1,
                 "input_tokens": 0,
@@ -263,15 +988,54 @@ class GatedSparqlTransport:
                 "query_bytes": query_bytes,
                 "response_bytes": len(body),
                 "response_sha256": hashlib.sha256(body).hexdigest() if body else None,
-                "response_rows": 0,
+                "response_capture_ref": capture_ref,
+                "response_rows": response_rows,
+                "response_body_truncated": response.body_truncated if response is not None else None,
                 "cost_usd": cost_usd,
                 "latency_ms": max(0.0, (self.budget.clock() - started) * 1000),
                 "http_status": status_code,
                 "redirect_count": response.redirect_count if response is not None else 0,
+                "final_url": response.final_url if response is not None else None,
                 "final_url_matches_allowlist": response.final_url == self.policy.endpoint if response is not None else None,
+                "tls_verified": response.tls_verified if response is not None else None,
+                "tls_peer_certificate_sha256": response.tls_peer_certificate_sha256 if response is not None else None,
+                "transport_name": response.transport_name if response is not None else None,
+                "safe_response_headers_json": json.dumps(
+                    self._safe_response_headers(response.headers),
+                    sort_keys=True,
+                    separators=(",", ":"),
+                ) if response is not None else "{}",
                 "failure_code": failure_code,
+                "policy_sha256": self.policy.policy_sha256,
+                "approval_reference": self.policy.approval_reference,
+                "kg_snapshot_id": self.policy.kg_snapshot_id,
+                "kg_snapshot_sha256": self.policy.kg_snapshot_sha256,
+                "snapshot_provenance_ref": self.policy.snapshot_provenance_ref,
+                "source_provenance_ref": self.policy.source_provenance_ref,
             }
-        )
+        self.attempts.append(record)
+        try:
+            if dispatched:
+                self.ledger.complete_attempt(record)
+            else:
+                self.ledger.record_denial(record)
+        except Exception as exc:
+            raise GatedTransportError("ATTEMPT_LEDGER_WRITE_FAILED") from exc
+
+    @staticmethod
+    def _safe_response_headers(headers: Mapping[str, str]) -> dict[str, str]:
+        allowed = {"content-type", "content-length", "content-encoding", "date", "etag", "last-modified", "retry-after"}
+        return {
+            key.casefold(): value[:512]
+            for key, value in headers.items()
+            if key.casefold() in allowed
+        }
+
+    def _capture(self, request_id: str, response: SparqlHttpResponse) -> str:
+        try:
+            return self.capture_store.capture(request_id, response.body)
+        except Exception as exc:
+            raise GatedTransportError("RESPONSE_CAPTURE_WRITE_FAILED") from exc
 
     def __call__(self, query: str) -> Mapping[str, Any]:
         if not isinstance(query, str) or not query:
@@ -280,7 +1044,7 @@ class GatedSparqlTransport:
         encoded = query.encode("utf-8")
         query_hash = hashlib.sha256(encoded).hexdigest()
         if len(encoded) > self.policy.max_query_bytes:
-            request_id = f"{self.run_id}:sparql:{self.logical_queries:04d}:01"
+            request_id = self._request_id(self.logical_queries, 1)
             started = self.budget.clock()
             self._record(
                 request_id=request_id,
@@ -295,7 +1059,7 @@ class GatedSparqlTransport:
             )
             raise SparqlDispatchDenied("QUERY_SIZE_CAP")
         if not self.policy.live_dispatch_enabled:
-            request_id = f"{self.run_id}:sparql:{self.logical_queries:04d}:01"
+            request_id = self._request_id(self.logical_queries, 1)
             started = self.budget.clock()
             self._record(
                 request_id=request_id,
@@ -311,10 +1075,10 @@ class GatedSparqlTransport:
             raise SparqlDispatchDenied("LIVE_DISPATCH_DISABLED")
 
         for attempt_no in range(1, self.policy.max_retries_per_query + 2):
-            request_id = f"{self.run_id}:sparql:{self.logical_queries:04d}:{attempt_no:02d}"
+            request_id = self._request_id(self.logical_queries, attempt_no)
             started = self.budget.clock()
             try:
-                timeout_seconds, _ = self.budget.reserve(self.case_key)
+                timeout_seconds, _ = self.budget.reserve(self.case_key, self.method)
             except SparqlDispatchDenied as exc:
                 self._record(
                     request_id=request_id,
@@ -329,15 +1093,83 @@ class GatedSparqlTransport:
                 )
                 raise
 
+            reservation = {
+                "request_id": request_id,
+                "question_id": self.question_id,
+                "method": self.method,
+                "run_id": self.run_id,
+                "logical_query_no": self.logical_queries,
+                "attempt_no": attempt_no,
+                "endpoint_url": self.policy.endpoint,
+                "allowed_hostname": self.policy.allowed_hostname or urlsplit(self.policy.endpoint).hostname,
+                "request_sha256": query_hash,
+                "query_bytes": len(encoded),
+                "reserved_cost_usd": self.policy.max_cost_per_attempt_usd,
+                "policy_sha256": self.policy.policy_sha256,
+                "approval_reference": self.policy.approval_reference,
+                "requested_timeout_seconds": timeout_seconds,
+                "response_byte_cap": self.policy.max_response_bytes,
+                "response_row_cap": self.policy.max_response_rows,
+                "max_total_physical_attempts": self.policy.max_total_attempts,
+                "max_attempts_per_question_method": self.policy.attempt_cap(self.method),
+                "max_retries_per_query": self.policy.max_retries_per_query,
+                "max_total_spend_usd": self.policy.max_total_spend_usd,
+                "max_total_wall_seconds": self.policy.max_total_wall_seconds,
+                "reserved_at_utc": datetime.now(timezone.utc).isoformat(),
+            }
             try:
-                response = self.client.request_once(
-                    self.policy.endpoint,
-                    query,
-                    timeout_seconds=timeout_seconds,
-                    allow_redirects=False,
-                    automatic_retries=0,
-                    max_response_bytes=self.policy.max_response_bytes,
+                self.ledger.reserve_before_dispatch(reservation)
+            except SparqlDispatchDenied as exc:
+                denial = {
+                    **reservation,
+                    "outcome": "denied_before_dispatch",
+                    "dispatched": False,
+                    "failure_code": exc.reason,
+                }
+                self.attempts.append(denial)
+                try:
+                    self.ledger.record_denial(denial)
+                except Exception:
+                    pass
+                raise
+            except Exception as exc:
+                denial = {
+                    **reservation,
+                    "outcome": "denied_before_dispatch",
+                    "dispatched": False,
+                    "failure_code": "WRITE_AHEAD_LEDGER_FAILED",
+                }
+                self.attempts.append(denial)
+                raise SparqlDispatchDenied("WRITE_AHEAD_LEDGER_FAILED") from exc
+
+            try:
+                request_kwargs = {
+                    "timeout_seconds": timeout_seconds,
+                    "allow_redirects": False,
+                    "automatic_retries": 0,
+                    "max_response_bytes": self.policy.max_response_bytes,
+                }
+                if isinstance(self.client, ProductionSparqlHttpClient):
+                    request_kwargs["gate_binding"] = (
+                        self.question_id,
+                        self.run_id,
+                        self.policy.policy_sha256,
+                        self.policy.approval_reference or "",
+                    )
+                response = self.client.request_once(self.policy.endpoint, query, **request_kwargs)
+            except SparqlDispatchDenied as exc:
+                self._record(
+                    request_id=request_id,
+                    attempt_no=attempt_no,
+                    query_hash=query_hash,
+                    query_bytes=len(encoded),
+                    started=started,
+                    outcome="denied_before_dispatch",
+                    dispatched=False,
+                    cost_usd=0.0,
+                    failure_code=exc.reason,
                 )
+                raise
             except TimeoutError:
                 self._record(
                     request_id=request_id,
@@ -381,6 +1213,24 @@ class GatedSparqlTransport:
                 )
                 raise GatedTransportError("INVALID_HTTP_RESPONSE")
 
+            try:
+                capture_ref = self._capture(request_id, response)
+            except GatedTransportError as exc:
+                self._record(
+                    request_id=request_id,
+                    attempt_no=attempt_no,
+                    query_hash=query_hash,
+                    query_bytes=len(encoded),
+                    started=started,
+                    outcome="failed",
+                    dispatched=True,
+                    cost_usd=self.policy.max_cost_per_attempt_usd,
+                    status_code=response.status_code,
+                    response=response,
+                    failure_code=str(exc),
+                )
+                raise
+
             if (
                 response.final_url != self.policy.endpoint
                 or response.redirect_count != 0
@@ -398,8 +1248,54 @@ class GatedSparqlTransport:
                     status_code=response.status_code,
                     response=response,
                     failure_code="REDIRECT_REJECTED",
+                    capture_ref=capture_ref,
                 )
                 raise GatedTransportError("REDIRECT_REJECTED")
+
+            if isinstance(self.client, ProductionSparqlHttpClient) and (
+                response.tls_verified is not True
+                or response.transport_name != "python_https_verified_tls"
+                or response.tls_peer_certificate_sha256 is None
+            ):
+                self._record(
+                    request_id=request_id,
+                    attempt_no=attempt_no,
+                    query_hash=query_hash,
+                    query_bytes=len(encoded),
+                    started=started,
+                    outcome="failed",
+                    dispatched=True,
+                    cost_usd=self.policy.max_cost_per_attempt_usd,
+                    status_code=response.status_code,
+                    response=response,
+                    failure_code="UNVERIFIED_TLS_TRANSPORT",
+                    capture_ref=capture_ref,
+                )
+                raise GatedTransportError("UNVERIFIED_TLS_TRANSPORT")
+
+            response_content_encoding = self._header(response.headers, "content-encoding") or "identity"
+            if response.body_truncated or len(response.body) > self.policy.max_response_bytes:
+                response_limit_failure = "RESPONSE_SIZE_CAP"
+            elif response_content_encoding.strip().casefold() not in {"", "identity"}:
+                response_limit_failure = "UNSUPPORTED_CONTENT_ENCODING"
+            else:
+                response_limit_failure = None
+            if response_limit_failure is not None:
+                self._record(
+                    request_id=request_id,
+                    attempt_no=attempt_no,
+                    query_hash=query_hash,
+                    query_bytes=len(encoded),
+                    started=started,
+                    outcome="failed",
+                    dispatched=True,
+                    cost_usd=self.policy.max_cost_per_attempt_usd,
+                    status_code=response.status_code,
+                    response=response,
+                    failure_code=response_limit_failure,
+                    capture_ref=capture_ref,
+                )
+                raise GatedTransportError(response_limit_failure)
 
             if response.status_code in self.RETRYABLE_STATUS_CODES:
                 self._record(
@@ -414,6 +1310,7 @@ class GatedSparqlTransport:
                     status_code=response.status_code,
                     response=response,
                     failure_code=f"HTTP_{response.status_code}",
+                    capture_ref=capture_ref,
                 )
                 if attempt_no <= self.policy.max_retries_per_query:
                     continue
@@ -432,6 +1329,7 @@ class GatedSparqlTransport:
                     status_code=response.status_code,
                     response=response,
                     failure_code=f"HTTP_{response.status_code}",
+                    capture_ref=capture_ref,
                 )
                 raise GatedTransportError(f"HTTP_{response.status_code}")
 
@@ -439,9 +1337,6 @@ class GatedSparqlTransport:
             if content_type.split(";", 1)[0].strip().casefold() != "application/sparql-results+json":
                 failure = "UNEXPECTED_CONTENT_TYPE"
                 rows: list[dict[str, Any]] = []
-            elif len(response.body) > self.policy.max_response_bytes:
-                failure = "RESPONSE_SIZE_CAP"
-                rows = []
             else:
                 try:
                     rows = self._decode_result(response.body)
@@ -462,8 +1357,27 @@ class GatedSparqlTransport:
                     status_code=response.status_code,
                     response=response,
                     failure_code=failure,
+                    capture_ref=capture_ref,
                 )
                 raise GatedTransportError(failure)
+
+            if len(rows) > self.policy.max_response_rows:
+                self._record(
+                    request_id=request_id,
+                    attempt_no=attempt_no,
+                    query_hash=query_hash,
+                    query_bytes=len(encoded),
+                    started=started,
+                    outcome="failed",
+                    dispatched=True,
+                    cost_usd=self.policy.max_cost_per_attempt_usd,
+                    status_code=response.status_code,
+                    response=response,
+                    failure_code="RESPONSE_ROW_CAP",
+                    capture_ref=capture_ref,
+                    response_rows=len(rows),
+                )
+                raise GatedTransportError("RESPONSE_ROW_CAP")
 
             self._record(
                 request_id=request_id,
@@ -476,8 +1390,117 @@ class GatedSparqlTransport:
                 cost_usd=self.policy.max_cost_per_attempt_usd,
                 status_code=response.status_code,
                 response=response,
+                capture_ref=capture_ref,
+                response_rows=len(rows),
             )
-            self.attempts[-1]["response_rows"] = len(rows)
             return {"status": "ok", "rows": rows}
 
         raise AssertionError("bounded retry loop exited unexpectedly")
+
+
+def transport_capture_manifest_verifier(
+    manifest: Mapping[str, Any] | None,
+    trusted_manifest_verifier: Callable[[Mapping[str, Any], str], bool] | None,
+) -> Callable[[Any], bool]:
+    """Build the capture-verifier callback expected by relation grounding.
+
+    Hashes and fields are checked locally, then the supplied trust-root callback
+    must independently attest the complete manifest. Mock/self-declared
+    manifests can never pass this verifier.
+    """
+    def verify(artifact: Any) -> bool:
+        if not isinstance(manifest, Mapping) or not callable(trusted_manifest_verifier):
+            return False
+        try:
+            from evaluation.relation_grounding import RelationDiscoveryArtifact
+
+            parsed = artifact if isinstance(artifact, RelationDiscoveryArtifact) else RelationDiscoveryArtifact.from_dict(artifact)
+            manifest_data = dict(manifest)
+            digest = manifest_data.pop("manifest_sha256")
+            calculated = hashlib.sha256(_canonical_json_line(manifest_data).rstrip(b"\n")).hexdigest()
+            if digest != calculated:
+                return False
+            if (
+                manifest_data.get("schema") != "cwq50.sparql-transport-capture.v1"
+                or manifest_data.get("capture_origin") != "captured_runtime"
+                or manifest_data.get("method") not in {"discovery", "relation_discovery"}
+                or not re.fullmatch(r"[0-9a-f]{64}", str(manifest_data.get("attempt_ledger_sha256", "")))
+                or not re.fullmatch(r"[0-9a-f]{64}", str(manifest_data.get("policy_sha256", "")))
+                or not isinstance(manifest_data.get("attempt_ledger_ref"), str)
+                or not isinstance(manifest_data.get("response_capture_directory"), str)
+                or not isinstance(manifest_data.get("credential_source_ref"), str)
+                or not isinstance(manifest_data.get("quota_evidence_ref"), str)
+                or not isinstance(manifest_data.get("approval_reference"), str)
+                or parsed.origin != "captured_runtime"
+                or parsed.question_id != manifest_data.get("question_id")
+                or parsed.question_input_sha256 != manifest_data.get("question_input_sha256")
+                or parsed.capture_run_id != manifest_data.get("run_id")
+                or parsed.endpoint_url != manifest_data.get("endpoint_url")
+                or parsed.source_provenance_ref != manifest_data.get("source_provenance_ref")
+                or parsed.kg_snapshot_id != manifest_data.get("kg_snapshot_id")
+                or parsed.kg_snapshot_sha256 != manifest_data.get("kg_snapshot_sha256")
+                or not parsed.complete
+                or not parsed.selected_relations_are_verified()
+            ):
+                return False
+            endpoint = manifest_data.get("endpoint_url")
+            host = manifest_data.get("allowed_hostname")
+            parts = urlsplit(endpoint) if isinstance(endpoint, str) else None
+            if parts is None or parts.scheme != "https" or parts.hostname is None or parts.hostname.casefold() != str(host).casefold():
+                return False
+            attempts = manifest_data.get("attempts")
+            if not isinstance(attempts, list):
+                return False
+            dispatched = [item for item in attempts if isinstance(item, Mapping) and item.get("dispatched") is True]
+            if len(dispatched) != len(attempts):
+                return False
+            for attempt in dispatched:
+                if (
+                    attempt.get("endpoint_url") != endpoint
+                    or attempt.get("policy_sha256") != manifest_data.get("policy_sha256")
+                    or not isinstance(attempt.get("allowed_hostname"), str)
+                    or attempt["allowed_hostname"].casefold() != host.casefold()
+                    or attempt.get("redirect_count") != 0
+                ):
+                    return False
+                if attempt.get("http_status") is None:
+                    if attempt.get("outcome") not in {"timeout", "failed"} or attempt.get("response_sha256") is not None:
+                        return False
+                elif (
+                    attempt.get("final_url") != endpoint
+                    or attempt.get("final_url_matches_allowlist") is not True
+                    or attempt.get("tls_verified") is not True
+                    or attempt.get("transport_name") != "python_https_verified_tls"
+                    or not isinstance(attempt.get("tls_peer_certificate_sha256"), str)
+                    or not re.fullmatch(r"[0-9a-f]{64}", attempt.get("tls_peer_certificate_sha256", ""))
+                    or not isinstance(attempt.get("response_capture_ref"), str)
+                ):
+                    return False
+            actual_by_query: dict[str, list[Mapping[str, Any]]] = {}
+            for attempt in dispatched:
+                query_hash = attempt.get("request_sha256")
+                if not isinstance(query_hash, str):
+                    return False
+                actual_by_query.setdefault(query_hash, []).append(attempt)
+            expected_by_query: dict[str, list[Any]] = {}
+            for query in parsed.queries:
+                expected_by_query.setdefault(query.query_sha256, []).append(query)
+            if set(actual_by_query) != set(expected_by_query):
+                return False
+            for query_hash, queries in expected_by_query.items():
+                actual = actual_by_query[query_hash]
+                if len(actual) != sum(query.physical_attempts for query in queries):
+                    return False
+                successful_hashes = {
+                    attempt.get("response_sha256")
+                    for attempt in actual
+                    if attempt.get("outcome") == "completed"
+                }
+                for query in queries:
+                    if query.response_sha256 not in successful_hashes:
+                        return False
+            return trusted_manifest_verifier(manifest, digest) is True
+        except Exception:
+            return False
+
+    return verify

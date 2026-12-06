@@ -1,6 +1,6 @@
 # CWQ-50 Live Run Approval Request — Draft
 
-**Not ready to submit or execute.** This draft asks for a bounded NSCC run over one exact frozen dataset, but actual plans, endpoint identity, endpoint cost, and a live transport enforcing the proposed limits are not available. Current live request allowance remains zero.
+**Not ready to submit or execute.** This is an older full-cohort draft: actual plans, endpoint identity, endpoint cost, and a 50-question live runner are unavailable. A separate production transport has since been implemented for Q03 only; it remains disabled and is not authorization. Current live request allowance remains zero.
 
 ## Proposed experiment
 
@@ -19,11 +19,11 @@
 - Maximum total spend: **UNKNOWN** because the NSCC host, Freebase endpoint, and endpoint quota/price are not known. Do not execute while this remains unknown.
 - Endpoint and graph snapshot: **UNKNOWN**.
 
-These are proposed limits only. The live transport that must reserve and enforce them before every physical dispatch does not exist in the current prototype. The offline runner's limits apply only to injected mock services and cannot be treated as live enforcement.
+These full-cohort values are historical proposal limits only; they are not enforced by the offline runner or by the Q03-only transport. The Q03 pilot has its own proposed 10-attempt configuration and fail-closed transport policy, documented in [`CWQ50_SINGLE_QUESTION_PILOT_GATE.md`](CWQ50_SINGLE_QUESTION_PILOT_GATE.md).
 
 ## Required conditions and stop rules
 
-Before approval, attach the actual plan set and hashes, generation provenance, NSCC runtime/dependency versions, endpoint/snapshot identity, endpoint terms or quota evidence, total spend ceiling, and a reviewed transport implementation with redirects and hidden retries disabled. The two arms must share the same plan-set hash and frozen manifest.
+Before any separate Q03 approval, supply the actual plan set and hashes, generation provenance, NSCC runtime/dependency versions, endpoint/snapshot identity, auth source, endpoint quota/pricing, total spend ceiling, trust roots, and exact evidence paths. The production transport enforces endpoint/host matching, no redirects or hidden retries, bounded accounting, timeouts, response limits, and durable response capture. The two arms must share the same plan hash. This 50-question draft cannot be used for Q03 authorization.
 
 Stop immediately on any manifest/order/plan/config hash mismatch, unexpected endpoint or redirect, endpoint snapshot change, budget reservation denial, retry/timeout/request/spend cap, incomplete or malformed response, missing trace/ledger evidence, provenance mismatch, or incomplete paired question. Preserve the failed physical attempt and report an incomplete run; do not resume under altered inputs.
 

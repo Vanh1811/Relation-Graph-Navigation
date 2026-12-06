@@ -9,7 +9,11 @@
 - Discovery candidates must exactly match distinct IDs extracted from explicit SPARQL JSON relation/predicate binding fields; a predicate-like string elsewhere in a response body is not accepted as candidate evidence. The dedicated branch has no runnable legacy CoR relation-discovery agent: `integrations/cor_relational.py` compiles supplied `Relation` objects that are already selected. Its actual remote discovery/capture source is therefore still missing.
 - There is no lexical predicate guesser. The selector abstains when a reviewed semantic decision is missing. A decision hash preserves the submitted evidence; it does not authenticate the reviewer.
 - `REAL_GROUNDED` now requires independent trusted capture and selection verifiers. A `captured_runtime` string, candidate list, and self-consistent hashes alone return `UNGROUNDED`. Mock fixtures always remain `MOCK_GROUNDED`.
-- `evaluation/cwq50_single_question_pilot.py` provides a Q03-only, injected-mock paired runner and a live preflight that fails closed on missing endpoint, allowlist, snapshot, source provenance, budgets, spend evidence, or live transport. It cannot dispatch live traffic.
+- `evaluation/gated_sparql_transport.py` now contains a production HTTPS SPARQL client with exact endpoint/hostname checks, direct TLS-verified connections, bounded DNS/socket deadlines, no proxy, no redirect handling, and no hidden retries. Production policy is capped at 10 total attempts (4 discovery, 4 control, 2 treatment), zero retries, 30 seconds per request, 300 seconds total, 100 rows / 1 MB per response, and 256 KiB per query. A production request also requires a Q03-scoped owner approval bound to the policy SHA-256 and an independent trusted authorization verifier; the default policy remains dispatch-disabled.
+- The owner permit is bound to Q03, one run ID, exact endpoint, total attempt cap, complete policy SHA-256, and absolute ledger/response-capture paths. A trusted verifier must independently validate approval evidence; a self-declared reference is insufficient. Before each request, an append-only file-locked ledger enforces total/per-phase attempts, retries, total spend, and wall time, then fsyncs a credential-free reservation before the HTTP connection opens.
+- The transport captures bounded raw response bytes, hashes and safe response headers, TLS peer-certificate hash, endpoint/status/redirect metadata, response rows, and cost/latency. The row and byte caps are enforced before returning bindings; incomplete responses fail closed. Authentication values never enter the ledger or capture manifest.
+- `transport_capture_manifest_verifier` binds discovery query/response hashes to the transport manifest and requires an independent trusted manifest verifier. `REAL_GROUNDED` still requires a separate trusted semantic-selection verifier. Mock and self-declared runtime manifests do not pass the real-evidence gate.
+- `evaluation/cwq50_single_question_pilot.py` remains a mock-only paired executor. Its live preflight now also requires exact single-endpoint allowlisting, snapshot evidence, credential-source reference, quota evidence, finite spend limits, an authenticated capture manifest, reviewed selection, and a separate owner-authorization reference. No Q03 live-pilot CLI or orchestration command is implemented.
 - The Q03 test path is: frozen gold-free input → mock candidate artifact → reviewed mock decision → typed shared-variable plan → per-atom control and conjunction treatment → trace and request-ledger hash/reconciliation checks → synthetic exact-ID scoring after execution. Both arms reuse the same plan hash. The result is explicitly `SYNTHETIC_MOCK_ONLY`.
 
 ### Offline commands
@@ -21,14 +25,22 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=.:../.. \
 python3 -m unittest tests.test_grounded_selection tests.test_relation_grounding -v
 
 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=.:../.. \
+python3 -m unittest tests.test_gated_sparql_transport tests.test_cwq50_q03_preflight -v
+
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=.:../.. \
+python3 -m evaluation.cwq50_q03_preflight \
+  --config reports/CWQ50_Q03_PILOT_CONFIG.template.json
+
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=.:../.. \
 python3 -m unittest discover -s tests -p 'test_[!i]*.py' -q
 
 node --test web/*_smoke_test.mjs
 ```
 
 The single-question test uses synthetic relation IDs, response rows, and a synthetic gold answer supplied only after generation, paired execution, and artifact validation. Its score is a test assertion, not a CWQ result.
+The preflight reads only the config, prints `dispatch_attempted: false` and `network_used: false`, and exits status 2 while owner inputs are unknown. It does not load trust roots, so authorization verification remains blocked. It is not a live-run command.
 
-**Verified on 2026-12-06:** focused grounding/pilot tests **20/20 passed**; Python offline discovery suite **309/309 passed**; browser smoke suite **85/85 passed**. The Python discovery pattern excludes the pre-existing `tests/test_i41_runtime.py`; its archived `chain_of_relations` dependency is absent from this checkout. The browser suite was run unchanged because this milestone adds no website code.
+The Python discovery pattern excludes the pre-existing `tests/test_i41_runtime.py`; its archived `chain_of_relations` dependency is absent from this checkout. The browser suite is run unchanged because this milestone adds no website code. Final totals for this transport milestone are recorded in `RESEARCH_PROGRESS.md`.
 
 ## 2. Q03 eligibility and cohort pins
 
@@ -53,13 +65,15 @@ The committed NSCC execution runbook, live-run request, config template, groundi
 |---|---|---|
 | NSCC Freebase endpoint and hostname allowlist | `UNKNOWN` | Blocked |
 | Graph snapshot ID and verifiable hash/reference | `UNKNOWN` | Blocked |
-| Capture source provenance / endpoint authentication | Missing | Blocked |
+| Capture source provenance / endpoint authentication | No verified source or credential reference supplied | Blocked |
 | Semantic selection reviewer or approved provider | Missing; model requests proposed at 0 | Blocked |
-| Approved finite spend ceiling or documented zero-cost quota | `UNKNOWN`; proposed cap `$0` only if zero-cost quota is verified | Blocked |
-| Enforceable live transport with no hidden retries or redirects | Not implemented | Blocked |
+| Endpoint quota and approved finite spend ceiling or documented zero-cost quota | `UNKNOWN`; proposed cap `$0` only with written zero-cost quota evidence | Blocked |
+| Enforceable bounded HTTPS transport | Implemented; live dispatch remains disabled and no owner permit exists | Implemented, not authorized |
+| Authenticated capture-manifest and selection trust roots | Missing | Blocked |
+| High-level live Q03 orchestration/CLI | Not implemented | Blocked |
 | Frozen inputs and Q03 structural eligibility | Hashes recorded; Q03 structurally supported | Available, not evidence of a correct plan |
 
-The artifact's stored query/response hashes protect against accidental changes. They do not authenticate the endpoint or make a snapshot claim true. The first real artifact must be tied to an approved endpoint through a trusted capture verifier and retain the exact physical request ledger.
+The artifact's stored query/response hashes protect against accidental changes. They do not authenticate the endpoint or make a snapshot claim true. The transport capture manifest binds query hashes, raw-response hashes, attempt ledger, TLS metadata, endpoint, snapshot and policy. A separately provisioned trust-root verifier must authenticate that manifest and its backing files before any result can be labeled real.
 
 ## 5. Proposed one-question limits (not approved)
 
@@ -79,26 +93,36 @@ The artifact's stored query/response hashes protect against accidental changes. 
 | Total wall time | 300 seconds |
 | Concurrency | 1 |
 | Model requests / tokens / model spend | 0 / 0 / `$0` |
-| Maximum endpoint spend | Proposed `$0` only with verified zero-cost quota evidence; otherwise `UNKNOWN` and blocked |
+| Maximum endpoint spend | Proposed `$0` only with verified zero-cost quota evidence and zero cost/attempt; otherwise `UNKNOWN` and blocked |
 
-If four discovery calls or the execution caps are insufficient, stop with an incomplete pilot record; do not silently expand limits. All failed, timed-out, rejected, and retried physical attempts must be logged before dispatch and reconciled with each arm's trace. A model-assisted selector would require a separate explicit approval and its own finite request, token, and spend ceilings.
+If four discovery calls or the execution caps are insufficient, stop with an incomplete pilot record; do not silently expand limits. The production transport writes and fsyncs a reservation before each attempt, then records the response/failure and stores bounded raw response bytes. Failed, timed-out, rejected, and retried attempts consume the cap and must reconcile with the ledger and trace. A model-assisted selector is outside this pilot and would require separate explicit approval and finite request, token, and spend ceilings.
 
 These proposed caps are a request shape for later owner review, not authority to contact NSCC. The previous 3-question/144-attempt proposal is not applicable to this pilot and is not authorization.
 
 ## 6. First live command and remaining steps
 
-**First executable live pilot command: unavailable.** The repository has no production SPARQL transport or live pilot CLI, and the endpoint, snapshot, provenance, spend evidence, semantic decision, and authorization are missing. The offline paired runner is mock-only and cannot be substituted.
+Safe field preflight (does not connect to the network):
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=.:../.. \
+  python3 -m evaluation.cwq50_q03_preflight \
+  --config reports/CWQ50_Q03_PILOT_CONFIG.template.json
+```
+
+**First executable live pilot command: unavailable.** The production transport exists, but the live Q03 orchestrator/CLI does not, and endpoint, snapshot, authentication, quota, trust roots, semantic review, and owner authorization are missing. The safe command above only reports blockers; it never dispatches. The offline paired runner remains mock-only.
 
 Before a separate approval request can be submitted, the owner must provide or restore:
 
-1. Exact endpoint URI and allowed hostname from approved NSCC documentation, plus the credential source as a secret-free environment reference.
-2. Snapshot ID and a verifiable identity/hash, or explicit approval of the consistency limitation if the service has no pinned snapshot.
-3. Endpoint request quota/price and either a finite USD ceiling or written zero-cost quota evidence.
-4. A trusted relation-discovery capture source and an authenticated reviewed selector decision for Q03, or a separately approved bounded model-selection proposal.
-5. A reviewed live transport that enforces the limits above before every attempt, records all physical attempts, caps response rows/bytes, and disables redirects and hidden retries.
-6. A concrete request estimate for the exact approved plan, then the owner's separate explicit approval before any live dispatch.
+1. Exact HTTPS endpoint and hostname, plus the exact endpoint allowlist from approved NSCC documentation.
+2. Snapshot ID/hash and independently verifiable snapshot provenance; endpoint consistency behavior must be documented.
+3. Authentication mode and a secret-free credential-source reference. Supply the secret only through the approved runtime source; never put it in the config or evidence bundle.
+4. Endpoint quota/pricing evidence, per-attempt maximum cost, total spend ceiling, and the response-row/byte ceilings accepted by NSCC.
+5. Trusted capture and semantic-selection verifier implementations/keys, plus Q03's gold-free relation discovery artifact, review record, and pinned typed plan.
+6. A concrete request count derived from that plan, absolute ledger/capture paths, an independently verifiable owner approval bound to the run ID, final policy hash, Q03 endpoint, and attempt cap, plus the trusted verifier implementation/key.
 
-Do not run a live command until those items are verified and separately approved. The preflight currently reports blockers and returns no dispatch capability.
+After those inputs pass offline preflight and review, prepare a separate approval request with the exact command, allowed network host, 10-attempt maximum, zero retries, 100 rows / 1 MB per response, 30-second request / 300-second total timeout, 0 model requests/tokens, and verified zero-cost quota or a finite spend ceiling. No network dispatch is authorized by this document.
+
+Do not run a live command until those items are independently verified and separately approved. The current preflight template returns blockers, and no dispatch permit is present.
 
 ## Professor-facing status
 

@@ -10,12 +10,14 @@ from evaluation import cwq50_harness as harness
 from evaluation.cwq50_id_scorer import score_answer_ids
 from evaluation.cwq50_single_question_pilot import (
     LivePilotConfig,
+    Q03_INPUT_SHA256,
     Q03_QUESTION_ID,
     SingleQuestionPilotError,
     live_pilot_blockers,
     require_live_pilot_ready,
     run_offline_mock_paired,
 )
+from evaluation.gated_sparql_transport import transport_capture_manifest_verifier
 from evaluation.grounded_selection import (
     ReviewedSelectionDecision,
     SelectionDecisionError,
@@ -114,6 +116,62 @@ def make_grounding(question: GoldFreePlanInput, *, origin: str = "mock_fixture")
         selection_response_sha256=sha("synthetic-selection-response"),
     )
     return artifact, selected
+
+
+def make_transport_manifest(artifact):
+    endpoint = artifact.endpoint_url
+    host = "fixture.invalid"
+    policy_sha256 = sha("fixture-live-policy")
+    attempts = []
+    for index, query in enumerate(artifact.queries, start=1):
+        attempts.append({
+            "request_id": f"fixture:discovery:query{index}:01",
+            "attempt_no": 1,
+            "logical_query_no": index,
+            "question_id": artifact.question_id,
+            "method": "discovery",
+            "run_id": artifact.capture_run_id,
+            "outcome": "completed",
+            "request_sha256": query.query_sha256,
+            "endpoint_url": endpoint,
+            "allowed_hostname": host,
+            "dispatched": True,
+            "response_sha256": query.response_sha256,
+            "response_capture_ref": f"fixture-response-{index}",
+            "response_rows": query.captured_row_count,
+            "http_status": 200,
+            "redirect_count": 0,
+            "final_url": endpoint,
+            "final_url_matches_allowlist": True,
+            "tls_verified": True,
+            "tls_peer_certificate_sha256": sha("fixture-peer-certificate"),
+            "transport_name": "python_https_verified_tls",
+            "policy_sha256": policy_sha256,
+        })
+    payload = {
+        "schema": "cwq50.sparql-transport-capture.v1",
+        "capture_origin": "captured_runtime",
+        "question_id": artifact.question_id,
+        "question_input_sha256": artifact.question_input_sha256,
+        "run_id": artifact.capture_run_id,
+        "method": "discovery",
+        "endpoint_url": endpoint,
+        "allowed_hostname": host,
+        "kg_snapshot_id": artifact.kg_snapshot_id,
+        "kg_snapshot_sha256": artifact.kg_snapshot_sha256,
+        "snapshot_provenance_ref": "fixture-snapshot-proof",
+        "source_provenance_ref": artifact.source_provenance_ref,
+        "credential_source_ref": "fixture-env:SPARQL_KEY",
+        "quota_evidence_ref": "fixture-quota-proof",
+        "policy_sha256": policy_sha256,
+        "attempt_ledger_ref": "/private/tmp/q03-fixture/attempts.jsonl",
+        "attempt_ledger_sha256": sha("fixture-ledger-content"),
+        "response_capture_directory": "/private/tmp/q03-fixture/responses",
+        "approval_reference": "fixture-owner-approval",
+        "attempts": attempts,
+    }
+    digest = hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    return {**payload, "manifest_sha256": digest}
 
 
 def make_decision(question: GoldFreePlanInput, selected, plan=None):
@@ -300,7 +358,10 @@ class GroundedSelectionTests(unittest.TestCase):
         self.assertIn("ENDPOINT_UNKNOWN", blockers)
         self.assertIn("KG_SNAPSHOT_ID_OR_HASH_UNKNOWN", blockers)
         self.assertIn("VERIFIED_DISCOVERY_ARTIFACT_MISSING", blockers)
-        self.assertIn("BOUNDED_LIVE_TRANSPORT_NOT_IMPLEMENTED", blockers)
+        self.assertIn("LIVE_DISPATCH_DISABLED", blockers)
+        self.assertIn("EXPLICIT_OWNER_AUTHORIZATION_MISSING", blockers)
+        self.assertIn("AUTHENTICATION_SOURCE_UNKNOWN", blockers)
+        self.assertIn("ENDPOINT_QUOTA_EVIDENCE_MISSING", blockers)
         unknown_config = LivePilotConfig(
             endpoint="https://kg.example/sparql",
             allowed_host="kg.example",
@@ -348,6 +409,7 @@ class GroundedSelectionTests(unittest.TestCase):
         self.assertIn("DISCOVERY_ATTEMPT_CAP_EXCEEDED", mismatch_blockers)
         self.assertIn("DISCOVERY_RESPONSE_BYTE_CAP_EXCEEDED", mismatch_blockers)
         self.assertIn("REAL_GROUNDED_SELECTION_REQUIRED", mismatch_blockers)
+        self.assertIn("EXACT_SINGLE_ENDPOINT_ALLOWLIST_REQUIRED", mismatch_blockers)
         with self.assertRaisesRegex(SingleQuestionPilotError, "live pilot blocked"):
             require_live_pilot_ready(
                 question_id=Q03,
@@ -366,6 +428,86 @@ class GroundedSelectionTests(unittest.TestCase):
                 service=Q03MockSparqlService(),
                 output_dir="/private/tmp/should-not-run",
             )
+
+    def test_q03_preflight_requires_trusted_transport_and_selection_attestations(self):
+        artifact, selected = make_grounding(self.question, origin="captured_runtime")
+        decision = make_decision(self.question, selected)
+        outcome = select_and_build_grounded_plan(
+            question_input=self.question,
+            discovery_artifact=artifact,
+            decision=decision,
+            capture_verifier=lambda _artifact: True,
+            decision_verifier=lambda _decision, _artifact: True,
+        )
+        self.assertEqual(outcome.status, GroundingStatus.REAL_GROUNDED)
+        manifest = make_transport_manifest(artifact)
+        capture_verifier = transport_capture_manifest_verifier(manifest, lambda _manifest, _digest: True)
+        self.assertTrue(capture_verifier(artifact))
+        config = LivePilotConfig(
+            gold_free_projection_sha256="cf0ad6b62fe1a0839f6a42c4837b4b78c8fdfda94294482684294c5d364ef4ba",
+            gold_free_question_input_sha256=Q03_INPUT_SHA256,
+            endpoint=artifact.endpoint_url,
+            allowed_host="fixture.invalid",
+            endpoint_allowlist=(artifact.endpoint_url,),
+            snapshot_id=artifact.kg_snapshot_id,
+            snapshot_sha256=artifact.kg_snapshot_sha256,
+            snapshot_provenance_ref="fixture-snapshot-proof",
+            source_provenance_ref=artifact.source_provenance_ref,
+            credential_source_ref="fixture-env:SPARQL_KEY",
+            quota_evidence_ref="fixture-quota-proof",
+            attempt_ledger_path="/private/tmp/q03-fixture/attempts.jsonl",
+            response_capture_directory="/private/tmp/q03-fixture/responses",
+            max_discovery_attempts=4,
+            max_control_attempts=4,
+            max_treatment_attempts=2,
+            max_total_attempts=10,
+            max_retries_per_query=0,
+            max_response_rows=100,
+            max_response_bytes=1_000_000,
+            request_timeout_seconds=30,
+            total_timeout_seconds=300,
+            max_spend_usd=0,
+            max_cost_per_attempt_usd=0,
+            zero_cost_quota_evidence="fixture-zero-cost-quota-proof",
+            selection_review_sha256=decision.decision_sha256,
+            capture_manifest_sha256=manifest["manifest_sha256"],
+            transport_policy_sha256=manifest["policy_sha256"],
+            live_dispatch_enabled=True,
+            authorization_reference="fixture-owner-approval",
+        )
+        blockers = live_pilot_blockers(
+            question_id=Q03,
+            outcome=outcome,
+            discovery_artifact=artifact,
+            config=config,
+            trusted_outcome_verifier=lambda _outcome, _artifact: True,
+            transport_capture_manifest=manifest,
+            trusted_manifest_verifier=lambda _manifest, _digest: True,
+            trusted_authorization_verifier=lambda _payload, _config: True,
+        )
+        self.assertEqual(blockers, ())
+        untrusted_blockers = live_pilot_blockers(
+            question_id=Q03,
+            outcome=outcome,
+            discovery_artifact=artifact,
+            config=config,
+            trusted_outcome_verifier=lambda _outcome, _artifact: True,
+            transport_capture_manifest=manifest,
+            trusted_manifest_verifier=None,
+            trusted_authorization_verifier=lambda _payload, _config: True,
+        )
+        self.assertIn("TRANSPORT_CAPTURE_PROVENANCE_UNVERIFIED", untrusted_blockers)
+        untrusted_authorization = live_pilot_blockers(
+            question_id=Q03,
+            outcome=outcome,
+            discovery_artifact=artifact,
+            config=config,
+            trusted_outcome_verifier=lambda _outcome, _artifact: True,
+            transport_capture_manifest=manifest,
+            trusted_manifest_verifier=lambda _manifest, _digest: True,
+            trusted_authorization_verifier=None,
+        )
+        self.assertIn("OWNER_AUTHORIZATION_VERIFIER_MISSING", untrusted_authorization)
 
 
 if __name__ == "__main__":

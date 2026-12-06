@@ -1,14 +1,25 @@
 from __future__ import annotations
 
 import json
+import socket
+import tempfile
+import time
 import unittest
+from pathlib import Path
 
 from evaluation.gated_sparql_transport import (
     GatedSparqlTransport,
     GatedTransportError,
+    FileResponseCaptureStore,
+    JsonlAttemptLedger,
+    LiveDispatchApproval,
+    MemoryAttemptLedger,
+    ProductionSparqlHttpClient,
     SharedSparqlBudget,
     SparqlHttpResponse,
     SparqlTransportPolicy,
+    _resolve_host_with_timeout,
+    transport_capture_manifest_verifier,
 )
 from relational.bindings import BindingValue, CompletenessState, ValueKind
 from relational.plan import Direction, RelationAtom, Variable
@@ -26,8 +37,11 @@ class FakeSingleAttemptClient:
     def __init__(self, *responses):
         self.responses = list(responses)
         self.calls = []
+        self.on_request = None
 
     def request_once(self, endpoint, query, *, timeout_seconds, allow_redirects, automatic_retries, max_response_bytes):
+        if self.on_request is not None:
+            self.on_request()
         self.calls.append({
             "endpoint": endpoint,
             "query": query,
@@ -62,15 +76,31 @@ def make_policy(**overrides):
         "endpoint_allowlist": (ENDPOINT,),
         "max_total_attempts": 10,
         "max_attempts_per_question_method": 5,
-        "max_retries_per_query": 1,
+        "max_retries_per_query": 0,
         "request_timeout_seconds": 2.0,
         "max_total_wall_seconds": 10.0,
         "max_total_spend_usd": 1.0,
         "max_cost_per_attempt_usd": 0.1,
+        "max_response_bytes": 1_000_000,
+        "max_response_rows": 100,
+        "allowed_hostname": "kg.example.invalid",
+        "kg_snapshot_id": "fixture-snapshot",
+        "kg_snapshot_sha256": "a" * 64,
+        "snapshot_provenance_ref": "fixture-snapshot-proof",
+        "source_provenance_ref": "fixture-capture-source",
+        "credential_source_ref": "fixture-env:SPARQL_TOKEN",
+        "quota_evidence_ref": "fixture-quota-proof",
+        "attempt_ledger_path": "/private/tmp/q03-transport-test/attempts.jsonl",
+        "response_capture_directory": "/private/tmp/q03-transport-test/responses",
         "live_dispatch_enabled": True,
         "approval_reference": "offline-fake-test-only",
     }
     values.update(overrides)
+    values["attempt_caps_by_method"] = (
+        ("discovery", min(4, values["max_attempts_per_question_method"], values["max_total_attempts"])),
+        ("control", min(4, values["max_attempts_per_question_method"], values["max_total_attempts"])),
+        ("treatment", min(2, values["max_attempts_per_question_method"], values["max_total_attempts"])),
+    )
     return SparqlTransportPolicy(**values)
 
 
@@ -91,7 +121,7 @@ def http_response(status=200, *, rows=None, final_url=ENDPOINT, redirects=0, con
 
 
 class GatedSparqlTransportTests(unittest.TestCase):
-    def make_transport(self, client, *, policy=None, budget=None, question_id="q1", method="control"):
+    def make_transport(self, client, *, policy=None, budget=None, question_id="q1", method="control", ledger=None):
         policy = policy or make_policy()
         budget = budget or SharedSparqlBudget(policy)
         return GatedSparqlTransport(
@@ -101,6 +131,7 @@ class GatedSparqlTransportTests(unittest.TestCase):
             question_id=question_id,
             method=method,
             run_id="test-run",
+            ledger=ledger,
         ), budget
 
     def test_exact_allowlist_https_and_finite_spend_are_required(self):
@@ -108,8 +139,68 @@ class GatedSparqlTransportTests(unittest.TestCase):
             make_policy(endpoint="https://other.example.invalid/sparql")
         with self.assertRaisesRegex(ValueError, "HTTPS"):
             make_policy(endpoint="http://kg.example.invalid/sparql", endpoint_allowlist=("http://kg.example.invalid/sparql",))
-        with self.assertRaisesRegex(ValueError, "UNKNOWN is not executable"):
+        with self.assertRaisesRegex(ValueError, "valid HTTPS port"):
+            make_policy(
+                endpoint="https://kg.example.invalid:notaport/sparql",
+                endpoint_allowlist=("https://kg.example.invalid:notaport/sparql",),
+            )
+        with self.assertRaisesRegex(ValueError, "finite non-negative spend limit"):
             make_policy(max_total_spend_usd=float("inf"))
+
+    def test_dns_resolution_is_bounded_before_any_connection_is_opened(self):
+        address = (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("192.0.2.1", 443))
+        resolved = _resolve_host_with_timeout(
+            "fixture.invalid",
+            443,
+            1,
+            resolver=lambda *_args, **_kwargs: [address],
+        )
+        self.assertEqual(resolved, (address,))
+
+        def stalled_resolver(*_args, **_kwargs):
+            time.sleep(0.05)
+            return [address]
+
+        with self.assertRaisesRegex(TimeoutError, "resolution exceeded"):
+            _resolve_host_with_timeout("fixture.invalid", 443, 0.001, resolver=stalled_resolver)
+
+    def test_production_policy_requires_snapshot_auth_quota_and_owner_reference(self):
+        for override, message in (
+            ({"allowed_hostname": None}, "allowed_hostname"),
+            ({"kg_snapshot_id": None}, "kg_snapshot_id"),
+            ({"credential_source_ref": None}, "credential_source_ref"),
+            ({"quota_evidence_ref": None}, "quota_evidence_ref"),
+            ({"approval_reference": None}, "approval_reference"),
+        ):
+            with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
+                make_policy(**override)
+
+    def test_production_policy_rejects_limits_above_fixed_q03_ceilings(self):
+        for override in (
+            {"max_total_attempts": 11},
+            {"max_retries_per_query": 1},
+            {"request_timeout_seconds": 31},
+            {"max_total_wall_seconds": 301},
+            {"max_response_rows": 101},
+            {"max_response_bytes": 1_000_001},
+        ):
+            with self.subTest(override=override):
+                policy = make_policy(**override)
+                client = ProductionSparqlHttpClient(
+                    endpoint=ENDPOINT,
+                    allowed_hostname="kg.example.invalid",
+                    credential_source_ref="fixture-env:SPARQL_TOKEN",
+                    auth_header_provider=lambda: ("Authorization", "Bearer unused-fixture"),
+                )
+                with self.assertRaisesRegex(GatedTransportError, "fixed Q03 pilot safety ceilings"):
+                    GatedSparqlTransport(
+                        client,
+                        policy=policy,
+                        budget=SharedSparqlBudget(policy),
+                        question_id="q1",
+                        method="discovery",
+                        run_id="test-run",
+                    )
 
     def test_disabled_live_gate_denies_before_fake_transport(self):
         policy = make_policy(live_dispatch_enabled=False, approval_reference=None)
@@ -120,12 +211,147 @@ class GatedSparqlTransportTests(unittest.TestCase):
         self.assertEqual(client.calls, [])
         self.assertFalse(transport.attempts[0]["dispatched"])
 
-    def test_production_client_is_not_included_or_accepted(self):
+    def test_unknown_non_test_client_is_rejected(self):
         class NonTestClient(FakeSingleAttemptClient):
             offline_test_only = False
 
-        with self.assertRaisesRegex(GatedTransportError, "offline fakes only"):
+        with self.assertRaisesRegex(GatedTransportError, "ProductionSparqlHttpClient"):
             self.make_transport(NonTestClient(http_response()))
+
+    def test_production_transport_construction_requires_scoped_owner_permit(self):
+        client = ProductionSparqlHttpClient(
+            endpoint=ENDPOINT,
+            allowed_hostname="kg.example.invalid",
+            credential_source_ref="fixture-env:SPARQL_TOKEN",
+            auth_header_provider=lambda: ("Authorization", "Bearer unused-fixture"),
+        )
+        policy = make_policy()
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            with self.assertRaisesRegex(GatedTransportError, "explicit scoped owner authorization"):
+                GatedSparqlTransport(
+                    client,
+                    policy=policy,
+                    budget=SharedSparqlBudget(policy),
+                    question_id="q1",
+                    method="discovery",
+                    run_id="test-run",
+                    ledger=JsonlAttemptLedger(root / "ledger.jsonl"),
+                    capture_store=FileResponseCaptureStore(root / "responses"),
+                )
+        self.assertFalse((Path(temp_dir) / "ledger.jsonl").exists())
+
+    def test_production_client_cannot_dispatch_outside_gated_transport(self):
+        client = ProductionSparqlHttpClient(
+            endpoint=ENDPOINT,
+            allowed_hostname="kg.example.invalid",
+            credential_source_ref="fixture-env:SPARQL_TOKEN",
+            auth_header_provider=lambda: ("Authorization", "Bearer unused-fixture"),
+        )
+        with self.assertRaisesRegex(SparqlDispatchDenied, "PRODUCTION_CLIENT_REQUIRES_GATED_TRANSPORT"):
+            client.request_once(
+                ENDPOINT,
+                "SELECT * WHERE { ?s ?p ?o }",
+                timeout_seconds=1,
+                allow_redirects=False,
+                automatic_retries=0,
+                max_response_bytes=100,
+            )
+
+    def test_owner_permit_binds_q03_transport_to_run_policy_and_evidence_paths(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            ledger_path = root / "attempts.jsonl"
+            response_dir = root / "responses"
+            policy = make_policy(
+                attempt_ledger_path=str(ledger_path),
+                response_capture_directory=str(response_dir),
+                max_retries_per_query=0,
+                approval_reference="test-owner-approval",
+            )
+            client = ProductionSparqlHttpClient(
+                endpoint=ENDPOINT,
+                allowed_hostname="kg.example.invalid",
+                credential_source_ref="fixture-env:SPARQL_TOKEN",
+                auth_header_provider=lambda: ("Authorization", "Bearer unused-fixture"),
+            )
+            approval = LiveDispatchApproval(
+                question_id="q1",
+                run_id="test-run",
+                endpoint=ENDPOINT,
+                approval_reference="test-owner-approval",
+                max_physical_attempts=policy.max_total_attempts,
+                policy_sha256=policy.policy_sha256,
+                attempt_ledger_path=str(ledger_path),
+                response_capture_directory=str(response_dir),
+            )
+            transport = GatedSparqlTransport(
+                client,
+                policy=policy,
+                budget=SharedSparqlBudget(policy),
+                question_id="q1",
+                method="discovery",
+                run_id="test-run",
+                ledger=JsonlAttemptLedger(ledger_path),
+                capture_store=FileResponseCaptureStore(response_dir),
+                dispatch_approval=approval,
+                trusted_approval_verifier=lambda _approval, _policy: True,
+            )
+            self.assertEqual(transport.dispatch_approval, approval)
+            with self.assertRaisesRegex(SparqlDispatchDenied, "PRODUCTION_CLIENT_REQUIRES_GATED_TRANSPORT"):
+                client.request_once(
+                    ENDPOINT,
+                    "SELECT * WHERE { ?s ?p ?o }",
+                    timeout_seconds=1,
+                    allow_redirects=False,
+                    automatic_retries=0,
+                    max_response_bytes=100,
+                    gate_binding=("q1", "other-run", policy.policy_sha256, approval.approval_reference),
+                )
+            self.assertFalse(ledger_path.exists())
+
+    def test_production_transport_requires_independent_approval_verification(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            policy = make_policy(
+                attempt_ledger_path=str(root / "attempts.jsonl"),
+                response_capture_directory=str(root / "responses"),
+                max_retries_per_query=0,
+            )
+            client = ProductionSparqlHttpClient(
+                endpoint=ENDPOINT,
+                allowed_hostname="kg.example.invalid",
+                credential_source_ref="fixture-env:SPARQL_TOKEN",
+                auth_header_provider=lambda: ("Authorization", "Bearer unused-fixture"),
+            )
+            approval = LiveDispatchApproval(
+                question_id="q1",
+                run_id="test-run",
+                endpoint=ENDPOINT,
+                approval_reference=policy.approval_reference,
+                max_physical_attempts=policy.max_total_attempts,
+                policy_sha256=policy.policy_sha256,
+                attempt_ledger_path=str(root / "attempts.jsonl"),
+                response_capture_directory=str(root / "responses"),
+            )
+            kwargs = {
+                "client": client,
+                "policy": policy,
+                "budget": SharedSparqlBudget(policy),
+                "question_id": "q1",
+                "method": "discovery",
+                "run_id": "test-run",
+                "ledger": JsonlAttemptLedger(root / "attempts.jsonl"),
+                "capture_store": FileResponseCaptureStore(root / "responses"),
+                "dispatch_approval": approval,
+            }
+            with self.assertRaisesRegex(GatedTransportError, "independent trusted authorization verifier"):
+                GatedSparqlTransport(**kwargs)
+            with self.assertRaisesRegex(GatedTransportError, "authorization evidence is unverified"):
+                GatedSparqlTransport(
+                    **kwargs,
+                    trusted_approval_verifier=lambda _approval, _policy: False,
+                )
 
     def test_success_uses_one_attempt_and_adapter_accepts_result(self):
         client = FakeSingleAttemptClient(http_response())
@@ -148,21 +374,293 @@ class GatedSparqlTransportTests(unittest.TestCase):
         self.assertEqual(transport.attempts[0]["outcome"], "completed")
         self.assertEqual(transport.attempts[0]["input_tokens"], 0)
         self.assertEqual(transport.attempts[0]["output_tokens"], 0)
+        self.assertTrue(transport.attempts[0]["response_capture_ref"].startswith("memory:"))
         self.assertEqual(response.dispatch_evidence["physical_attempts"], transport.attempts)
+
+    def test_write_ahead_reservation_is_visible_before_client_dispatch(self):
+        ledger = MemoryAttemptLedger()
+        client = FakeSingleAttemptClient(http_response())
+        client.on_request = lambda: self.assertEqual(ledger.events[0]["event"], "pre_dispatch_reservation")
+        transport, _ = self.make_transport(client, ledger=ledger)
+        transport("SELECT * WHERE { ?s ?p ?o }")
+        self.assertEqual([event["event"] for event in ledger.events], ["pre_dispatch_reservation", "attempt_result"])
+
+    def test_write_ahead_failure_prevents_client_dispatch(self):
+        class BrokenLedger(MemoryAttemptLedger):
+            def reserve_before_dispatch(self, record):
+                raise OSError("disk unavailable")
+
+        client = FakeSingleAttemptClient(http_response())
+        transport, _ = self.make_transport(client, ledger=BrokenLedger())
+        with self.assertRaisesRegex(SparqlDispatchDenied, "WRITE_AHEAD_LEDGER_FAILED"):
+            transport("SELECT * WHERE { ?s ?p ?o }")
+        self.assertEqual(client.calls, [])
+
+    def test_response_row_limit_fails_closed_and_preserves_capture(self):
+        two_rows = [
+            {"answer": {"type": "uri", "value": "http://rdf.freebase.com/ns/m.a"}},
+            {"answer": {"type": "uri", "value": "http://rdf.freebase.com/ns/m.b"}},
+        ]
+        policy = make_policy(max_response_rows=1)
+        client = FakeSingleAttemptClient(http_response(rows=two_rows))
+        transport, _ = self.make_transport(client, policy=policy)
+        with self.assertRaisesRegex(GatedTransportError, "RESPONSE_ROW_CAP"):
+            transport("SELECT * WHERE { ?s ?p ?o }")
+        self.assertEqual(transport.attempts[0]["response_rows"], 2)
+        self.assertTrue(transport.attempts[0]["response_capture_ref"].startswith("memory:"))
+
+    def test_production_http_client_uses_injected_fake_response_without_network(self):
+        class FakeHttpResponse:
+            status = 200
+
+            def __init__(self):
+                self.read_limits = []
+
+            def read(self, limit):
+                self.read_limits.append(limit)
+                if len(self.read_limits) > 1:
+                    return b""
+                return http_response().body
+
+            def getheaders(self):
+                return [("Content-Type", "application/sparql-results+json")]
+
+        class FakeConnection:
+            def __init__(self, response):
+                self.response = response
+                self.calls = []
+
+            def request(self, method, target, *, body, headers):
+                self.calls.append((method, target, body, headers))
+
+            def getresponse(self):
+                return self.response
+
+            def close(self):
+                pass
+
+        response_obj = FakeHttpResponse()
+        connection = FakeConnection(response_obj)
+        factories = []
+
+        def fake_factory(hostname, port, timeout):
+            factories.append((hostname, port, timeout))
+            return connection
+        fake_factory.offline_test_only = True
+        client = ProductionSparqlHttpClient(
+            endpoint=ENDPOINT,
+            allowed_hostname="kg.example.invalid",
+            credential_source_ref="test-source-ref",
+            auth_header_provider=lambda: ("Authorization", "Bearer fake-only"),
+            connection_factory=fake_factory,
+        )
+        result = client.request_once(
+            ENDPOINT,
+            "SELECT * WHERE { ?s ?p ?o }",
+            timeout_seconds=1.5,
+            allow_redirects=False,
+            automatic_retries=0,
+            max_response_bytes=4096,
+        )
+        self.assertEqual(factories, [("kg.example.invalid", 443, 1.5)])
+        self.assertEqual(len(connection.calls), 1)
+        method, target, body, headers = connection.calls[0]
+        self.assertEqual((method, target), ("POST", "/sparql"))
+        self.assertEqual(body, b"SELECT * WHERE { ?s ?p ?o }")
+        self.assertEqual(headers["Authorization"], "Bearer fake-only")
+        self.assertIn(4096, response_obj.read_limits)
+        self.assertFalse(result.tls_verified)
+        self.assertEqual(result.transport_name, "injected_test_connection")
+
+    def test_production_http_client_never_reads_beyond_response_byte_cap(self):
+        class FakeHttpResponse:
+            status = 200
+
+            def __init__(self):
+                self.read_limits = []
+
+            def read(self, limit):
+                self.read_limits.append(limit)
+                return b"x" * min(limit, 100)
+
+            def getheaders(self):
+                return [("Content-Length", "100")]
+
+            def isclosed(self):
+                return False
+
+        class FakeConnection:
+            def __init__(self, response):
+                self.response = response
+
+            def request(self, *_args, **_kwargs):
+                pass
+
+            def getresponse(self):
+                return self.response
+
+            def close(self):
+                pass
+
+        response_obj = FakeHttpResponse()
+        def fake_factory(*_args):
+            return FakeConnection(response_obj)
+        fake_factory.offline_test_only = True
+        client = ProductionSparqlHttpClient(
+            endpoint=ENDPOINT,
+            allowed_hostname="kg.example.invalid",
+            credential_source_ref="test-source-ref",
+            auth_header_provider=lambda: ("Authorization", "Bearer fake-only"),
+            connection_factory=fake_factory,
+        )
+        response = client.request_once(
+            ENDPOINT,
+            "SELECT * WHERE { ?s ?p ?o }",
+            timeout_seconds=1,
+            allow_redirects=False,
+            automatic_retries=0,
+            max_response_bytes=10,
+        )
+        self.assertEqual(response_obj.read_limits, [10])
+        self.assertEqual(len(response.body), 10)
+        self.assertTrue(response.body_truncated)
+
+    def test_production_transport_requires_auth_before_http_request(self):
+        class NeverConnect:
+            def __init__(self):
+                self.calls = 0
+
+            def request(self, *args, **kwargs):
+                self.calls += 1
+                raise AssertionError("must not request")
+
+            def close(self):
+                pass
+
+        connection = NeverConnect()
+        def fake_factory(*_args):
+            return connection
+        fake_factory.offline_test_only = True
+        client = ProductionSparqlHttpClient(
+            endpoint=ENDPOINT,
+            allowed_hostname="kg.example.invalid",
+            credential_source_ref="test-source-ref",
+            auth_header_provider=lambda: None,
+            connection_factory=fake_factory,
+        )
+        with self.assertRaisesRegex(SparqlDispatchDenied, "AUTHENTICATION_SOURCE_UNAVAILABLE"):
+            client.request_once(
+                ENDPOINT,
+                "SELECT * WHERE { ?s ?p ?o }",
+                timeout_seconds=1,
+                allow_redirects=False,
+                automatic_retries=0,
+                max_response_bytes=100,
+            )
+        self.assertEqual(connection.calls, 0)
+
+        invalid_header_client = ProductionSparqlHttpClient(
+            endpoint=ENDPOINT,
+            allowed_hostname="kg.example.invalid",
+            credential_source_ref="test-source-ref",
+            auth_header_provider=lambda: ("Authorization", "Bearer fake\r\nInjected: value"),
+            connection_factory=fake_factory,
+        )
+        with self.assertRaisesRegex(SparqlDispatchDenied, "AUTHENTICATION_SOURCE_UNAVAILABLE"):
+            invalid_header_client.request_once(
+                ENDPOINT,
+                "SELECT * WHERE { ?s ?p ?o }",
+                timeout_seconds=1,
+                allow_redirects=False,
+                automatic_retries=0,
+                max_response_bytes=100,
+            )
+        self.assertEqual(connection.calls, 0)
+
+    def test_durable_ledger_and_response_capture_are_written_in_private_files(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            ledger = JsonlAttemptLedger(root / "attempts.jsonl")
+            capture = FileResponseCaptureStore(root / "responses")
+            ledger.reserve_before_dispatch({
+                "request_id": "q1:sparql:0001:01",
+                "question_id": "q1",
+                "method": "control",
+                "run_id": "run",
+                "logical_query_no": 1,
+                "attempt_no": 1,
+                "policy_sha256": "a" * 64,
+                "request_sha256": "a" * 64,
+                "max_total_physical_attempts": 2,
+                "max_attempts_per_question_method": 1,
+                "max_retries_per_query": 0,
+                "max_total_spend_usd": 0.1,
+                "max_total_wall_seconds": 10,
+                "reserved_cost_usd": 0.1,
+                "reserved_at_utc": "2026-12-07T00:00:00+00:00",
+            })
+            ref = capture.capture("q1:sparql:0001:01", b"fixture response")
+            ledger.complete_attempt({"request_id": "q1:sparql:0001:01", "response_capture_ref": ref})
+            self.assertEqual(len((root / "attempts.jsonl").read_text().splitlines()), 2)
+            self.assertEqual(Path(ref).read_bytes(), b"fixture response")
+            self.assertEqual((Path(ref).stat().st_mode & 0o777), 0o600)
+
+    def test_durable_ledger_enforces_caps_across_transport_instances(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            ledger = JsonlAttemptLedger(Path(temp_dir) / "attempts.jsonl")
+            reservation = {
+                "request_id": "run:control:question:sparql:0001:01",
+                "question_id": "q03",
+                "method": "control",
+                "run_id": "run",
+                "logical_query_no": 1,
+                "attempt_no": 1,
+                "policy_sha256": "a" * 64,
+                "max_total_physical_attempts": 2,
+                "max_attempts_per_question_method": 1,
+                "max_retries_per_query": 0,
+                "max_total_spend_usd": 0.2,
+                "max_total_wall_seconds": 10,
+                "reserved_cost_usd": 0.1,
+                "reserved_at_utc": "2026-12-07T00:00:00+00:00",
+            }
+            ledger.reserve_before_dispatch(reservation)
+            second = {**reservation, "request_id": "run:control:question:sparql:0002:01", "logical_query_no": 2}
+            with self.assertRaisesRegex(SparqlDispatchDenied, "QUESTION_METHOD_ATTEMPT_CAP"):
+                ledger.reserve_before_dispatch(second)
+            self.assertEqual(len((Path(temp_dir) / "attempts.jsonl").read_text().splitlines()), 1)
+
+    def test_mock_capture_manifest_never_verifies_as_real(self):
+        verifier = transport_capture_manifest_verifier(
+            {"schema": "cwq50.sparql-transport-capture.v1", "capture_origin": "mock_fixture"},
+            lambda _manifest, _digest: True,
+        )
+        self.assertFalse(verifier(object()))
 
     def test_retryable_http_failure_is_counted_then_retried_once(self):
         service_failure = SparqlHttpResponse(503, ENDPOINT, 0, {"Content-Type": "text/plain"}, b"busy")
         client = FakeSingleAttemptClient(service_failure, http_response())
-        transport, budget = self.make_transport(client)
+        transport, budget = self.make_transport(client, policy=make_policy(max_retries_per_query=1))
         result = transport("SELECT * WHERE { ?s ?p ?o }")
         self.assertEqual(result["status"], "ok")
         self.assertEqual(budget.reserved_attempts, 2)
         self.assertEqual([item["retry"] for item in transport.attempts], [False, True])
         self.assertEqual([item["outcome"] for item in transport.attempts], ["retryable_http_failure", "completed"])
 
+    def test_oversized_retryable_http_response_stops_without_retry(self):
+        policy = make_policy(max_retries_per_query=1, max_response_bytes=3)
+        oversized_failure = SparqlHttpResponse(503, ENDPOINT, 0, {"Content-Type": "text/plain"}, b"oversized")
+        client = FakeSingleAttemptClient(oversized_failure, http_response())
+        transport, budget = self.make_transport(client, policy=policy)
+        with self.assertRaisesRegex(GatedTransportError, "RESPONSE_SIZE_CAP"):
+            transport("SELECT * WHERE { ?s ?p ?o }")
+        self.assertEqual(len(client.calls), 1)
+        self.assertEqual(budget.reserved_attempts, 1)
+        self.assertEqual(transport.attempts[0]["failure_code"], "RESPONSE_SIZE_CAP")
+
     def test_timeout_is_counted_and_retried_with_bounded_timeout(self):
         client = FakeSingleAttemptClient(TimeoutError("fake"), http_response())
-        transport, budget = self.make_transport(client)
+        transport, budget = self.make_transport(client, policy=make_policy(max_retries_per_query=1))
         transport("SELECT * WHERE { ?s ?p ?o }")
         self.assertEqual(len(client.calls), 2)
         self.assertEqual(budget.reserved_attempts, 2)
@@ -180,7 +678,7 @@ class GatedSparqlTransportTests(unittest.TestCase):
         self.assertEqual(transport.attempts[0]["outcome"], "redirect_rejected")
 
     def test_total_attempt_cap_denies_retry_before_dispatch(self):
-        policy = make_policy(max_total_attempts=1)
+        policy = make_policy(max_total_attempts=1, max_retries_per_query=1)
         busy = SparqlHttpResponse(503, ENDPOINT, 0, {"Content-Type": "text/plain"}, b"busy")
         client = FakeSingleAttemptClient(busy, http_response())
         transport, budget = self.make_transport(client, policy=policy)

@@ -11,20 +11,29 @@
   },
   "methods": ["per_atom_control", "conjunction_pushdown_treatment"],
   "shared_pinned_plan_required": true,
+  "evidence_store": {
+    "attempt_ledger_path": "UNKNOWN",
+    "response_capture_directory": "UNKNOWN"
+  },
   "relation_selection": {
     "mode": "reviewed_gold_free_decision",
     "review_record_sha256": "UNKNOWN",
+    "capture_manifest_sha256": "UNKNOWN",
     "trusted_capture_verifier": "MISSING",
     "trusted_selection_verifier": "MISSING",
+    "trusted_manifest_verifier": "MISSING",
     "model_requests": 0
   },
   "freebase": {
     "endpoint": "UNKNOWN",
     "allowed_host": "UNKNOWN",
+    "exact_endpoint_allowlist": ["UNKNOWN"],
     "snapshot_id": "UNKNOWN",
     "snapshot_sha256": "UNKNOWN",
+    "snapshot_provenance_ref": "UNKNOWN",
     "source_provenance_ref": "UNKNOWN",
-    "credential_source_env_name": "UNKNOWN",
+    "credential_source_ref": "UNKNOWN",
+    "quota_evidence_ref": "UNKNOWN",
     "redirects_allowed": false,
     "hidden_retries_allowed": false
   },
@@ -43,14 +52,25 @@
     "max_model_input_tokens": 0,
     "max_model_output_tokens": 0,
     "max_model_spend_usd": 0,
+    "max_cost_per_attempt_usd": 0,
     "max_total_spend_usd": 0,
     "zero_cost_quota_evidence": "UNKNOWN"
   },
   "request_accounting": {
     "count_failures_timeouts_and_retries_as_physical_attempts": true,
-    "reserve_attempt_before_dispatch": true,
-    "persist_raw_request_and_response_hashes": true,
+    "fsync_wal_reservation_before_dispatch": true,
+    "persist_raw_responses_with_hash_and_transport_metadata": true,
+    "never_persist_authentication_values": true,
     "reconcile_discovery_control_treatment_ledgers_and_traces": true
+  },
+  "dispatch_authorization": {
+    "owner_approval_reference": "UNKNOWN",
+    "approval_evidence_sha256": "UNKNOWN",
+    "trusted_authorization_verifier": "MISSING",
+    "question_id": "WebQTrn-1659_920387fd69ba8ecf8b37f30c53a296c5",
+    "endpoint": "UNKNOWN",
+    "policy_sha256": "UNKNOWN",
+    "max_physical_attempts": 10
   },
   "stop_conditions": [
     "endpoint, allowed host, or snapshot is unknown or mismatched",
@@ -62,6 +82,6 @@
     "owner approval is absent"
   ],
   "live_dispatch_enabled": false,
-  "live_transport_implemented": false,
-  "authorization_reference": "UNKNOWN"
+  "production_transport_implemented": true,
+  "live_pilot_cli_implemented": false
 }

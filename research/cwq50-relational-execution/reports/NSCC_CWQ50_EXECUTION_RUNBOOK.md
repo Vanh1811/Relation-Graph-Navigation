@@ -1,8 +1,16 @@
 # NSCC CWQ-50 Execution Runbook
 
-**State: preparation only; `CWQ50_BLOCKED`.** No live model, Freebase, or SPARQL request is authorized or implemented by the runner. The executable producer is mock-only.
+**State: preparation only; `CWQ50_BLOCKED`.** No live model, Freebase, or SPARQL request is authorized. A bounded production SPARQL transport now exists, but it is disabled by default and the high-level Q03 live orchestrator/CLI is not implemented. The executable paired producer remains mock-only.
 
 For the first one-question attempt, the Q03 gate in [`CWQ50_SINGLE_QUESTION_PILOT_GATE.md`](CWQ50_SINGLE_QUESTION_PILOT_GATE.md) supersedes the older full-cohort draft limits. Its config remains blocked and does not authorize dispatch.
+
+Safe offline field preflight only:
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=.:../.. \
+  python3 -m evaluation.cwq50_q03_preflight \
+  --config reports/CWQ50_Q03_PILOT_CONFIG.template.json
+```
 
 ## Environment and artifacts
 
@@ -67,10 +75,10 @@ Both commands are offline artifact readers/writers. The scorer normalizes only e
 
 `reports/NSCC_CWQ50_EXECUTION_CONFIG.template.json` and `reports/CWQ50_LIVE_RUN_APPROVAL_REQUEST.md` contain the draft. Proposed study scope is exactly two relational execution arms over the one frozen 50-ID cohort with pre-pinned plans, so model requests and model tokens are **0**. A provisional protective ceiling is **10,000 physical SPARQL attempts total**, **100 attempts per question/method**, **1 retry maximum per logical query**, **30 seconds per request**, and **6 hours total wall time**. Retries count toward both attempt ceilings. These are proposed limits only; no live wrapper currently enforces them.
 
-The NSCC host, Freebase endpoint and snapshot, authentication/redirect policy, endpoint price, and maximum spend remain **UNKNOWN**. Because the plan set is missing, the expected request count and the adequacy of the proposed ceilings cannot yet be estimated. No live approval request is ready to submit. Do not fill these unknowns by assumption.
+The NSCC host, Freebase endpoint and snapshot, authentication source, endpoint quota/price, and maximum spend remain **UNKNOWN**. The Q03 transport enforces exact endpoint and hostname matching, verified HTTPS, bounded DNS/socket deadlines, no redirects/proxies/hidden retries, Q03 attempt/retry/row/byte/time ceilings, a pre-dispatch fsynced ledger reservation, response capture, and explicit spend limits. It requires an owner approval capability bound to the complete policy hash, an independent trusted authorization verifier, and durable evidence stores. Because no Q03 real plan or request schedule exists, the expected request count and spend ceiling cannot yet be confirmed. No live approval request is ready to submit. Do not fill these unknowns by assumption.
 
 ## Approval gate and stop conditions
 
-Before any live request, the owner must supply the actual plan set and its hashes, exact provider/endpoint/snapshot, current cost/price evidence, and a reviewed live transport that enforces the ceilings before every physical dispatch and disables hidden retries/redirects. Then prepare a per-request count estimate, spend maximum, exact dataset list, timeout, retry policy, logs, and emergency stop procedure for **separate explicit approval**. This runbook itself grants no approval.
+Before any live request, the owner must supply the actual plan set and its hashes, exact endpoint/hostname allowlist, snapshot and provenance, secret-free authentication-source reference, endpoint quota/pricing, trusted capture/selection/authorization verifier roots, and a Q03 policy with enforceable cost/attempt ceilings. Then prepare the exact request count, spend maximum, dataset list, timeout, retry policy, durable ledger/capture paths, and stop procedure for **separate explicit approval**. This runbook itself grants no approval. The production transport tests inject fake HTTP responses and do not exercise live network access.
 
 Stop before further dispatch on any cohort/order/hash mismatch, non-gold-free plan-generation input, plan difference between arms, unknown or changed endpoint, request/token/spend cap, timeout, retry past cap, incomplete response, malformed typed binding, trace/ledger mismatch, unobserved provenance ID, or missing result from either arm. Preserve failed attempts and mark the run incomplete. Do not inspect holdouts, alter the frozen cohort, pool Fresh50, or label synthetic output as CWQ evidence.
