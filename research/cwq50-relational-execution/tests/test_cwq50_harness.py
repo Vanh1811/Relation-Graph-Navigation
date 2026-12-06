@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 from diagnostics.trace_contract import TraceRecorder
 from evaluation import cwq50_harness as harness
+from evaluation.plan_generation import GoldFreePlanInput, generate_typed_plan_set
 from relational.bindings import BindingValue, ValueKind
 from relational.plan import And, Direction, RelationAtom, RelationalPlan, Variable
 
@@ -456,6 +457,105 @@ class FrozenCwqHarnessTests(unittest.TestCase):
         with patch.object(harness, "FROZEN_CWQ50_MANIFEST_SHA256", self.manifest_hash):
             with self.assertRaisesRegex(harness.FrozenCohortError, "attempt ledger"):
                 self._run()
+
+    def test_missing_trace_fails_closed(self):
+        (self.root / "control" / "traces" / "001.json").unlink()
+        with patch.object(harness, "FROZEN_CWQ50_MANIFEST_SHA256", self.manifest_hash):
+            with self.assertRaisesRegex(harness.FrozenCohortError, "trace"):
+                self._run()
+
+    def test_execution_plan_hash_must_match_the_pinned_plan_set(self):
+        lines = self.control_path.read_text(encoding="utf-8").splitlines()
+        record = json.loads(lines[0])
+        record["plan_sha256"] = "0" * 64
+        lines[0] = json.dumps(record, sort_keys=True)
+        self.control_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        with patch.object(harness, "FROZEN_CWQ50_MANIFEST_SHA256", self.manifest_hash):
+            with self.assertRaisesRegex(harness.FrozenCohortError, "frozen typed plan"):
+                self._run()
+
+    def test_request_ledger_hash_mismatch_fails_closed(self):
+        lines = self.control_path.read_text(encoding="utf-8").splitlines()
+        record = json.loads(lines[0])
+        record["accounting"]["request_ledger_sha256"] = "0" * 64
+        lines[0] = json.dumps(record, sort_keys=True)
+        self.control_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        with patch.object(harness, "FROZEN_CWQ50_MANIFEST_SHA256", self.manifest_hash):
+            with self.assertRaisesRegex(harness.FrozenCohortError, "recorded SHA-256"):
+                self._run()
+
+    def test_incomplete_pair_cannot_receive_a_50_pair_score(self):
+        run_record_lines = self.control_path.read_text(encoding="utf-8").splitlines()
+        record = json.loads(run_record_lines[0])
+        trace_path = self.root / record["trace_path"]
+        trace = json.loads(trace_path.read_text(encoding="utf-8"))
+        terminal = next(event for event in trace if event["event_type"] == "terminal_selection")
+        terminal["emitted_values"] = []
+        terminal["completeness"] = {"state": "partial", "source_state": "partial"}
+        trace[-1]["terminal_status"] = "partial"
+        trace_bytes = _json_bytes(trace)
+        trace_path.write_bytes(trace_bytes)
+        record["completeness"] = "partial"
+        record["typed_result_rows"] = []
+        record["accounting"]["captured_result_rows"] = 0
+        record["trace_sha256"] = hashlib.sha256(trace_bytes).hexdigest()
+        run_record_lines[0] = json.dumps(record, sort_keys=True)
+        self.control_path.write_text("\n".join(run_record_lines) + "\n", encoding="utf-8")
+        with patch.object(harness, "FROZEN_CWQ50_MANIFEST_SHA256", self.manifest_hash):
+            report = self._run(self.scores_path)
+        self.assertEqual(report["gates"]["complete_pair_count"], 49)
+        self.assertEqual(report["scoring"]["status"], "blocked_incomplete_pairs")
+        self.assertEqual(report["scoring"]["paired_denominator"], 0)
+
+    def test_plan_generation_exposes_only_gold_free_input_and_is_reproducible(self):
+        observed_fields = set()
+
+        def synthetic_builder(value: GoldFreePlanInput) -> RelationalPlan:
+            observed_fields.update(value.__dataclass_fields__)
+            self.assertEqual(value.topic_entity_ids, ("m.topic",))
+            self.assertFalse(hasattr(value, "answer"))
+            return PLAN
+
+        kwargs = {
+            "manifest_path": self.manifest_path,
+            "plan_inputs_path": self.plan_inputs_path,
+            "builder": synthetic_builder,
+            "generator_name": "test.synthetic.builder",
+            "generator_commit_sha": "a" * 40,
+            "generator_source_sha256": "1" * 64,
+            "generator_config_sha256": "2" * 64,
+        }
+        with patch.object(harness, "FROZEN_CWQ50_MANIFEST_SHA256", self.manifest_hash):
+            first = generate_typed_plan_set(**kwargs)
+            second = generate_typed_plan_set(**kwargs)
+            generated_path = self.root / "generated-plans.jsonl"
+            generated_path.write_bytes(first.plan_set_bytes)
+            plans, plan_set_hash = harness.validate_plan_set(generated_path, MANIFEST_IDS)
+        self.assertEqual(observed_fields, {"question_id", "question_text", "topic_entity_ids"})
+        self.assertEqual(first.plan_set_bytes, second.plan_set_bytes)
+        self.assertEqual(first.receipt_bytes, second.receipt_bytes)
+        self.assertEqual(first.plan_set_sha256, plan_set_hash)
+        self.assertEqual(len(plans), 50)
+
+    def test_plan_generation_rejects_gold_bearing_input_before_calling_builder(self):
+        lines = self.plan_inputs_path.read_text(encoding="utf-8").splitlines()
+        record = json.loads(lines[0])
+        record["gold_answers"] = ["m.forbidden"]
+        lines[0] = json.dumps(record, sort_keys=True)
+        self.plan_inputs_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        builder_calls = []
+        with patch.object(harness, "FROZEN_CWQ50_MANIFEST_SHA256", self.manifest_hash):
+            with self.assertRaises(harness.FrozenCohortError):
+                generate_typed_plan_set(
+                    manifest_path=self.manifest_path,
+                    plan_inputs_path=self.plan_inputs_path,
+                    builder=lambda value: builder_calls.append(value) or PLAN,
+                    generator_name="test.synthetic.builder",
+                    generator_commit_sha="a" * 40,
+                    generator_source_sha256="1" * 64,
+                    generator_config_sha256="2" * 64,
+                )
+        self.assertEqual(builder_calls, [])
 
 
 if __name__ == "__main__":

@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>CWQ-50 Evaluation Readiness</title>
+    <style>
+      :root { color-scheme: light; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #17202a; background: #f5f7fa; }
+      body { max-width: 980px; margin: 0 auto; padding: 28px 18px 56px; line-height: 1.55; }
+      header, section, .status-card { background: #fff; border: 1px solid #dce3eb; border-radius: 12px; }
+      header { padding: 24px; border-top: 5px solid #b42318; }
+      h1 { margin: 4px 0 8px; font-size: clamp(1.8rem, 4vw, 2.5rem); }
+      h2 { margin-top: 0; font-size: 1.2rem; }
+      p { margin: 8px 0; }
+      .eyebrow, .label { color: #596579; font-size: .82rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+      .blocked { display: inline-block; margin: 10px 0 0; padding: 5px 10px; border-radius: 999px; color: #8f1d14; background: #fde8e7; font-weight: 750; }
+      main { display: grid; gap: 16px; margin-top: 18px; }
+      section { padding: 20px; }
+      .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+      .status-card { padding: 15px; }
+      .status { font-weight: 750; }
+      .ready { color: #176b3a; }
+      .missing { color: #9a3412; }
+      .unknown { color: #6b4f00; }
+      code { overflow-wrap: anywhere; font-size: .9em; }
+      ul { padding-left: 1.25rem; }
+      a { color: #1458a6; }
+      footer { margin-top: 16px; color: #596579; font-size: .9rem; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <p class="eyebrow">Frozen CWQ train development cohort · 50 questions</p>
+      <h1>Evaluation readiness</h1>
+      <p class="blocked">CWQ50_BLOCKED</p>
+      <p>The ordered cohort inputs are recovered and validated. There are no actual typed plans or eligible baseline runs for these 50 questions, and live request budgets are not yet enforceable.</p>
+      <p>No live model, Freebase, or SPARQL requests have been made.</p>
+    </header>
+
+    <main>
+      <section aria-labelledby="cohort-title">
+        <h2 id="cohort-title">Cohort and input artifacts</h2>
+        <div class="grid">
+          <article class="status-card">
+            <p class="label">Frozen manifest</p>
+            <p class="status ready">Verified · 50 ordered IDs</p>
+            <p>SHA-256<br><code>82f9ecac5450357e55962cf2c8e65c3e86c9d64f2021e065f713b8db623e869f</code></p>
+            <p>The manifest remains read-only in the approved archive because it includes gold-label columns.</p>
+          </article>
+          <article class="status-card">
+            <p class="label">Gold-free plan inputs</p>
+            <p class="status ready">Validated · 50 rows</p>
+            <p><code>data/cwq50_gold_free_plan_inputs.jsonl</code></p>
+            <p>SHA-256<br><code>cf0ad6b62fe1a0839f6a42c4837b4b78c8fdfda94294482684294c5d364ef4ba</code></p>
+            <p>Fields: question ID, question text, and topic entity IDs.</p>
+          </article>
+          <article class="status-card">
+            <p class="label">Typed plan set</p>
+            <p class="status missing">Missing · 0 actual CWQ plans</p>
+            <p>The offline builder interface is tested with synthetic fixtures only.</p>
+          </article>
+        </div>
+      </section>
+
+      <section aria-labelledby="baseline-title">
+        <h2 id="baseline-title">Historical references and paired evidence</h2>
+        <div class="grid">
+          <article class="status-card">
+            <p class="label">CoR reference</p>
+            <p class="status missing">0/50 eligible predictions</p>
+            <p>The archived I41 source is not a frozen-cohort run.</p>
+          </article>
+          <article class="status-card">
+            <p class="label">TGAR reference</p>
+            <p class="status missing">0/50 eligible predictions</p>
+            <p>The archived I41 mixed-cohort run is kept separate.</p>
+          </article>
+          <article class="status-card">
+            <p class="label">Relational paired runs</p>
+            <p class="status missing">Missing · no records, traces, or ledgers</p>
+            <p>Per-atom and conjunction execution must reuse the same typed plan.</p>
+          </article>
+          <article class="status-card">
+            <p class="label">Scorer and config</p>
+            <p class="status missing">Missing · not pinned</p>
+            <p>The project evaluator is not yet approved as the exact-ID CWQ scorer.</p>
+          </article>
+        </div>
+      </section>
+
+      <section aria-labelledby="gates-title">
+        <h2 id="gates-title">Execution gates</h2>
+        <ul>
+          <li><span class="status ready">Validated:</span> exact manifest fingerprint, gold-free 50-row projection, synthetic harness behavior.</li>
+          <li><span class="status missing">Missing:</span> semantic plan provider and actual frozen-cohort plans; eligible CoR/TGAR outputs; paired run records, traces, and request ledgers.</li>
+          <li><span class="status missing">Missing:</span> selected exact-ID scorer and frozen scoring configuration.</li>
+          <li><span class="status unknown">UNKNOWN:</span> provider/model version, Freebase endpoint snapshot, model/token/SPARQL/retry/timeout/spend limits.</li>
+          <li><strong>Current external request allowance: 0.</strong> Any future live run requires separate explicit approval with enforceable numerical ceilings.</li>
+        </ul>
+      </section>
+
+      <section aria-labelledby="links-title">
+        <h2 id="links-title">Research records</h2>
+        <ul>
+          <li><a href="../reports/CWQ50_EVALUATION_READINESS.md">Readiness evidence and blockers</a></li>
+          <li><a href="../reports/NSCC_CWQ50_EXECUTION_RUNBOOK.md">NSCC execution runbook</a></li>
+          <li><a href="../reports/FROZEN_CWQ50_HARNESS.md">Offline paired harness contract</a></li>
+        </ul>
+      </section>
+    </main>
+    <footer>Real cohort artifact validation and synthetic fixture tests are reported separately. No synthetic score is a CWQ result.</footer>
+  </body>
+</html>

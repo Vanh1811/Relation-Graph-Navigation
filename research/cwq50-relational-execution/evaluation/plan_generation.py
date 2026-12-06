@@ -1,0 +1,125 @@
+"""Gold-free interface for deterministic typed-plan builders.
+
+This module accepts only the frozen question text and topic entity IDs. It has
+no model, network, graph, scorer, or gold-data integration. A caller supplies a
+local builder and pins its source, configuration, and commit fingerprints.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import hashlib
+from pathlib import Path
+from typing import Callable
+
+from evaluation import cwq50_harness as harness
+from relational.plan import RelationalPlan, Variable
+
+
+GENERATION_RECEIPT_SCHEMA = "cwq50.gold-free-plan-generation.v1"
+
+
+@dataclass(frozen=True, slots=True)
+class GoldFreePlanInput:
+    """The entire question-level value visible to a plan builder."""
+
+    question_id: str
+    question_text: str
+    topic_entity_ids: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class PlanGenerationBundle:
+    """Canonical plan-set bytes and the fingerprints needed to reproduce them."""
+
+    plan_set_bytes: bytes
+    plan_set_sha256: str
+    receipt_bytes: bytes
+    receipt_sha256: str
+
+
+PlanBuilder = Callable[[GoldFreePlanInput], RelationalPlan]
+
+
+def generate_typed_plan_set(
+    *,
+    manifest_path: str | Path,
+    plan_inputs_path: str | Path,
+    builder: PlanBuilder,
+    generator_name: str,
+    generator_commit_sha: str,
+    generator_source_sha256: str,
+    generator_config_sha256: str,
+) -> PlanGenerationBundle:
+    """Build one canonical plan per frozen ID and bind it to exact input hashes.
+
+    The callable is deliberately injected: this function does not load plugins
+    or discover a model/provider. Reproducibility depends on the caller pinning
+    the builder and its configuration; the tests exercise this contract with a
+    deterministic synthetic builder only.
+    """
+    if not callable(builder):
+        raise harness.FrozenCohortError("plan builder must be a local callable")
+    if not isinstance(generator_name, str) or not generator_name.strip():
+        raise harness.FrozenCohortError("generator_name must be non-empty")
+    harness._require_commit(generator_commit_sha, "generator_commit_sha")
+    harness._require_sha(generator_source_sha256, "generator_source_sha256")
+    harness._require_sha(generator_config_sha256, "generator_config_sha256")
+
+    question_ids = harness.load_frozen_manifest(
+        manifest_path,
+        expected_sha256=harness.FROZEN_CWQ50_MANIFEST_SHA256,
+    )
+    manifest_sha256 = hashlib.sha256(Path(manifest_path).read_bytes()).hexdigest()
+    plan_inputs_sha256 = harness.validate_plan_inputs(plan_inputs_path, question_ids)
+    input_records, _ = harness._read_jsonl(Path(plan_inputs_path), "gold-free plan inputs")
+
+    plan_records: list[dict[str, object]] = []
+    for question_id, record in zip(question_ids, input_records):
+        visible_input = GoldFreePlanInput(
+            question_id=question_id,
+            question_text=record["question_text"],
+            topic_entity_ids=tuple(record["topic_entity_ids"]),
+        )
+        try:
+            plan = builder(visible_input)
+        except Exception as exc:
+            raise harness.FrozenCohortError(
+                f"gold-free plan builder failed for frozen question {question_id}"
+            ) from exc
+        if not isinstance(plan, RelationalPlan):
+            raise harness.FrozenCohortError(
+                f"gold-free plan builder returned an invalid plan for frozen question {question_id}"
+            )
+        if not isinstance(plan.answer, Variable) or plan.answer.name not in plan.variables:
+            raise harness.FrozenCohortError(
+                f"gold-free plan for frozen question {question_id} lacks a declared answer variable"
+            )
+        harness._plan_atoms(plan.root)
+        plan_records.append({
+            "question_id": question_id,
+            "plan": plan.to_dict(),
+            "plan_sha256": plan.sha256,
+        })
+
+    plan_set_bytes = b"".join(harness.canonical_json(row) + b"\n" for row in plan_records)
+    plan_set_sha256 = hashlib.sha256(plan_set_bytes).hexdigest()
+    receipt = {
+        "schema": GENERATION_RECEIPT_SCHEMA,
+        "mode": "offline_injected_builder",
+        "manifest_sha256": manifest_sha256,
+        "plan_inputs_sha256": plan_inputs_sha256,
+        "plan_set_sha256": plan_set_sha256,
+        "plan_count": len(plan_records),
+        "generator_name": generator_name,
+        "generator_commit_sha": generator_commit_sha,
+        "generator_source_sha256": generator_source_sha256,
+        "generator_config_sha256": generator_config_sha256,
+    }
+    receipt_bytes = harness.canonical_json(receipt) + b"\n"
+    return PlanGenerationBundle(
+        plan_set_bytes=plan_set_bytes,
+        plan_set_sha256=plan_set_sha256,
+        receipt_bytes=receipt_bytes,
+        receipt_sha256=hashlib.sha256(receipt_bytes).hexdigest(),
+    )
