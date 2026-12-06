@@ -803,7 +803,7 @@
 
 ## 2026-12-06 — Execute bounded statistics through the typed SPARQL adapter
 
-- **Commit:** Feature and evidence commit pending on `research/cwq50-relational-execution-2026-12-02`, based on `e29d3d1`; this entry will be synchronized with the resulting hash in a follow-up documentation commit.
+- **Commit:** `1cf00a1b1e75722a73ba1f927d0635a93c6a8f24` ([GitHub](https://github.com/Vanh1811/Relation-Graph-Navigation/commit/1cf00a1b1e75722a73ba1f927d0635a93c6a8f24)); follow-up documentation sync follows this implementation commit.
 - **Hypothesis:** The adapter can produce path-conditioned cardinality estimates from typed, candidate-specific `VALUES` through a bounded SPARQL `COUNT` query and use them in the actual CoR loop. End-to-end request, bytes, local evaluator work, latency, answer, and provenance measurements should determine whether this architecture is worth enabling.
 - **Files changed:** `README.md`; `diagnostics/offline_cor_integration.py`; `diagnostics/offline_cor_robustness_sweep.py`; `integrations/cor_relational.py`; `relational/sparql_adapter.py`; `reports/COR_MOCK_SPARQL_ROBUSTNESS.md`; `tests/test_cor_robustness_sweep.py`; `tests/test_sparql_adapter.py`; `web/cor-robustness-sweep.html`; this progress log; `DECISION_LOG.md`. Only these intended tracked paths are in scope; existing untracked baseline, Fresh50, I41, replay, and review artifacts were not modified or staged.
 - **Exact checks and outcomes:**

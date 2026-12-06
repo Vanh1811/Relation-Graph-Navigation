@@ -223,7 +223,7 @@
 
 ## 2026-12-06 — Keep SPARQL statistics opt-in after measuring their real request cost
 
-- **Commit:** Feature/evidence commit pending on the dedicated research branch; progress entry will record its hash in a follow-up documentation commit.
+- **Commit:** `1cf00a1b1e75722a73ba1f927d0635a93c6a8f24` ([GitHub](https://github.com/Vanh1811/Relation-Graph-Navigation/commit/1cf00a1b1e75722a73ba1f927d0635a93c6a8f24)); this decision-log sync follows the implementation commit.
 - **Hypothesis:** Typed COUNT queries in the production-shaped adapter could make shared-binding estimates available in the CoR execution path; full request and local-work costs determine whether the feedback is worthwhile.
 - **Files:** Adapter COUNT query/parser and bounds; CoR hook precedence; mock transport/sweep; adapter and integration tests; report, site table, README, and synchronized progress log.
 - **Checks:** Adapter tests **23/23**, robustness integration **7/7**, four previously budget-failing suites **24/24**, available Python suite **222/222**, browser suite **77/77**, and local HTML target check **3 links, 0 missing**. Unfiltered Python discovery reports one import error in the pre-existing untracked I41 runtime test because `chain_of_relations.diagnostics.sparql_meter` is absent.
