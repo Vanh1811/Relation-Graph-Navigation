@@ -2,7 +2,8 @@
 
 Artifacts are self-contained candidate replays. Their hashes detect accidental
 mutation; they do not certify that a remote endpoint or selector was honest.
-Only complete, snapshot-pinned discovery evidence can ground a real plan.
+Only complete, snapshot-pinned evidence plus trusted capture and selection
+verification can ground a real plan.
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ import json
 import re
 from collections.abc import Callable, Mapping, Sequence
 from typing import TYPE_CHECKING
+from urllib.parse import urlsplit
 
 from relational.bindings import CompletenessState
 from relational.plan import And, Direction, Or, PlanNode, RelationAtom, RelationalPlan, relation_atom_key
@@ -23,8 +25,8 @@ if TYPE_CHECKING:
     from evaluation.plan_generation import GoldFreePlanInput
 
 
-DISCOVERY_ARTIFACT_SCHEMA = "cwq50.relation-discovery.v1"
-GROUNDED_PLAN_RECORD_SCHEMA = "cwq50.grounded-plan-record.v1"
+DISCOVERY_ARTIFACT_SCHEMA = "cwq50.relation-discovery.v2"
+GROUNDED_PLAN_RECORD_SCHEMA = "cwq50.grounded-plan-record.v2"
 
 
 class RelationGroundingError(ValueError):
@@ -32,7 +34,9 @@ class RelationGroundingError(ValueError):
 
 
 class GroundingStatus(str, Enum):
-    GROUNDED = "GROUNDED"
+    REAL_GROUNDED = "REAL_GROUNDED"
+    # Compatibility alias for callers that used the original generic label.
+    GROUNDED = "REAL_GROUNDED"
     MOCK_GROUNDED = "MOCK_GROUNDED"
     UNGROUNDED = "UNGROUNDED"
     BUILD_FAILED = "BUILD_FAILED"
@@ -61,19 +65,55 @@ def _check_sha(value: object, name: str) -> str:
     return value
 
 
-def _json_string_values(value: object) -> tuple[str, ...]:
-    """Collect JSON string values to verify candidates against captured rows."""
-    if isinstance(value, str):
-        return (value,)
-    if isinstance(value, list):
-        return tuple(item for child in value for item in _json_string_values(child))
-    if isinstance(value, dict):
-        return tuple(
-            item
-            for key, child in value.items()
-            for item in (*_json_string_values(key), *_json_string_values(child))
-        )
-    return ()
+_RELATION_RESPONSE_FIELDS = {
+    "relation", "predicate", "relation_id", "predicate_id", "relation_ids",
+    "predicate_ids", "candidate_relation_ids",
+}
+
+
+def _normalize_response_relation_id(value: object) -> str | None:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    candidate = value.strip()
+    for prefix in ("http://rdf.freebase.com/ns/", "https://rdf.freebase.com/ns/", "ns:"):
+        if candidate.startswith(prefix):
+            candidate = candidate[len(prefix):]
+            break
+    if "://" in candidate:
+        return None
+    return candidate or None
+
+
+def _relation_ids_from_response(value: object) -> tuple[str, ...]:
+    """Extract only values in explicit relation/predicate response fields."""
+    found: list[str] = []
+
+    def visit(node: object) -> None:
+        if isinstance(node, Mapping):
+            for key, child in node.items():
+                if isinstance(key, str) and key.casefold() in _RELATION_RESPONSE_FIELDS:
+                    if isinstance(child, Mapping):
+                        # Standard SPARQL JSON binding: a predicate is an RDF URI.
+                        if child.get("type") == "uri":
+                            normalized = _normalize_response_relation_id(child.get("value"))
+                            if normalized is not None:
+                                found.append(normalized)
+                    elif isinstance(child, (list, tuple)):
+                        for item in child:
+                            normalized = _normalize_response_relation_id(item)
+                            if normalized is not None:
+                                found.append(normalized)
+                    else:
+                        normalized = _normalize_response_relation_id(child)
+                        if normalized is not None:
+                            found.append(normalized)
+                visit(child)
+        elif isinstance(node, (list, tuple)):
+            for child in node:
+                visit(child)
+
+    visit(value)
+    return tuple(found)
 
 
 def _nonempty(value: object, name: str) -> str:
@@ -157,9 +197,11 @@ class DiscoveryQueryEvidence:
             raise RelationGroundingError("candidate relation IDs must be non-empty strings")
         if len(set(candidates)) != len(candidates):
             raise RelationGroundingError("candidate relation IDs must be unique within one query")
-        response_strings = set(_json_string_values(response_document))
-        if any(candidate not in response_strings for candidate in candidates):
-            raise RelationGroundingError("candidate relation ID is absent from captured response evidence")
+        response_candidates = set(_relation_ids_from_response(response_document))
+        if set(candidates) != response_candidates:
+            raise RelationGroundingError(
+                "candidate relation IDs do not exactly match relation/predicate fields in captured response rows"
+            )
         object.__setattr__(self, "candidate_relation_ids", candidates)
 
     @classmethod
@@ -296,6 +338,8 @@ class RelationDiscoveryArtifact:
     queries: tuple[DiscoveryQueryEvidence, ...]
     selection: SelectionEvidence
     artifact_sha256: str
+    endpoint_url: str | None = None
+    source_provenance_ref: str | None = None
 
     def __post_init__(self) -> None:
         for name in ("question_id", "kg_snapshot_id", "capture_run_id"):
@@ -304,6 +348,26 @@ class RelationDiscoveryArtifact:
             _check_sha(getattr(self, name), name)
         if self.origin not in {"captured_runtime", "mock_fixture"}:
             raise RelationGroundingError("origin must be captured_runtime or mock_fixture")
+        if self.origin == "captured_runtime":
+            _nonempty(self.endpoint_url, "endpoint_url")
+            _nonempty(self.source_provenance_ref, "source_provenance_ref")
+            endpoint = urlsplit(self.endpoint_url)
+            if (
+                endpoint.scheme != "https"
+                or not endpoint.hostname
+                or endpoint.username is not None
+                or endpoint.password is not None
+                or endpoint.query
+                or endpoint.fragment
+            ):
+                raise RelationGroundingError(
+                    "captured runtime endpoint must be credential-free HTTPS without query or fragment"
+                )
+        elif (
+            (self.endpoint_url is not None and not isinstance(self.endpoint_url, str))
+            or (self.source_provenance_ref is not None and not isinstance(self.source_provenance_ref, str))
+        ):
+            raise RelationGroundingError("mock endpoint and source provenance values must be text or null")
         if isinstance(self.topic_entity_ids, (str, bytes)):
             raise RelationGroundingError("topic_entity_ids must be a sequence")
         topics = tuple(self.topic_entity_ids)
@@ -365,6 +429,8 @@ class RelationDiscoveryArtifact:
             "origin": self.origin,
             "capture_run_id": self.capture_run_id,
             "capture_code_sha256": self.capture_code_sha256,
+            "endpoint_url": self.endpoint_url,
+            "source_provenance_ref": self.source_provenance_ref,
             "queries": [item.to_dict() for item in self.queries],
             "selection": self.selection.to_dict(),
         }
@@ -399,7 +465,8 @@ class RelationDiscoveryArtifact:
         expected = {
             "schema", "question_id", "question_input_sha256", "topic_entity_ids",
             "kg_snapshot_id", "kg_snapshot_sha256", "origin", "capture_run_id",
-            "capture_code_sha256", "queries", "selection", "artifact_sha256",
+            "capture_code_sha256", "endpoint_url", "source_provenance_ref",
+            "queries", "selection", "artifact_sha256",
         }
         if set(raw) != expected:
             raise RelationGroundingError("relation discovery artifact fields do not match schema")
@@ -485,6 +552,8 @@ class RelationDiscoveryArtifact:
                 origin=raw["origin"],
                 capture_run_id=raw["capture_run_id"],
                 capture_code_sha256=raw["capture_code_sha256"],
+                endpoint_url=raw["endpoint_url"],
+                source_provenance_ref=raw["source_provenance_ref"],
                 queries=tuple(queries),
                 selection=selection,
                 artifact_sha256=raw["artifact_sha256"],
@@ -503,13 +572,19 @@ def create_relation_discovery_artifact(
     origin: str,
     capture_run_id: str,
     capture_code_sha256: str,
+    endpoint_url: str | None = None,
+    source_provenance_ref: str | None = None,
     queries: Sequence[DiscoveryQueryEvidence],
     selected: Sequence[SelectedRelationEvidence],
     selector_id: str,
     selection_config_sha256: str,
     selection_response_sha256: str | None = None,
 ) -> RelationDiscoveryArtifact:
-    """Build a deterministic artifact from CoR head/tail candidate results."""
+    """Build a deterministic artifact from CoR head/tail candidate results.
+
+    Runtime captures must include their exact HTTPS endpoint and an external
+    source-provenance reference. Mock fixtures may leave both fields null.
+    """
     input_hash = gold_free_input_sha256(question_input)
     query_tuple = tuple(queries)
     selected_tuple = tuple(selected)
@@ -536,6 +611,8 @@ def create_relation_discovery_artifact(
         "origin": origin,
         "capture_run_id": capture_run_id,
         "capture_code_sha256": capture_code_sha256,
+        "endpoint_url": endpoint_url,
+        "source_provenance_ref": source_provenance_ref,
         "queries": [query.to_dict() for query in query_tuple],
         "selection": selection.to_dict(),
     }
@@ -548,6 +625,8 @@ def create_relation_discovery_artifact(
         origin=origin,
         capture_run_id=capture_run_id,
         capture_code_sha256=capture_code_sha256,
+        endpoint_url=endpoint_url,
+        source_provenance_ref=source_provenance_ref,
         queries=query_tuple,
         selection=selection,
         artifact_sha256=_sha256(payload),
@@ -585,6 +664,7 @@ class GroundedPlanOutcome:
     artifact_sha256: str | None
     plan_sha256: str | None
     atom_evidence: tuple[Mapping[str, object], ...] = ()
+    question_id: str | None = None
 
     def to_dict(self) -> dict[str, object]:
         return {
@@ -593,6 +673,7 @@ class GroundedPlanOutcome:
             "reason_code": self.reason_code,
             "artifact_sha256": self.artifact_sha256,
             "plan_sha256": self.plan_sha256,
+            "question_id": self.question_id,
             "plan": self.plan.to_dict() if self.plan is not None else None,
             "atom_evidence": [dict(item) for item in self.atom_evidence],
         }
@@ -602,16 +683,24 @@ def compile_grounded_plan(
     question_input: "GoldFreePlanInput",
     artifact_record: object | None,
     builder: Callable[["GoldFreePlanInput", RelationDiscoveryArtifact], RelationalPlan],
+    *,
+    capture_verifier: Callable[[RelationDiscoveryArtifact], bool] | None = None,
+    selection_verifier: Callable[[RelationDiscoveryArtifact], bool] | None = None,
 ) -> GroundedPlanOutcome:
     """Compile a plan only when every predicate/direction is selection-backed.
 
     Missing, incomplete, mismatched, or non-member evidence returns
-    ``UNGROUNDED`` without invoking the builder. A builder exception is
-    distinguished as ``BUILD_FAILED`` rather than treated as an ungrounded
-    retrieval. Mock evidence produces ``MOCK_GROUNDED`` only.
+    ``UNGROUNDED`` without invoking the builder. Runtime-origin artifacts also
+    need trusted capture and semantic-selection verifiers; self-asserted origin
+    fields and hashes alone never produce ``REAL_GROUNDED``. A builder
+    exception is distinguished as ``BUILD_FAILED``. Mock evidence produces
+    ``MOCK_GROUNDED`` only.
     """
     def ungrounded(reason: str, artifact_hash: str | None = None) -> GroundedPlanOutcome:
-        return GroundedPlanOutcome(GroundingStatus.UNGROUNDED, reason, None, artifact_hash, None)
+        return GroundedPlanOutcome(
+            GroundingStatus.UNGROUNDED, reason, None, artifact_hash, None,
+            question_id=question_input.question_id,
+        )
 
     if artifact_record is None:
         return ungrounded("DISCOVERY_ARTIFACT_MISSING")
@@ -633,6 +722,23 @@ def compile_grounded_plan(
         return ungrounded("DISCOVERY_INCOMPLETE", artifact.artifact_sha256)
     if not artifact.selected_relations_are_verified():
         return ungrounded("SELECTED_RELATION_UNVERIFIED", artifact.artifact_sha256)
+    if artifact.origin == "captured_runtime":
+        if not callable(capture_verifier):
+            return ungrounded("CAPTURE_PROVENANCE_UNVERIFIED", artifact.artifact_sha256)
+        if not callable(selection_verifier):
+            return ungrounded("SELECTION_DECISION_UNVERIFIED", artifact.artifact_sha256)
+        try:
+            capture_is_trusted = capture_verifier(artifact)
+        except Exception:
+            capture_is_trusted = False
+        if capture_is_trusted is not True:
+            return ungrounded("CAPTURE_PROVENANCE_UNVERIFIED", artifact.artifact_sha256)
+        try:
+            selection_is_trusted = selection_verifier(artifact)
+        except Exception:
+            selection_is_trusted = False
+        if selection_is_trusted is not True:
+            return ungrounded("SELECTION_DECISION_UNVERIFIED", artifact.artifact_sha256)
 
     try:
         plan = builder(question_input, artifact)
@@ -643,6 +749,7 @@ def compile_grounded_plan(
             None,
             artifact.artifact_sha256,
             None,
+            question_id=question_input.question_id,
         )
     if not isinstance(plan, RelationalPlan):
         return GroundedPlanOutcome(
@@ -651,6 +758,7 @@ def compile_grounded_plan(
             None,
             artifact.artifact_sha256,
             None,
+            question_id=question_input.question_id,
         )
 
     selected = {
@@ -687,7 +795,11 @@ def compile_grounded_plan(
             "selection_output_sha256": artifact.selection.output_sha256,
             "selection_response_sha256": artifact.selection.response_sha256,
         })
-    status = GroundingStatus.MOCK_GROUNDED if artifact.origin == "mock_fixture" else GroundingStatus.GROUNDED
+    status = (
+        GroundingStatus.MOCK_GROUNDED
+        if artifact.origin == "mock_fixture"
+        else GroundingStatus.REAL_GROUNDED
+    )
     return GroundedPlanOutcome(
         status=status,
         reason_code=None,
@@ -695,4 +807,5 @@ def compile_grounded_plan(
         artifact_sha256=artifact.artifact_sha256,
         plan_sha256=plan.sha256,
         atom_evidence=tuple(evidence),
+        question_id=question_input.question_id,
     )

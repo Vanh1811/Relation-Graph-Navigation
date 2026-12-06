@@ -1,0 +1,67 @@
+{
+  "schema": "cwq50.q03-live-pilot-config.v1",
+  "status": "BLOCKED_NOT_EXECUTABLE",
+  "question": {
+    "ordinal": 3,
+    "question_id": "WebQTrn-1659_920387fd69ba8ecf8b37f30c53a296c5",
+    "gold_free_projection_sha256": "cf0ad6b62fe1a0839f6a42c4837b4b78c8fdfda94294482684294c5d364ef4ba",
+    "question_input_sha256": "2fac423eb00d8a738bd4abefdfcd5f74fb6fbc9010dbeca0438d9234c378d6c2",
+    "topic_entity_ids": ["m.07c1_2", "m.052tn3j"],
+    "gold_answers_or_labels_in_generation": false
+  },
+  "methods": ["per_atom_control", "conjunction_pushdown_treatment"],
+  "shared_pinned_plan_required": true,
+  "relation_selection": {
+    "mode": "reviewed_gold_free_decision",
+    "review_record_sha256": "UNKNOWN",
+    "trusted_capture_verifier": "MISSING",
+    "trusted_selection_verifier": "MISSING",
+    "model_requests": 0
+  },
+  "freebase": {
+    "endpoint": "UNKNOWN",
+    "allowed_host": "UNKNOWN",
+    "snapshot_id": "UNKNOWN",
+    "snapshot_sha256": "UNKNOWN",
+    "source_provenance_ref": "UNKNOWN",
+    "credential_source_env_name": "UNKNOWN",
+    "redirects_allowed": false,
+    "hidden_retries_allowed": false
+  },
+  "proposed_limits_not_authorized": {
+    "max_discovery_physical_attempts": 4,
+    "max_control_physical_attempts": 4,
+    "max_treatment_physical_attempts": 2,
+    "max_total_physical_attempts": 10,
+    "max_retries_per_query": 0,
+    "max_response_rows": 100,
+    "max_response_bytes": 1000000,
+    "max_request_timeout_seconds": 30,
+    "max_total_wall_seconds": 300,
+    "max_concurrency": 1,
+    "max_model_requests": 0,
+    "max_model_input_tokens": 0,
+    "max_model_output_tokens": 0,
+    "max_model_spend_usd": 0,
+    "max_total_spend_usd": 0,
+    "zero_cost_quota_evidence": "UNKNOWN"
+  },
+  "request_accounting": {
+    "count_failures_timeouts_and_retries_as_physical_attempts": true,
+    "reserve_attempt_before_dispatch": true,
+    "persist_raw_request_and_response_hashes": true,
+    "reconcile_discovery_control_treatment_ledgers_and_traces": true
+  },
+  "stop_conditions": [
+    "endpoint, allowed host, or snapshot is unknown or mismatched",
+    "source provenance or reviewed semantic selection is unverifiable",
+    "any physical-attempt, retry, response-row, response-byte, timeout, wall-time, or spend cap is reached",
+    "redirect, hidden retry, or unapproved host is observed",
+    "incomplete response, missing provenance, inconsistent typed answers, or trace-ledger mismatch",
+    "any model request is required",
+    "owner approval is absent"
+  ],
+  "live_dispatch_enabled": false,
+  "live_transport_implemented": false,
+  "authorization_reference": "UNKNOWN"
+}

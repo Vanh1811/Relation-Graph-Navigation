@@ -2,6 +2,8 @@
 
 **Status: `PARTIALLY_READY`.** The offline relation-evidence interface and typed comparison executor are implemented and mock-tested. The real frozen cohort still has **0 grounded plans**, so this report does not authorize or claim a live pilot.
 
+This report records the earlier three-question proposal. The first pilot is now Q03 only; use [`CWQ50_SINGLE_QUESTION_PILOT_GATE.md`](CWQ50_SINGLE_QUESTION_PILOT_GATE.md) and [`CWQ50_Q03_PILOT_CONFIG.template.json`](CWQ50_Q03_PILOT_CONFIG.template.json). The previous 144-attempt proposal is superseded and is not authorization.
+
 ## Frozen inputs and evidence boundary
 
 - Frozen CWQ-50 manifest SHA-256: `82f9ecac5450357e55962cf2c8e65c3e86c9d64f2021e065f713b8db623e869f`.

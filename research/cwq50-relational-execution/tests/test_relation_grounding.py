@@ -35,7 +35,12 @@ def make_input(question_id="q-mock", question_text="Which mock entity?", topics=
 
 
 def make_query(question_input, *, query_id, direction, candidates, completeness=CompletenessState.COMPLETE):
-    raw = json.dumps({"mock_candidate_ids": list(candidates)}, sort_keys=True).encode()
+    raw = json.dumps({
+        "results": {"bindings": [
+            {"relation": {"type": "uri", "value": f"http://rdf.freebase.com/ns/{candidate}"}}
+            for candidate in candidates
+        ]}
+    }, sort_keys=True).encode()
     captured = 1 if completeness == CompletenessState.COMPLETE else 1
     reported = captured if completeness == CompletenessState.COMPLETE else captured + 1
     return DiscoveryQueryEvidence.capture(
@@ -270,8 +275,29 @@ class RelationGroundingTests(unittest.TestCase):
     def test_tampered_candidate_list_fails_artifact_hash_validation(self):
         record = make_artifact().to_dict()
         record["queries"][0]["candidate_relation_ids"].append("mock.rel.injected")
-        with self.assertRaisesRegex(RelationGroundingError, "absent from captured response evidence"):
+        with self.assertRaisesRegex(RelationGroundingError, "exactly match relation/predicate fields"):
             RelationDiscoveryArtifact.from_dict(record)
+
+    def test_candidate_names_in_unrelated_response_fields_do_not_count_as_predicates(self):
+        question_input = make_input()
+        response = json.dumps({"label": "mock.rel.path"}, sort_keys=True).encode()
+        with self.assertRaisesRegex(RelationGroundingError, "exactly match relation/predicate fields"):
+            DiscoveryQueryEvidence.capture(
+                query_id="bad-candidate-field",
+                topic_entity_id=question_input.topic_entity_ids[0],
+                path_context_sha256=sha("empty-relation-chain"),
+                direction=Direction.FORWARD,
+                query_text="SELECT ?relation WHERE { ?s ?relation ?o }",
+                response_bytes=response,
+                status="ok",
+                completeness=CompletenessState.COMPLETE,
+                captured_row_count=0,
+                reported_row_count=0,
+                physical_attempts=1,
+                candidate_relation_ids=("mock.rel.path",),
+                kg_snapshot_id="mock-freebase-snapshot-v1",
+                kg_snapshot_sha256=sha("mock-snapshot-content"),
+            )
 
     def test_query_and_response_bytes_are_embedded_and_hash_checked(self):
         record = make_artifact().to_dict()

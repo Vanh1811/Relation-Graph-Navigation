@@ -2,6 +2,8 @@
 
 **State: preparation only; `CWQ50_BLOCKED`.** No live model, Freebase, or SPARQL request is authorized or implemented by the runner. The executable producer is mock-only.
 
+For the first one-question attempt, the Q03 gate in [`CWQ50_SINGLE_QUESTION_PILOT_GATE.md`](CWQ50_SINGLE_QUESTION_PILOT_GATE.md) supersedes the older full-cohort draft limits. Its config remains blocked and does not authorize dispatch.
+
 ## Environment and artifacts
 
 - Branch: `research/cwq50-relational-execution-2026-12-02`.

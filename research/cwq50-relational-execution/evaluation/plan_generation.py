@@ -85,6 +85,8 @@ def generate_grounded_plan(
     input_record: Mapping[str, object],
     discovery_artifact: object | None,
     builder: GroundedPlanBuilder,
+    capture_verifier: Callable[["RelationDiscoveryArtifact"], bool] | None = None,
+    selection_verifier: Callable[["RelationDiscoveryArtifact"], bool] | None = None,
 ) -> "GroundedPlanOutcome":
     """Pass one strict gold-free input and verified CoR evidence to a builder.
 
@@ -96,7 +98,13 @@ def generate_grounded_plan(
     visible_input = GoldFreePlanInput.from_record(input_record)
     from evaluation.relation_grounding import compile_grounded_plan
 
-    return compile_grounded_plan(visible_input, discovery_artifact, builder)
+    return compile_grounded_plan(
+        visible_input,
+        discovery_artifact,
+        builder,
+        capture_verifier=capture_verifier,
+        selection_verifier=selection_verifier,
+    )
 
 
 def generate_typed_plan_set(
