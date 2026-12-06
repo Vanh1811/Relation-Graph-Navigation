@@ -231,3 +231,12 @@
 - **Missing evidence:** No live endpoint semantics, completeness, remote scans, latency, billing, or CWQ gain. The existing CWQ-50 comparison protocol is a draft; its manifest and eligible baseline predictions are absent from this checkout. No live call or holdout access.
 - **Next:** Investigate a bounded multi-atom COUNT query to lower request overhead while preserving distinct per-candidate binding signatures and fail-closed counts. Retain the one-count-per-candidate path as a control; no live requests.
 - **Blockers:** Offline work is unblocked. Unfiltered test discovery needs the missing pinned I41 dependency; CWQ scoring needs frozen inputs/predictions. Live model/Freebase/SPARQL and holdout access remain approval-gated.
+
+
+## 2026-12-06 — Keep bounded batched statistics opt-in
+
+- **Evidence commit:** `8e51847f06535c95aaf4b62fcc1eb49b1af69184` ([GitHub](https://github.com/Vanh1811/Relation-Graph-Navigation/commit/8e51847f06535c95aaf4b62fcc1eb49b1af69184)).
+- **Observed:** In 60 mocked end-to-end CoR runs, tagged batched COUNT returns the same exact per-candidate estimates and answer/provenance traces in two COUNT requests instead of seven. Total calls fall 12→7 and total query bytes fall about 2%; data rows fall 3% versus baseline, but mock triple visits rise 865→2,076 and isolated median runtime remains 5.77 ms above baseline. A wrong low estimate raises rows 3.2%.
+- **Decision:** Keep batched and per-candidate feedback opt-in. Enforce branch, VALUES-row, query-byte, and physical-request caps; reject incomplete or malformed counts and query-render failures before they can affect planning. Do not claim CWQ improvement or remote cost reduction.
+- **Next:** Test a bounded conjunction-pushdown path through the typed SPARQL adapter and preserve per-atom provenance under answer/parity controls. No live requests.
+- **Blockers:** The frozen-CWQ protocol remains draft-only, with no cohort manifest in this checkout and 0/50 eligible saved CoR/TGAR predictions. The untracked I41 test still imports the unavailable `sparql_meter` module. Live model, Freebase/SPARQL, and holdout use remain approval-gated.
