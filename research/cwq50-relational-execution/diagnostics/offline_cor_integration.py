@@ -344,7 +344,7 @@ def _uri(value: str) -> BindingValue:
 
 _SYNTHETIC_FREEBASE_NS = "http://rdf.freebase.com/ns/"
 _MOCK_TRIPLE_PATTERN = re.compile(
-    r"(?m)^\s{2}(\?[A-Za-z_][A-Za-z0-9_]*|ns:[A-Za-z0-9_.-]+)\s+"
+    r"(?m)^\s+(\?[A-Za-z_][A-Za-z0-9_]*|ns:[A-Za-z0-9_.-]+)\s+"
     r"(ns:[A-Za-z0-9_.-]+)\s+"
     r"(\?[A-Za-z_][A-Za-z0-9_]*|ns:[A-Za-z0-9_.-]+)\s+\.\s*$"
 )
@@ -352,6 +352,12 @@ _MOCK_VALUES_PATTERN = re.compile(
     r"\bVALUES\s+\(([^)]*)\)\s*\{(.*?)\}",
     re.DOTALL,
 )
+_MOCK_COUNT_PATTERN = re.compile(r"SELECT\s+\(COUNT\(\*\)\s+AS\s+\?__count\)", re.IGNORECASE)
+_MOCK_DISTINCT_PROJECTION = re.compile(
+    r"SELECT\s+DISTINCT\s+(.+?)\s+WHERE\s*\{",
+    re.IGNORECASE | re.DOTALL,
+)
+_XSD_INTEGER = "http://www.w3.org/2001/XMLSchema#integer"
 
 
 class _SyntheticSparqlBackend:
@@ -377,9 +383,12 @@ class _SyntheticSparqlJsonTransport:
         self.triples = triples
         self.queries: list[str] = []
         self.returned_row_counts: list[int] = []
+        self.triple_visits = 0
+        self.predicate_checks = 0
 
     def __call__(self, query: str) -> dict[str, object]:
         self.queries.append(query)
+        count_query = _MOCK_COUNT_PATTERN.search(query) is not None
         match = _MOCK_TRIPLE_PATTERN.search(query)
         if match is None:
             raise AssertionError("mock transport received an unsupported SPARQL pattern")
@@ -400,9 +409,19 @@ class _SyntheticSparqlJsonTransport:
                     variable: term.removeprefix("ns:")
                     for variable, term in zip(value_variables, terms)
                 })
+        distinct_variables: tuple[str, ...] = ()
+        if count_query:
+            projection_match = _MOCK_DISTINCT_PROJECTION.search(query)
+            if projection_match is None:
+                raise AssertionError("mock COUNT query is missing its DISTINCT atom projection")
+            distinct_variables = tuple(re.findall(r"\?([A-Za-z_][A-Za-z0-9_]*)", projection_match.group(1)))
+            if not distinct_variables:
+                raise AssertionError("mock COUNT query has an empty DISTINCT projection")
         relation_id = relation_term.removeprefix("ns:")
         rows: list[dict[str, dict[str, str]]] = []
+        self.triple_visits += len(self.triples)
         for triple in self.triples:
+            self.predicate_checks += 1
             subject_id = triple.subject.value
             object_id = triple.object.value
             if triple.relation_id != relation_id:
@@ -432,8 +451,23 @@ class _SyntheticSparqlJsonTransport:
             ):
                 continue
             rows.append(row)
-        self.returned_row_counts.append(len(rows))
-        return {"status": "ok", "rows": rows}
+        if count_query:
+            distinct_rows = {
+                tuple(row[name]["value"] for name in distinct_variables)
+                for row in rows
+                if all(name in row for name in distinct_variables)
+            }
+            result_rows: list[dict[str, dict[str, str]]] = [{
+                "__count": {
+                    "type": "literal",
+                    "datatype": _XSD_INTEGER,
+                    "value": str(len(distinct_rows)),
+                },
+            }]
+        else:
+            result_rows = rows
+        self.returned_row_counts.append(len(result_rows))
+        return {"status": "ok", "rows": result_rows}
 
 
 def _run_mock_sparql_cor(

@@ -214,8 +214,12 @@ def _bound_statistics_for_atoms(
     Adapters without that capability retain the established per-atom hook.
     """
     atoms_by_key = {relation_atom_key(atom): atom for atom in atoms}
-    batch_hook = getattr(adapter, "statistics_for_bound_many", None)
-    if callable(batch_hook):
+    hook_name, hook = _preferred_bound_statistics_hook(
+        adapter,
+        ("statistics_for_bound_many", "statistics_for_bound"),
+    )
+    if hook_name == "statistics_for_bound_many":
+        batch_hook = hook
         result = batch_hook(
             tuple(atoms_by_key.values()),
             binding_rows=binding_rows,
@@ -230,11 +234,10 @@ def _bound_statistics_for_atoms(
             raise CoRIntegrationError("statistics_for_bound_many values must be AtomStatistics")
         return statistics_by_atom
 
-    single_hook = getattr(adapter, "statistics_for_bound", None)
-    if not callable(single_hook):
+    if hook_name != "statistics_for_bound" or not callable(hook):
         raise CoRIntegrationError("adapter does not provide statistics_for_bound")
     statistics_by_atom = {
-        atom_key: single_hook(
+        atom_key: hook(
             atom,
             binding_rows=binding_rows,
             binding_variables=binding_variables,
@@ -244,6 +247,43 @@ def _bound_statistics_for_atoms(
     if any(not isinstance(stats, AtomStatistics) for stats in statistics_by_atom.values()):
         raise CoRIntegrationError("statistics_for_bound values must be AtomStatistics")
     return statistics_by_atom
+
+
+def _preferred_bound_statistics_hook(
+    adapter: QueryAdapter,
+    names: Sequence[str] = (
+        "statistics_for_bound_candidates",
+        "statistics_for_bound_many",
+        "statistics_for_bound",
+    ),
+) -> tuple[str | None, object | None]:
+    """Choose the most specifically implemented statistics hook.
+
+    A subclass can inherit the production SPARQL batch hook while providing
+    its own fixture or backend-specific single/batch estimator. Prefer the
+    hook defined closest to the concrete adapter; ties favor the richer batch
+    interface. This keeps inherited defaults from shadowing explicit adapter
+    behavior.
+    """
+    instance_methods = getattr(adapter, "__dict__", {})
+    method_mro = type(adapter).__mro__
+    choices: list[tuple[int, int, str, object]] = []
+    for priority, name in enumerate(names):
+        hook = getattr(adapter, name, None)
+        if not callable(hook):
+            continue
+        if name in instance_methods:
+            owner_depth = -1
+        else:
+            owner_depth = next(
+                (index for index, owner in enumerate(method_mro) if name in owner.__dict__),
+                len(method_mro),
+            )
+        choices.append((owner_depth, priority, name, hook))
+    if not choices:
+        return None, None
+    _, _, name, hook = min(choices)
+    return name, hook
 
 
 def _input_binding_variable_names(
@@ -294,8 +334,8 @@ def _bound_statistics_for_candidates(
 
     statistics_by_atom: dict[str, AtomStatistics] = {}
     binding_variables_by_atom: dict[str, tuple[str, ...]] = {}
-    candidate_batch_hook = getattr(adapter, "statistics_for_bound_candidates", None)
-    if callable(candidate_batch_hook):
+    hook_name, candidate_batch_hook = _preferred_bound_statistics_hook(adapter)
+    if hook_name == "statistics_for_bound_candidates":
         atoms_by_key = {relation_atom_key(atom): atom for atom in atoms}
         result = candidate_batch_hook(
             tuple(atoms_by_key.values()),
@@ -642,9 +682,12 @@ def execute_cor_constraints(
     bound_statistics_by_atom: dict[str, AtomStatistics] = {}
     statistics_for = getattr(adapter, "statistics_for", None)
     hint_source = "none"
-    statistics_for_bound = getattr(adapter, "statistics_for_bound", None)
-    statistics_for_bound_many = getattr(adapter, "statistics_for_bound_many", None)
-    statistics_for_bound_candidates = getattr(adapter, "statistics_for_bound_candidates", None)
+    statistics_hook_name, _ = _preferred_bound_statistics_hook(adapter)
+    statistics_for_bound_candidates = (
+        getattr(adapter, "statistics_for_bound_candidates", None)
+        if statistics_hook_name == "statistics_for_bound_candidates"
+        else None
+    )
     bound_statistics_used = False
     bound_statistics_skipped = False
     if use_bound_statistics and checked_constraints:
@@ -652,20 +695,9 @@ def execute_cor_constraints(
         if observed_path_result is None or observed_path_result.state != CompletenessState.COMPLETE:
             bound_statistics_skipped = True
         else:
-            if not any(callable(hook) for hook in (
-                statistics_for_bound,
-                statistics_for_bound_many,
-                statistics_for_bound_candidates,
-            )):
+            if statistics_hook_name is None:
                 raise CoRIntegrationError("adapter does not provide statistics_for_bound")
-            hint_method = (
-                "statistics_for_bound_candidates"
-                if callable(statistics_for_bound_candidates)
-                else "statistics_for_bound_many"
-                if callable(statistics_for_bound_many)
-                else "statistics_for_bound"
-            )
-            hint_source = f"{type(adapter).__name__}.{hint_method}"
+            hint_source = f"{type(adapter).__name__}.{statistics_hook_name}"
             binding_rows = tuple(row.bindings for row in observed_path_result.rows)
             candidate_atoms = _flatten_atoms(planning_plan.root)
             bound_statistics_by_atom, _ = _bound_statistics_for_candidates(
@@ -896,11 +928,7 @@ def execute_cor_constraints(
     plan_event = _decision_event(decision, planning_plan, hint_source=hint_source)
     if iterative_replan_used:
         adaptive_statistics_method = (
-            "statistics_for_bound_candidates"
-            if callable(statistics_for_bound_candidates)
-            else "statistics_for_bound_many"
-            if callable(statistics_for_bound_many)
-            else "statistics_for_bound"
+            statistics_hook_name or "statistics_for_bound"
         )
         plan_event.update(
             adaptive_replan_source=f"{type(adapter).__name__}.{adaptive_statistics_method}",

@@ -14,7 +14,8 @@ import re
 from typing import Any, Protocol
 
 from .bindings import BindingValue, CompletenessState, QueryResponse, ValueKind
-from .plan import Direction, RelationAtom, Variable
+from .memory_adapter import AtomStatistics
+from .plan import Direction, RelationAtom, Variable, relation_atom_key
 
 
 class SparqlBackend(Protocol):
@@ -39,7 +40,9 @@ DEFAULT_PREFIXES: Mapping[str, str] = {
 }
 DEFAULT_MAX_VALUES_ROWS = 256
 DEFAULT_MAX_VALUES_CHUNKS = 1
+DEFAULT_MAX_STATISTICS_QUERIES_PER_BATCH = 16
 MAX_VALUES_CHUNKS = 16
+_XSD_INTEGER = "http://www.w3.org/2001/XMLSchema#integer"
 
 _PREFIX_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_-]*\Z")
 _LOCAL_NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*\Z")
@@ -64,6 +67,16 @@ class SparqlDispatchDenied(RuntimeError):
             raise ValueError("dispatch denial reason must be a non-empty string of at most 256 characters")
         self.reason = reason.strip()
         super().__init__(self.reason)
+
+
+class SparqlStatisticsUnavailable(RuntimeError):
+    """A bounded count request could not provide a complete typed estimate."""
+
+    def __init__(self, failure_code: str) -> None:
+        if not isinstance(failure_code, str) or not re.fullmatch(r"[A-Z0-9_]{1,64}", failure_code):
+            raise ValueError("statistics failure code must be a short uppercase identifier")
+        self.failure_code = failure_code
+        super().__init__(failure_code)
 
 
 def _validate_iri(value: str) -> str:
@@ -100,6 +113,7 @@ class RelationalSparqlAdapter:
         row_limit: int = 1000,
         max_values_rows: int = DEFAULT_MAX_VALUES_ROWS,
         max_values_chunks: int = DEFAULT_MAX_VALUES_CHUNKS,
+        max_statistics_queries_per_batch: int = DEFAULT_MAX_STATISTICS_QUERIES_PER_BATCH,
         query_executor: QueryExecutor | None = None,
         prefixes: Mapping[str, str] | None = None,
     ) -> None:
@@ -117,6 +131,12 @@ class RelationalSparqlAdapter:
             or not 1 <= max_values_chunks <= MAX_VALUES_CHUNKS
         ):
             raise ValueError(f"max_values_chunks must be between 1 and {MAX_VALUES_CHUNKS}")
+        if (
+            not isinstance(max_statistics_queries_per_batch, int)
+            or isinstance(max_statistics_queries_per_batch, bool)
+            or max_statistics_queries_per_batch < 0
+        ):
+            raise ValueError("max_statistics_queries_per_batch must be a non-negative integer")
         if backend is None:
             raise TypeError("backend is required")
 
@@ -124,12 +144,14 @@ class RelationalSparqlAdapter:
         self.row_limit = row_limit
         self.max_values_rows = max_values_rows
         self.max_values_chunks = max_values_chunks
+        self.max_statistics_queries_per_batch = max_statistics_queries_per_batch
         self.execution_source = (
             "injected_sparql_json_transport"
             if query_executor is not None
             else "kg_backend.execute_sparql_with_meta"
         )
         self.calls: list[dict[str, str]] = []
+        self.statistics_calls: list[dict[str, str]] = []
         self.prefixes = dict(DEFAULT_PREFIXES)
         if prefixes is not None:
             self.prefixes.update(prefixes)
@@ -227,6 +249,65 @@ class RelationalSparqlAdapter:
         """Run one unbound atom and map completeness evidence conservatively."""
         return self._query(atom, query_id=query_id)
 
+    def render_count_query(
+        self,
+        atom: RelationAtom,
+        *,
+        binding_rows: Sequence[Mapping[str, BindingValue]],
+        binding_variables: Sequence[str],
+    ) -> str:
+        """Render a bounded exact count of distinct atom rows matching typed VALUES."""
+        if not isinstance(atom, RelationAtom):
+            raise TypeError("atom must be a RelationAtom")
+        variables, normalized = self._normalize_binding_rows(
+            atom,
+            binding_rows,
+            binding_variables,
+        )
+        if not normalized:
+            raise SparqlRenderingError("empty statistics bindings must be short-circuited without a query")
+        projection = sorted({
+            term.name
+            for term in (atom.left, atom.right)
+            if isinstance(term, Variable)
+        })
+        if not projection:
+            raise SparqlRenderingError("a count query requires at least one projected variable")
+        rows_text = "\n".join(
+            "      (" + " ".join(self._render_term(row[name]) for name in variables) + ")"
+            for row in normalized
+        )
+        values_text = " ".join(f"?{name}" for name in variables)
+        physical_subject, physical_object = (
+            (atom.left, atom.right)
+            if atom.direction == Direction.FORWARD
+            else (atom.right, atom.left)
+        )
+        if isinstance(physical_subject, BindingValue) and physical_subject.kind != ValueKind.URI:
+            raise SparqlRenderingError("an RDF triple subject cannot be a literal")
+        if isinstance(physical_subject, Variable) and physical_subject.expected_kind == ValueKind.LITERAL:
+            raise SparqlRenderingError("a triple subject variable cannot require a literal")
+        prefix_lines = "\n".join(
+            f"PREFIX {name}: <{iri}>" for name, iri in sorted(self.prefixes.items())
+        )
+        relation = self._render_relation(atom.relation_id)
+        subject = self._render_term(physical_subject)
+        object_value = self._render_term(physical_object)
+        projection_text = " ".join(f"?{name}" for name in projection)
+        return (
+            f"{prefix_lines}\n"
+            "SELECT (COUNT(*) AS ?__count)\n"
+            "WHERE {\n"
+            "  {\n"
+            f"    SELECT DISTINCT {projection_text}\n"
+            "    WHERE {\n"
+            f"      VALUES ({values_text}) {{\n{rows_text}\n      }}\n"
+            f"      {subject} {relation} {object_value} .\n"
+            "    }\n"
+            "  }\n"
+            "}"
+        )
+
     def query_bound(
         self,
         atom: RelationAtom,
@@ -271,6 +352,224 @@ class RelationalSparqlAdapter:
             binding_rows=normalized_rows,
             binding_variables=normalized_variables,
         )
+
+    @property
+    def statistics_query_count(self) -> int:
+        """Number of count requests that reached the injected transport."""
+        return sum(call.get("transport_executed") == "true" for call in self.statistics_calls)
+
+    def statistics_for_bound_candidates(
+        self,
+        atoms: Sequence[RelationAtom],
+        *,
+        binding_rows: Sequence[Mapping[str, BindingValue]],
+        binding_variables_by_atom: Mapping[str, Sequence[str]],
+    ) -> dict[str, AtomStatistics]:
+        """Count distinct matching atom rows with bounded SPARQL COUNT queries.
+
+        Each candidate uses its own shared-variable signature. Large VALUES sets
+        are split only within the configured chunk bound; disjoint normalized
+        chunks are counted and summed. A count is returned only when every
+        response is an explicit complete typed integer. Any unavailable count
+        raises ``SparqlStatisticsUnavailable`` instead of inventing an estimate.
+        """
+        checked_atoms = tuple(atoms)
+        if any(not isinstance(atom, RelationAtom) for atom in checked_atoms):
+            raise TypeError("statistics candidates must contain RelationAtom values")
+        if not isinstance(binding_variables_by_atom, Mapping):
+            raise TypeError("binding_variables_by_atom must be a mapping")
+        atoms_by_key = {relation_atom_key(atom): atom for atom in checked_atoms}
+        if len(atoms_by_key) != len(checked_atoms):
+            raise ValueError("statistics candidates must have unique relation atoms")
+        if set(binding_variables_by_atom) != set(atoms_by_key):
+            raise ValueError("binding_variables_by_atom must cover exactly the statistics candidates")
+        if not checked_atoms:
+            return {}
+        if not isinstance(binding_rows, Sequence) or isinstance(binding_rows, (str, bytes, bytearray)):
+            raise TypeError("binding_rows must be a sequence of typed mappings")
+
+        prepared: list[tuple[str, RelationAtom, tuple[str, ...], tuple[dict[str, BindingValue], ...]]] = []
+        planned_query_count = 0
+        maximum_input_rows = self.max_values_rows * self.max_values_chunks
+        for atom_key, atom in atoms_by_key.items():
+            raw_variables = binding_variables_by_atom[atom_key]
+            if not isinstance(raw_variables, Sequence) or isinstance(raw_variables, (str, bytes, bytearray)):
+                raise TypeError("each statistics binding signature must be a sequence of names")
+            variables = tuple(sorted(raw_variables))
+            if not variables:
+                raise ValueError("bound statistics require at least one shared variable per candidate")
+            projected_rows: list[dict[str, BindingValue]] = []
+            for index, row in enumerate(binding_rows):
+                if not isinstance(row, Mapping) or any(name not in row for name in variables):
+                    raise ValueError(f"binding row {index} does not satisfy the candidate signature")
+                projected_rows.append({name: row[name] for name in variables})
+            normalized_variables, normalized_rows = self._normalize_binding_rows(
+                atom,
+                projected_rows,
+                variables,
+            )
+            if len(normalized_rows) > maximum_input_rows:
+                self._record_statistics_preflight_failure(
+                    failure_code="STATISTICS_VALUES_LIMIT_EXCEEDED",
+                    relation_id=atom.relation_id,
+                    input_row_count=len(normalized_rows),
+                )
+                raise SparqlStatisticsUnavailable("STATISTICS_VALUES_LIMIT_EXCEEDED")
+            batch_count = (
+                (len(normalized_rows) + self.max_values_rows - 1) // self.max_values_rows
+                if normalized_rows
+                else 0
+            )
+            planned_query_count += batch_count
+            prepared.append((atom_key, atom, normalized_variables, normalized_rows))
+
+        if planned_query_count > self.max_statistics_queries_per_batch:
+            self._record_statistics_preflight_failure(
+                failure_code="STATISTICS_QUERY_LIMIT_EXCEEDED",
+                relation_id="*",
+                input_row_count=sum(len(rows) for _, _, _, rows in prepared),
+            )
+            raise SparqlStatisticsUnavailable("STATISTICS_QUERY_LIMIT_EXCEEDED")
+
+        result: dict[str, AtomStatistics] = {}
+        for atom_key, atom, variables, rows in prepared:
+            if not rows:
+                result[atom_key] = AtomStatistics(row_count=0, distinct_values_by_variable={})
+                continue
+            total_count = 0
+            batches = (
+                rows[offset : offset + self.max_values_rows]
+                for offset in range(0, len(rows), self.max_values_rows)
+            )
+            for batch_index, batch in enumerate(batches, start=1):
+                total_count += self._query_statistics_count(
+                    atom,
+                    binding_rows=batch,
+                    binding_variables=variables,
+                    batch_index=batch_index,
+                )
+            result[atom_key] = AtomStatistics(
+                row_count=total_count,
+                distinct_values_by_variable={},
+            )
+        return result
+
+    def _query_statistics_count(
+        self,
+        atom: RelationAtom,
+        *,
+        binding_rows: Sequence[Mapping[str, BindingValue]],
+        binding_variables: Sequence[str],
+        batch_index: int,
+    ) -> int:
+        query_id = f"statistics-{len(self.statistics_calls) + 1:06d}-{relation_atom_key(atom)[:12]}-{batch_index:03d}"
+        call = {
+            "query_id": query_id,
+            "relation_id": atom.relation_id,
+            "direction": atom.direction.value,
+            "binding_variables": ",".join(binding_variables),
+            "input_row_count": str(len(binding_rows)),
+            "transport_executed": "false",
+            "dispatch_outcome": "not_dispatched",
+        }
+        try:
+            query = self.render_count_query(
+                atom,
+                binding_rows=binding_rows,
+                binding_variables=binding_variables,
+            )
+        except Exception as exc:
+            call["failure_code"] = self._failure_code(exc)
+            call["dispatch_outcome"] = "render_failed"
+            self.statistics_calls.append(call)
+            raise SparqlStatisticsUnavailable(call["failure_code"]) from exc
+
+        query_sha256 = hashlib.sha256(query.encode("utf-8")).hexdigest()
+        call["query_sha256"] = query_sha256
+        self.statistics_calls.append(call)
+        call["transport_executed"] = "true"
+        call["dispatch_outcome"] = "transport_invoked"
+        try:
+            metadata = self._query_executor(query)
+        except SparqlDispatchDenied as exc:
+            call["transport_executed"] = "false"
+            call["dispatch_outcome"] = "denied_before_dispatch"
+            call["dispatch_denial_reason"] = exc.reason
+            call["failure_code"] = "REQUEST_BUDGET_DENIED"
+            raise SparqlStatisticsUnavailable("REQUEST_BUDGET_DENIED") from exc
+        except TimeoutError as exc:
+            call["failure_code"] = "TIMEOUT"
+            raise SparqlStatisticsUnavailable("TIMEOUT") from exc
+        except Exception as exc:
+            call["failure_code"] = self._failure_code(exc)
+            raise SparqlStatisticsUnavailable(call["failure_code"]) from exc
+
+        if metadata is None or not isinstance(metadata, Mapping):
+            call["failure_code"] = "MISSING_METADATA" if metadata is None else "MALFORMED_RESPONSE"
+            call["dispatch_outcome"] = "response_rejected"
+            raise SparqlStatisticsUnavailable(call["failure_code"])
+        status = str(metadata.get("status", "unknown")).strip().lower()
+        timed_out = metadata.get("timed_out", False) is True or status in {"timeout", "timed_out"}
+        if timed_out:
+            call["failure_code"] = "TIMEOUT"
+            call["dispatch_outcome"] = "response_rejected"
+            raise SparqlStatisticsUnavailable("TIMEOUT")
+        if status not in {"ok", "success", "complete"}:
+            call["failure_code"] = self._status_code(status, False)
+            call["dispatch_outcome"] = "response_rejected"
+            raise SparqlStatisticsUnavailable(call["failure_code"])
+        raw_rows = metadata.get("rows")
+        if not isinstance(raw_rows, Sequence) or isinstance(raw_rows, (str, bytes, bytearray)):
+            call["failure_code"] = "MISSING_ROWS"
+            call["dispatch_outcome"] = "response_rejected"
+            raise SparqlStatisticsUnavailable("MISSING_ROWS")
+        call["response_row_count"] = str(len(raw_rows))
+        if len(raw_rows) != 1 or not isinstance(raw_rows[0], Mapping):
+            call["failure_code"] = "MALFORMED_COUNT_RESULT"
+            call["dispatch_outcome"] = "response_rejected"
+            raise SparqlStatisticsUnavailable("MALFORMED_COUNT_RESULT")
+        raw_count = raw_rows[0].get("__count")
+        if not isinstance(raw_count, Mapping):
+            call["failure_code"] = "MISSING_COUNT_BINDING"
+            call["dispatch_outcome"] = "response_rejected"
+            raise SparqlStatisticsUnavailable("MISSING_COUNT_BINDING")
+        lexical_count = raw_count.get("value")
+        datatype = raw_count.get("datatype")
+        value_type = raw_count.get("type")
+        if (
+            value_type not in {"literal", "typed-literal"}
+            or datatype != _XSD_INTEGER
+            or not isinstance(lexical_count, str)
+            or re.fullmatch(r"\+?[0-9]+", lexical_count) is None
+        ):
+            call["failure_code"] = "MALFORMED_COUNT_BINDING"
+            call["dispatch_outcome"] = "response_rejected"
+            raise SparqlStatisticsUnavailable("MALFORMED_COUNT_BINDING")
+        try:
+            count = int(lexical_count)
+        except ValueError as exc:
+            call["failure_code"] = "MALFORMED_COUNT_BINDING"
+            call["dispatch_outcome"] = "response_rejected"
+            raise SparqlStatisticsUnavailable(call["failure_code"]) from exc
+        call["reported_count"] = str(count)
+        call["dispatch_outcome"] = "response_complete"
+        return count
+
+    def _record_statistics_preflight_failure(
+        self,
+        *,
+        failure_code: str,
+        relation_id: str,
+        input_row_count: int,
+    ) -> None:
+        self.statistics_calls.append({
+            "query_id": f"statistics-preflight-{len(self.statistics_calls) + 1:06d}",
+            "relation_id": relation_id,
+            "input_row_count": str(input_row_count),
+            "transport_executed": "false",
+            "dispatch_outcome": "denied_before_dispatch",
+            "failure_code": failure_code,
+        })
 
     def _query_bound_in_batches(
         self,

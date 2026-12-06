@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
+import hashlib
 import json
 import random
 import re
@@ -23,8 +24,8 @@ from diagnostics.offline_cor_integration import (
 from integrations.cor_relational import CoRRelationalExecution
 from relational.bindings import BindingValue, ValueKind
 from relational.memory_adapter import AtomStatistics, InMemoryGraphAdapter, Triple
-from relational.plan import Direction, RelationAtom, Variable, relation_atom_key
-from relational.sparql_adapter import RelationalSparqlAdapter
+from relational.plan import RelationAtom, Variable, relation_atom_key
+from relational.sparql_adapter import RelationalSparqlAdapter, SparqlDispatchDenied
 
 
 DATASET_SCOPE = "synthetic_only; no CWQ, Fresh50, gold labels, or holdouts"
@@ -37,6 +38,7 @@ REPLICATES_PER_SIZE = 2
 EXPECTED_TERMINAL_RELATIONS = ("rel.a", "rel.b", "rel.c", "rel.d")
 EXPECTED_LINEAGE_RELATIONS = tuple(sorted((PATH_RELATION, *EXPECTED_TERMINAL_RELATIONS)))
 _VALUES_ROWS = re.compile(r"\bVALUES\s+\([^)]*\)\s*\{(.*?)\}", re.DOTALL)
+_COUNT_QUERY = re.compile(r"SELECT\s+\(COUNT\(\*\)\s+AS\s+\?__count\)", re.IGNORECASE)
 
 
 def _answer_id(index: int) -> str:
@@ -91,34 +93,69 @@ def _build_fixture(overlap_size: int, seed: int) -> tuple[tuple[Triple, ...], tu
 
 
 class _MeasuredMockTransport:
-    """Count bytes and SPARQL JSON rows around the deterministic local transport."""
+    """Separate data-query and COUNT-query costs around the local transport."""
 
-    def __init__(self, triples: tuple[Triple, ...]) -> None:
+    def __init__(self, triples: tuple[Triple, ...], *, max_requests: int = 12) -> None:
         self.transport = _SyntheticSparqlJsonTransport(triples)
+        self.max_requests = max_requests
+        self.attempts: list[dict[str, object]] = []
         self.query_bytes = 0
-        self.values_input_rows: list[int] = []
-        self.returned_rows: list[int] = []
+        self.query_counts_by_kind: Counter[str] = Counter()
+        self.query_bytes_by_kind: Counter[str] = Counter()
+        self.values_input_rows_by_kind: Counter[str] = Counter()
+        self.returned_rows_by_kind: Counter[str] = Counter()
+        self.data_returned_rows: list[int] = []
 
     @property
     def queries(self) -> list[str]:
         return self.transport.queries
 
     def __call__(self, query: str) -> Mapping[str, object]:
-        self.query_bytes += len(query.encode("utf-8"))
+        kind = "statistics" if _COUNT_QUERY.search(query) else "data"
+        attempt = {
+            "service": "sparql",
+            "request_id": f"mock-sparql-{len(self.attempts) + 1:06d}",
+            "attempt_no": 1,
+            "kind": kind,
+            "query_sha256": hashlib.sha256(query.encode("utf-8")).hexdigest(),
+            "reservation_made": False,
+            "outcome": "requested",
+            "failure_reason": None,
+        }
+        self.attempts.append(attempt)
+        dispatched = self.query_counts_by_kind["data"] + self.query_counts_by_kind["statistics"]
+        if dispatched >= self.max_requests:
+            attempt["outcome"] = "denied_before_dispatch"
+            attempt["failure_reason"] = "mock_request_cap_reached"
+            raise SparqlDispatchDenied("mock SPARQL request cap reached")
+        query_bytes = len(query.encode("utf-8"))
+        attempt["reservation_made"] = True
+        self.query_counts_by_kind[kind] += 1
+        self.query_bytes += query_bytes
+        self.query_bytes_by_kind[kind] += query_bytes
         values_match = _VALUES_ROWS.search(query)
-        self.values_input_rows.append(
+        self.values_input_rows_by_kind[kind] += (
             len(re.findall(r"\([^()]*\)", values_match.group(1)))
             if values_match is not None
             else 0
         )
-        response = self.transport(query)
+        try:
+            response = self.transport(query)
+        except Exception as exc:
+            attempt["outcome"] = "failed"
+            attempt["failure_reason"] = type(exc).__name__
+            raise
+        attempt["outcome"] = "completed"
         raw_rows = response.get("rows", ())
-        self.returned_rows.append(len(raw_rows) if isinstance(raw_rows, list) else 0)
+        returned_count = len(raw_rows) if isinstance(raw_rows, list) else 0
+        self.returned_rows_by_kind[kind] += returned_count
+        if kind == "data":
+            self.data_returned_rows.append(returned_count)
         return response
 
 
 class _MockProductionSparqlAdapter(RelationalSparqlAdapter):
-    """Production SPARQL renderer/parser with a local graph statistics oracle."""
+    """Production adapter with mock-only neutral and incorrect estimate controls."""
 
     def __init__(
         self,
@@ -130,26 +167,13 @@ class _MockProductionSparqlAdapter(RelationalSparqlAdapter):
         self.statistics_graph = InMemoryGraphAdapter(triples)
         self.statistics_policy = statistics_policy
         self.statistics_passes = 0
-        self.statistics_triple_visits = 0
-        self.statistics_atom_predicate_checks = 0
+        self.statistics_control_overrides = 0
         self.statistics_elapsed_ns = 0
         self.statistics_signatures: list[dict[str, list[str]]] = []
         backend = _SyntheticSparqlBackend(
             snapshot_sha256=self.statistics_graph.snapshot_sha256
         )
         super().__init__(backend, query_executor=transport, row_limit=1000)
-
-    @staticmethod
-    def _bind(term, value: BindingValue, row: dict[str, BindingValue]) -> bool:
-        if isinstance(term, BindingValue):
-            return term.identity_key == value.identity_key
-        if term.expected_kind is not None and term.expected_kind != value.kind:
-            return False
-        previous = row.get(term.name)
-        if previous is not None and previous.identity_key != value.identity_key:
-            return False
-        row[term.name] = value
-        return True
 
     def statistics_for_bound_candidates(
         self,
@@ -158,7 +182,7 @@ class _MockProductionSparqlAdapter(RelationalSparqlAdapter):
         binding_rows: Sequence[Mapping[str, BindingValue]],
         binding_variables_by_atom: Mapping[str, Sequence[str]],
     ) -> dict[str, AtomStatistics]:
-        """Compute candidate counts in one fixture scan, honoring each signature."""
+        """Use SPARQL COUNT for exact runs and local controls for biased estimates."""
         started_ns = perf_counter_ns()
         self.statistics_passes += 1
         checked_atoms = tuple(atoms)
@@ -171,81 +195,38 @@ class _MockProductionSparqlAdapter(RelationalSparqlAdapter):
             keys[key].relation_id: list(names)
             for key, names in names_by_key.items()
         })
-        eligible_bindings = {
-            key: {
-                tuple(row[name].identity_key for name in names)
-                for row in binding_rows
-                if all(name in row for name in names)
-            }
-            for key, names in names_by_key.items()
-        }
-        row_counts = {key: 0 for key in keys}
-        distinct_values: dict[str, dict[str, set[BindingValue]]] = {
-            key: {} for key in keys
-        }
-        frequencies: dict[str, dict[str, Counter[BindingValue]]] = {
-            key: {} for key in keys
-        }
-        self.statistics_triple_visits += len(self.statistics_graph.triples)
-        for triple in self.statistics_graph.triples:
-            for atom_key, atom in keys.items():
-                self.statistics_atom_predicate_checks += 1
-                if triple.relation_id != atom.relation_id:
-                    continue
-                left, right = (
-                    (triple.subject, triple.object)
-                    if atom.direction == Direction.FORWARD
-                    else (triple.object, triple.subject)
-                )
-                row: dict[str, BindingValue] = {}
-                if not (self._bind(atom.left, left, row) and self._bind(atom.right, right, row)):
-                    continue
-                names = names_by_key[atom_key]
-                input_key = tuple(row[name].identity_key for name in names)
-                if input_key not in eligible_bindings[atom_key]:
-                    continue
-                row_counts[atom_key] += 1
-                for name, value in row.items():
-                    distinct_values[atom_key].setdefault(name, set()).add(value)
-                    frequencies[atom_key].setdefault(name, Counter())[value] += 1
-
-        result: dict[str, AtomStatistics] = {}
-        for atom_key, atom in keys.items():
-            row_count = row_counts[atom_key]
-            distinct = {
-                name: len(values)
-                for name, values in distinct_values[atom_key].items()
-            }
-            value_frequencies = {
-                name: dict(counts)
-                for name, counts in frequencies[atom_key].items()
-                if len(counts) <= 64
-            }
-            if self.statistics_policy is not None and self.statistics_passes > 1:
-                if self.statistics_policy == "neutral":
+        try:
+            if self.statistics_passes > 1 and self.statistics_policy == "neutral":
+                self.statistics_control_overrides += 1
+                estimates: dict[str, AtomStatistics] = {}
+                for atom_key, atom in keys.items():
                     distinct = {
                         term.name: 7
                         for term in (atom.left, atom.right)
                         if isinstance(term, Variable)
                     }
-                    result[atom_key] = AtomStatistics(
+                    estimates[atom_key] = AtomStatistics(
                         row_count=7,
                         distinct_values_by_variable=distinct,
                     )
-                    continue
-                if self.statistics_policy == "incorrect" and atom.relation_id == "rel.d":
-                    result[atom_key] = AtomStatistics(
-                        row_count=1,
-                        distinct_values_by_variable={"answer": 1},
-                    )
-                    continue
-            result[atom_key] = AtomStatistics(
-                row_count=row_count,
-                distinct_values_by_variable=distinct,
-                value_frequencies_by_variable=value_frequencies,
+                return estimates
+            estimates = super().statistics_for_bound_candidates(
+                checked_atoms,
+                binding_rows=binding_rows,
+                binding_variables_by_atom=binding_variables_by_atom,
             )
-        self.statistics_elapsed_ns += perf_counter_ns() - started_ns
-        return result
+            if self.statistics_passes > 1 and self.statistics_policy == "incorrect":
+                estimates = dict(estimates)
+                for atom_key, atom in keys.items():
+                    if atom.relation_id == "rel.d":
+                        estimates[atom_key] = AtomStatistics(
+                            row_count=1,
+                            distinct_values_by_variable={"answer": 1},
+                        )
+                        self.statistics_control_overrides += 1
+            return estimates
+        finally:
+            self.statistics_elapsed_ns += perf_counter_ns() - started_ns
 
 
 def _lineage_signature(
@@ -325,8 +306,46 @@ def _run_case(
     trace_errors = [item.trace.validate() for item in agent.executions]
     if any(trace_errors):
         raise AssertionError(f"mock SPARQL execution trace validation failed: {trace_errors!r}")
-    if len(adapter.calls) != 5 or len(transport.queries) != 5:
-        raise AssertionError("expected one path query and four terminal SPARQL queries")
+    traced_attempts = [
+        event
+        for item in agent.executions
+        for event in item.trace.events
+        if event["event_type"] == "request_attempt"
+    ]
+    if sorted(event["query_sha256"] for event in traced_attempts) != sorted(
+        attempt["query_sha256"] for attempt in transport.attempts
+    ):
+        raise AssertionError("CoR request traces do not account for every mock SPARQL query")
+    if sum(
+        event["sparql_attempts"]
+        for item in agent.executions
+        for event in item.trace.events
+        if event["event_type"] == "operational_accounting"
+    ) != len(transport.queries):
+        raise AssertionError("CoR usage accounting differs from mock transport dispatches")
+    expected_statistics_queries = {
+        "baseline": 0,
+        "exact": 7,
+        "neutral": 4,
+        "incorrect": 7,
+    }[strategy]
+    if len(adapter.calls) != 5 or transport.query_counts_by_kind["data"] != 5:
+        raise AssertionError("expected one path query and four terminal data queries")
+    if adapter.statistics_query_count != expected_statistics_queries:
+        raise AssertionError(
+            f"{strategy} should issue {expected_statistics_queries} count queries, "
+            f"got {adapter.statistics_query_count}"
+        )
+    if transport.query_counts_by_kind["statistics"] != adapter.statistics_query_count:
+        raise AssertionError("adapter count-query accounting differs from transport dispatches")
+    if len(transport.queries) != len(adapter.calls) + adapter.statistics_query_count:
+        raise AssertionError("mock transport request count does not match adapter call accounting")
+    if len(transport.attempts) != len(transport.queries) or any(
+        attempt.get("outcome") != "completed" for attempt in transport.attempts
+    ):
+        raise AssertionError("a mock SPARQL request failed, was denied, or lost its attempt record")
+    if len(transport.queries) > transport.max_requests:
+        raise AssertionError("mock SPARQL request cap was exceeded")
     if _OfflineLLM.calls != 0:
         raise AssertionError("offline robustness sweep unexpectedly called the model")
     if agent.execution_query_counts != [1, 4]:
@@ -388,16 +407,41 @@ def _run_case(
         "join_output_rows": merge_rows,
         "adapter_query_calls": len(adapter.calls),
         "transport_query_calls": len(transport.queries),
-        "transport_returned_rows": sum(transport.returned_rows),
+        "transport_data_query_calls": transport.query_counts_by_kind["data"],
+        "transport_statistics_query_calls": adapter.statistics_query_count,
+        "transport_query_call_cap": transport.max_requests,
+        "transport_attempts": [
+            dict(attempt)
+            for attempt in transport.attempts
+        ],
+        "trace_request_attempt_count": len(traced_attempts),
+        "transport_returned_rows": transport.returned_rows_by_kind["data"],
+        "transport_statistics_result_rows": transport.returned_rows_by_kind["statistics"],
+        "transport_total_returned_rows": sum(transport.returned_rows_by_kind.values()),
         "transport_returned_rows_by_query": [
             {"relation_id": call["relation_id"], "rows": count}
-            for call, count in zip(adapter.calls, transport.returned_rows)
+            for call, count in zip(adapter.calls, transport.data_returned_rows)
         ],
-        "transport_values_input_rows": sum(transport.values_input_rows),
+        "transport_values_input_rows": transport.values_input_rows_by_kind["data"],
+        "transport_statistics_values_input_rows": transport.values_input_rows_by_kind["statistics"],
         "transport_query_bytes": transport.query_bytes,
+        "transport_data_query_bytes": transport.query_bytes_by_kind["data"],
+        "transport_statistics_query_bytes": transport.query_bytes_by_kind["statistics"],
         "statistics_batches": adapter.statistics_passes,
-        "statistics_triple_visits": adapter.statistics_triple_visits,
-        "statistics_atom_predicate_checks": adapter.statistics_atom_predicate_checks,
+        "statistics_control_overrides": adapter.statistics_control_overrides,
+        "statistics_count_calls": [
+            {
+                "relation_id": call["relation_id"],
+                "binding_variables": call["binding_variables"],
+                "input_row_count": int(call["input_row_count"]),
+                "reported_count": int(call["reported_count"]),
+                "query_sha256": call["query_sha256"],
+            }
+            for call in adapter.statistics_calls
+            if call.get("transport_executed") == "true"
+        ],
+        "mock_evaluator_triple_visits": transport.transport.triple_visits,
+        "mock_evaluator_predicate_checks": transport.transport.predicate_checks,
         "statistics_elapsed_ms": adapter.statistics_elapsed_ns / 1_000_000,
         "heterogeneous_feedback_signatures_seen": heterogeneous_feedback,
         "lineage_query_relation_map_complete": all(
@@ -448,19 +492,32 @@ def run_robustness_sweep() -> dict[str, object]:
             "median_transport_returned_rows": median(item["transport_returned_rows"] for item in items),
             "mean_values_input_rows": sum(item["transport_values_input_rows"] for item in items) / len(items),
             "mean_transport_query_bytes": sum(item["transport_query_bytes"] for item in items) / len(items),
+            "mean_data_query_bytes": sum(item["transport_data_query_bytes"] for item in items) / len(items),
+            "mean_statistics_query_bytes": sum(
+                item["transport_statistics_query_bytes"] for item in items
+            ) / len(items),
+            "mean_data_query_calls": sum(item["transport_data_query_calls"] for item in items) / len(items),
+            "mean_statistics_query_calls": sum(
+                item["transport_statistics_query_calls"] for item in items
+            ) / len(items),
+            "query_calls_min_max": [
+                min(item["transport_query_calls"] for item in items),
+                max(item["transport_query_calls"] for item in items),
+            ],
             "mean_statistics_batches": sum(item["statistics_batches"] for item in items) / len(items),
-            "mean_statistics_triple_visits": sum(item["statistics_triple_visits"] for item in items) / len(items),
-            "mean_statistics_atom_predicate_checks": sum(
-                item["statistics_atom_predicate_checks"] for item in items
+            "mean_statistics_control_overrides": sum(
+                item["statistics_control_overrides"] for item in items
+            ) / len(items),
+            "mean_mock_evaluator_triple_visits": sum(
+                item["mock_evaluator_triple_visits"] for item in items
+            ) / len(items),
+            "mean_mock_evaluator_predicate_checks": sum(
+                item["mock_evaluator_predicate_checks"] for item in items
             ) / len(items),
             "mean_statistics_elapsed_ms": sum(item["statistics_elapsed_ms"] for item in items) / len(items),
             "median_end_to_end_elapsed_ms": median(item["end_to_end_elapsed_ms"] for item in items),
             "mean_end_to_end_elapsed_ms": sum(item["end_to_end_elapsed_ms"] for item in items) / len(items),
             "mean_final_binding_count": sum(len(item["answer_organization_bindings"]) for item in items) / len(items),
-            "query_calls_min_max": [
-                min(item["transport_query_calls"] for item in items),
-                max(item["transport_query_calls"] for item in items),
-            ],
             "all_provenance_valid": all(item["provenance_valid"] for item in items),
             "all_heterogeneous_feedback_signatures_seen": all(
                 item["heterogeneous_feedback_signatures_seen"]
@@ -469,7 +526,7 @@ def run_robustness_sweep() -> dict[str, object]:
         }
 
     return {
-        "schema": "cor-mock-sparql-robustness-sweep.v1",
+        "schema": "cor-mock-sparql-robustness-sweep.v2",
         "dataset_scope": DATASET_SCOPE,
         "fixture_design": {
             "overlap_sizes": list(OVERLAP_SIZES),
@@ -483,6 +540,8 @@ def run_robustness_sweep() -> dict[str, object]:
             "post_rel_a_exact_cardinalities": {"rel.b": "overlap_size", "rel.c": 7, "rel.d": 8},
             "incorrect_estimate": {"relation_id": "rel.d", "reported_rows": 1, "actual_bound_rows": 8},
             "feedback_cap": 1,
+            "mock_total_request_cap": 12,
+            "statistics_query_cap_per_batch": 16,
             "mock_transport": "RelationalSparqlAdapter + injected local SPARQL JSON evaluator",
             "external_requests": {"model": 0, "sparql": 0, "graph": 0},
         },
@@ -491,6 +550,7 @@ def run_robustness_sweep() -> dict[str, object]:
             "same_typed_answer_organization_bindings": True,
             "same_provenance_relations_and_source_counts": True,
             "all_complete_traces_validate": True,
+            "all_mock_queries_have_trace_attempts": True,
             "all_terminal_rows_keep_path_and_four_constraint_sources": True,
         },
         "fixtures": [
@@ -503,11 +563,18 @@ def run_robustness_sweep() -> dict[str, object]:
                         "join_output_rows": scenario["join_output_rows"],
                         "terminal_binding_count": len(scenario["answer_organization_bindings"]),
                         "transport_returned_rows": scenario["transport_returned_rows"],
+                        "transport_statistics_result_rows": scenario["transport_statistics_result_rows"],
                         "transport_values_input_rows": scenario["transport_values_input_rows"],
+                        "transport_statistics_values_input_rows": scenario["transport_statistics_values_input_rows"],
                         "transport_query_bytes": scenario["transport_query_bytes"],
+                        "transport_data_query_bytes": scenario["transport_data_query_bytes"],
+                        "transport_statistics_query_bytes": scenario["transport_statistics_query_bytes"],
+                        "transport_data_query_calls": scenario["transport_data_query_calls"],
+                        "transport_statistics_query_calls": scenario["transport_statistics_query_calls"],
                         "statistics_batches": scenario["statistics_batches"],
-                        "statistics_triple_visits": scenario["statistics_triple_visits"],
-                        "statistics_atom_predicate_checks": scenario["statistics_atom_predicate_checks"],
+                        "statistics_control_overrides": scenario["statistics_control_overrides"],
+                        "statistics_count_calls": scenario["statistics_count_calls"],
+                        "mock_evaluator_triple_visits": scenario["mock_evaluator_triple_visits"],
                         "end_to_end_elapsed_ms": scenario["end_to_end_elapsed_ms"],
                     }
                     for strategy, scenario in by_fixture[fixture].items()
@@ -516,11 +583,12 @@ def run_robustness_sweep() -> dict[str, object]:
             for fixture in sorted(by_fixture)
         ],
         "limitations": [
-            "The graph, query transport, and statistics oracle are synthetic and entirely local.",
+            "The graph and SPARQL JSON transport are synthetic and entirely local. Exact estimates use the production adapter's rendered COUNT and typed VALUES path; neutral and incorrect feedback values are local controls.",
             "Returned-row counts and query bytes describe mock SPARQL JSON exchanges; they are not Freebase latency, billing, or remote scan costs.",
             "Neutral and incorrect estimates are controlled perturbations, not estimates of real KG statistics error rates.",
             "This sweep demonstrates executor/planner invariance and architecture behavior only; it is not a CWQ accuracy or benchmark-gain result.",
-            "The local statistics oracle is intentionally separate from RelationalSparqlAdapter's production query transport; live adapter statistics are not implemented.",
+            "The mock evaluator scans its local triples for each request; its visit count does not estimate remote store work.",
+            "The bounded SPARQL count API requires explicit complete typed integer responses and does not establish a stable remote graph snapshot across multiple queries.",
         ],
     }
 

@@ -6,8 +6,12 @@ import unittest
 
 from relational.bindings import BindingValue, CompletenessState, ValueKind
 from relational.executor import RelationalExecutor
-from relational.plan import And, Direction, RelationAtom, RelationalPlan, Variable
-from relational.sparql_adapter import RelationalSparqlAdapter
+from relational.plan import And, Direction, RelationAtom, RelationalPlan, Variable, relation_atom_key
+from relational.sparql_adapter import (
+    RelationalSparqlAdapter,
+    SparqlDispatchDenied,
+    SparqlStatisticsUnavailable,
+)
 
 
 FREEBASE_NS = "http://rdf.freebase.com/ns/"
@@ -485,6 +489,157 @@ class RelationalSparqlAdapterTests(unittest.TestCase):
         self.assertEqual(undeclared.state, CompletenessState.FAILED)
         self.assertEqual(wrong_kind.state, CompletenessState.FAILED)
         self.assertEqual(transport.queries, [])
+
+    def test_bound_statistics_uses_typed_heterogeneous_values_and_counts_requests(self):
+        transport = QueueTransport(
+            {"status": "ok", "rows": [{"__count": literal_binding("2", datatype=XSD_INTEGER)}]},
+            {"status": "success", "rows": [{"__count": literal_binding("1", datatype=XSD_INTEGER)}]},
+        )
+        adapter = RelationalSparqlAdapter(self.backend, query_executor=transport)
+        score_atom = RelationAtom(
+            Variable("answer", ValueKind.URI),
+            "people.person.score",
+            Variable("score", ValueKind.LITERAL),
+        )
+        flag_atom = RelationAtom(
+            Variable("answer", ValueKind.URI),
+            "people.person.flag",
+            BindingValue.uri("m.yes"),
+        )
+        rows = (
+            {
+                "answer": BindingValue.uri("m.a"),
+                "score": BindingValue.literal("7", datatype=XSD_INTEGER),
+            },
+            {
+                "answer": BindingValue.uri("m.b"),
+                "score": BindingValue.literal("8", datatype=XSD_INTEGER),
+            },
+        )
+
+        result = adapter.statistics_for_bound_candidates(
+            (score_atom, flag_atom),
+            binding_rows=rows,
+            binding_variables_by_atom={
+                relation_atom_key(score_atom): ("answer", "score"),
+                relation_atom_key(flag_atom): ("answer",),
+            },
+        )
+
+        self.assertEqual(result[relation_atom_key(score_atom)].row_count, 2)
+        self.assertEqual(result[relation_atom_key(flag_atom)].row_count, 1)
+        self.assertIn("SELECT (COUNT(*) AS ?__count)", transport.queries[0])
+        self.assertIn("SELECT DISTINCT ?answer ?score", transport.queries[0])
+        self.assertIn("VALUES (?answer ?score)", transport.queries[0])
+        self.assertIn('(ns:m.a "7"^^<http://www.w3.org/2001/XMLSchema#integer>)', transport.queries[0])
+        self.assertIn("VALUES (?answer)", transport.queries[1])
+        self.assertEqual(adapter.statistics_query_count, 2)
+        self.assertEqual(len(adapter.statistics_calls), 2)
+        self.assertEqual(adapter.calls, [])
+
+    def test_bound_statistics_chunks_within_limits_and_sums_complete_counts(self):
+        transport = QueueTransport(
+            {"status": "ok", "rows": [{"__count": literal_binding("2", datatype=XSD_INTEGER)}]},
+            {"status": "ok", "rows": [{"__count": literal_binding("3", datatype=XSD_INTEGER)}]},
+        )
+        adapter = RelationalSparqlAdapter(
+            self.backend,
+            query_executor=transport,
+            max_values_rows=1,
+            max_values_chunks=2,
+            max_statistics_queries_per_batch=2,
+        )
+        atom = RelationAtom(
+            Variable("answer", ValueKind.URI),
+            "people.person.flag",
+            BindingValue.uri("m.yes"),
+        )
+        result = adapter.statistics_for_bound_candidates(
+            (atom,),
+            binding_rows=({"answer": BindingValue.uri("m.a")}, {"answer": BindingValue.uri("m.b")}),
+            binding_variables_by_atom={relation_atom_key(atom): ("answer",)},
+        )
+
+        self.assertEqual(result[relation_atom_key(atom)].row_count, 5)
+        self.assertEqual(len(transport.queries), 2)
+        self.assertTrue(all(query.count("VALUES") == 1 for query in transport.queries))
+        self.assertEqual(adapter.statistics_query_count, 2)
+
+    def test_statistics_query_cap_and_empty_inputs_do_not_dispatch(self):
+        transport = QueueTransport()
+        adapter = RelationalSparqlAdapter(
+            self.backend,
+            query_executor=transport,
+            max_statistics_queries_per_batch=1,
+        )
+        first = RelationAtom(Variable("answer"), "people.person.flag", BindingValue.uri("m.yes"))
+        second = RelationAtom(Variable("answer"), "people.person.profession", BindingValue.uri("m.actor"))
+        rows = ({"answer": BindingValue.uri("m.a")},)
+
+        with self.assertRaisesRegex(SparqlStatisticsUnavailable, "STATISTICS_QUERY_LIMIT_EXCEEDED"):
+            adapter.statistics_for_bound_candidates(
+                (first, second),
+                binding_rows=rows,
+                binding_variables_by_atom={
+                    relation_atom_key(first): ("answer",),
+                    relation_atom_key(second): ("answer",),
+                },
+            )
+        self.assertEqual(transport.queries, [])
+        self.assertEqual(adapter.statistics_query_count, 0)
+        self.assertEqual(adapter.statistics_calls[-1]["failure_code"], "STATISTICS_QUERY_LIMIT_EXCEEDED")
+
+        empty = adapter.statistics_for_bound_candidates(
+            (first,),
+            binding_rows=(),
+            binding_variables_by_atom={relation_atom_key(first): ("answer",)},
+        )
+        self.assertEqual(empty[relation_atom_key(first)].row_count, 0)
+        self.assertEqual(transport.queries, [])
+
+    def test_incomplete_or_malformed_count_response_never_becomes_an_estimate(self):
+        atom = RelationAtom(Variable("answer", ValueKind.URI), "people.person.flag", BindingValue.uri("m.yes"))
+        count_args = {
+            "atoms": (atom,),
+            "binding_rows": ({"answer": BindingValue.uri("m.a")},),
+            "binding_variables_by_atom": {relation_atom_key(atom): ("answer",)},
+        }
+        cases = (
+            ({"status": "partial", "rows": [{"__count": literal_binding("1", datatype=XSD_INTEGER)}]}, "PARTIAL_RESPONSE"),
+            ({"status": "ok", "rows": [{"__count": literal_binding("1", datatype=XSD_STRING)}]}, "MALFORMED_COUNT_BINDING"),
+        )
+        for response, expected_code in cases:
+            with self.subTest(expected_code=expected_code):
+                transport = QueueTransport(response)
+                adapter = RelationalSparqlAdapter(self.backend, query_executor=transport)
+                with self.assertRaisesRegex(SparqlStatisticsUnavailable, expected_code):
+                    adapter.statistics_for_bound_candidates(**count_args)
+                self.assertEqual(adapter.statistics_calls[-1]["failure_code"], expected_code)
+                self.assertEqual(adapter.statistics_calls[-1]["dispatch_outcome"], "response_rejected")
+                self.assertEqual(adapter.statistics_query_count, 1)
+
+    def test_count_dispatch_denial_never_returns_an_estimate(self):
+        class DeniedTransport:
+            def __call__(self, query):
+                raise SparqlDispatchDenied("statistics request budget exhausted")
+
+        atom = RelationAtom(
+            Variable("answer", ValueKind.URI),
+            "people.person.flag",
+            BindingValue.uri("m.yes"),
+        )
+        adapter = RelationalSparqlAdapter(self.backend, query_executor=DeniedTransport())
+
+        with self.assertRaisesRegex(SparqlStatisticsUnavailable, "REQUEST_BUDGET_DENIED"):
+            adapter.statistics_for_bound_candidates(
+                (atom,),
+                binding_rows=({"answer": BindingValue.uri("m.a")},),
+                binding_variables_by_atom={relation_atom_key(atom): ("answer",)},
+            )
+
+        self.assertEqual(adapter.statistics_query_count, 0)
+        self.assertEqual(adapter.statistics_calls[-1]["transport_executed"], "false")
+        self.assertEqual(adapter.statistics_calls[-1]["dispatch_outcome"], "denied_before_dispatch")
 
 
 if __name__ == "__main__":

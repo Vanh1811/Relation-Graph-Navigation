@@ -38,12 +38,12 @@
       <a href="./cor-relational-integration.html">Back to CoR integration</a>
       <p class="eyebrow">Synthetic offline experiment</p>
       <h1>Shared-variable planning through mocked SPARQL</h1>
-      <p class="lede">The real CoR answer loop and typed SPARQL adapter ran across 12 fixed-seed graphs, four estimator policies, and four terminal constraints. All 48 runs completed with the same typed answers and five-source provenance per binding.</p>
+      <p class="lede">The real CoR answer loop ran across 12 fixed-seed graphs and four estimator policies. Exact feedback uses the adapter's typed VALUES and COUNT query path. All 48 runs preserved typed answers and five-source provenance per binding, and every mock request appears in a validated trace.</p>
       <span class="badge">0 model, Freebase, endpoint, or live SPARQL requests</span>
 
       <div class="grid" aria-label="Experiment summary">
         <div class="card"><strong>48</strong><span>end-to-end CoR runs</span></div>
-        <div class="card"><strong>5</strong><span>mock transport calls per run</span></div>
+        <div class="card"><strong>5–12</strong><span>mock transport calls per run</span></div>
         <div class="card"><strong>12/12</strong><span>fixture pairs with answer and lineage parity</span></div>
         <div class="card"><strong>1</strong><span>bounded feedback pass after the first join</span></div>
       </div>
@@ -52,27 +52,28 @@
         <h2>Execution and estimator work</h2>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Policy</th><th>Mock JSON rows</th><th>VALUES rows</th><th>Query bytes</th><th>Estimator work</th><th>Median local time</th></tr></thead>
+            <thead><tr><th>Policy</th><th>Mean data rows</th><th>COUNT calls</th><th>Total calls</th><th>Mock triple visits</th><th>COUNT bytes</th><th>Total query bytes</th><th>Median local time</th></tr></thead>
             <tbody>
-              <tr><td>No feedback</td><td>55.17</td><td>51.08</td><td>2,891.75</td><td>None</td><td>22.95 ms</td></tr>
-              <tr><td>Exact shared bindings</td><td>53.50<br><small>−3.0%</small></td><td>49.42</td><td>2,836.75</td><td>2 passes; 346 triple visits; 1,211 checks</td><td>24.69 ms</td></tr>
-              <tr><td>Neutral, all estimates = 7</td><td>55.17</td><td>51.08</td><td>2,891.75</td><td>2 passes; 346 triple visits; 1,211 checks</td><td>25.03 ms</td></tr>
-              <tr><td>Wrong estimate: <code>rel.d=1</code>, actual 8</td><td>56.92<br><small>+3.2%</small></td><td>52.83</td><td>2,878.50</td><td>2 passes; 346 triple visits; 1,211 checks</td><td>25.18 ms</td></tr>
+              <tr><td>No feedback</td><td>55.17</td><td>0</td><td>5</td><td>865</td><td>0</td><td>2,891.75</td><td>26.98 ms</td></tr>
+              <tr><td>Exact shared bindings</td><td>53.50<br><small>−3.0%</small></td><td>7</td><td>12</td><td>2,076</td><td>6,228</td><td>9,064.75</td><td>33.70 ms</td></tr>
+              <tr><td>Neutral, estimates = 7</td><td>55.17</td><td>4</td><td>9</td><td>1,557</td><td>4,197</td><td>7,088.75</td><td>31.59 ms</td></tr>
+              <tr><td>Wrong estimate: <code>rel.d=1</code>, COUNT result 8</td><td>56.92<br><small>+3.2%</small></td><td>7</td><td>12</td><td>2,076</td><td>6,228</td><td>9,106.50</td><td>32.75 ms</td></tr>
             </tbody>
           </table>
         </div>
-        <p>Each fixture varied the exact `(answer, organization)` overlap from 3 to 9. The final `rel.d` predicate shares only `answer`, so the batched estimator received heterogeneous variable signatures for the remaining candidates.</p>
+        <p>Data rows exclude one-row COUNT responses. Exact COUNT results use typed VALUES and preserve different signatures: <code>(answer, organization)</code> for <code>rel.b</code> and <code>rel.c</code>, and only <code>answer</code> for <code>rel.d</code>. The mock transport cap is 12 total requests per run.</p>
       </section>
 
       <section>
         <h2>What the sweep shows</h2>
         <ul>
-          <li>Exact feedback reordered the second join for overlaps of 3–6 and reduced mock response rows by 1.67 per run on average.</li>
-          <li>Neutral estimates retained the baseline order and row count.</li>
-          <li>The wrong low estimate moved <code>rel.d</code> earlier and produced an eight-row join before later filters.</li>
-          <li>All strategies preserved the same answer/organization bindings and source rows from the path plus all four constraints.</li>
+          <li>Exact feedback reduced data rows by 1.67 per run on average, but required seven extra COUNT requests.</li>
+          <li>Exact feedback raised mean total query bytes from 2,891.75 to 9,064.75, about 3.1 times the baseline, and mock triple visits from 865 to 2,076 per run.</li>
+          <li>Neutral estimates retained the baseline order and data-row count while issuing four initial COUNT requests.</li>
+          <li>The wrong low estimate moved <code>rel.d</code> earlier and raised mean data rows to 56.92.</li>
+          <li>All strategies preserved the same typed answer/organization bindings, five source rows, and request traces.</li>
         </ul>
-        <p class="caution"><strong>Limit:</strong> the measured 3% row reduction is small and synthetic. The local median was 1.74 ms slower with exact feedback in this single pass. These figures are not Freebase latency, billing, remote scan cost, CWQ accuracy, or a benchmark gain.</p>
+        <p class="caution"><strong>Limit:</strong> the 3% row reduction is small and synthetic. This sweep's exact-feedback median was 6.72 ms higher locally, and timing is noisy. Mock triple visits measure local evaluator work, not remote scans. Keep feedback opt-in; the next experiment should reduce count-query round trips. These figures are not Freebase latency, billing, remote scan cost, CWQ accuracy, or a benchmark gain.</p>
       </section>
 
       <section>
