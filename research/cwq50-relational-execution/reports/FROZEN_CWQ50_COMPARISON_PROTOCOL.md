@@ -16,8 +16,13 @@ Does the typed relational executor preserve or improve complete-answer quality w
 
 ## Paired conditions
 
-1. **Control:** pinned CoR version using its existing answer path and query behavior.
-2. **Treatment:** the same CoR model, prompts, relation discovery, candidate path, topic entity, and typed plan input, with terminal constraints executed through the typed relational executor and configured adapter.
+1. **Reference:** pinned CoR version using its existing answer path and query behavior.
+2. **Relational control:** the same gold-free topic, candidate path, and typed terminal plan executed through the relational executor with per-atom terminal queries.
+3. **Relational treatment:** the same typed plan and path seed executed through the same adapter with opt-in terminal conjunction pushdown.
+
+The primary architecture comparison is the paired relational control/treatment. Freeze each generated typed plan once, then replay that identical plan in both arms. The pinned CoR reference is a separate compatibility baseline; do not attribute a reference-versus-relational difference to query fusion because plan compilation and execution also differ.
+
+Conjunction pushdown changes physical dispatch, not logical constraints. On complete runs, typed answer bindings, multiplicity, and per-atom provenance must match between the relational control and treatment. The benchmark can reveal a difference in scored predictions only when an arm fails, times out, or is stopped by a predeclared execution budget; do not frame it as improved reasoning. Record complete-run answer quality separately from completeness and operational outcomes. The offline two-request cap is a synthetic demonstration only and does not set a live CWQ request budget.
 
 The executor currently receives caller-supplied `RelationAtom` constraints. A shared, gold-free plan-generation procedure must be pinned before a paired cohort run; otherwise the treatment would change both plan generation and execution and could not isolate the executor. Record the generated plan for both conditions without including gold or evaluator output in generation input.
 

@@ -304,6 +304,47 @@ class CoRRelationalIntegrationTests(unittest.TestCase):
             "consistent",
         )
 
+    def test_opt_in_terminal_conjunction_preserves_answer_and_per_atom_provenance(self):
+        create_connection, socket_connect = _network_forbidden()
+        with create_connection, socket_connect:
+            ordinary = build_mock_sparql_cor_run(run_id="mock-terminal-ordinary")
+            fused = build_mock_sparql_cor_run(
+                conjunction_pushdown=True,
+                run_id="mock-terminal-conjunction",
+            )
+
+        path_bindings = lambda result: [
+            tuple((name, value.identity_key) for name, value in sorted(row.bindings.items()))
+            for row in result.path_result.rows
+        ]
+        self.assertEqual(
+            path_bindings(ordinary.execution),
+            path_bindings(fused.execution),
+        )
+        self.assertEqual(
+            ordinary.execution.constrained_result.emitted_ids,
+            fused.execution.constrained_result.emitted_ids,
+        )
+        self.assertEqual(fused.execution.constrained_result.emitted_ids, ("m.alice",))
+        self.assertEqual(ordinary.agent.execution_query_counts, [1, 2])
+        self.assertEqual(fused.agent.execution_query_counts, [1, 1])
+        self.assertEqual(len(ordinary.adapter.calls), 3)
+        self.assertEqual(len(fused.adapter.calls), 2)
+        self.assertEqual(fused.adapter.calls[-1]["direction"], "conjunction")
+        fused_row = fused.execution.constrained_result.rows[0]
+        self.assertEqual(len(fused_row.source_query_ids), 2)
+        self.assertEqual(len(fused_row.source_row_ids), 3)
+        query_event = next(
+            event for event in fused.execution.trace.events
+            if event["event_type"] == "query_completed"
+        )
+        self.assertEqual(
+            {relation["relation_id"] for relation in query_event["relation_ids"]},
+            {"rel.nationality", "rel.profession"},
+        )
+        self.assertEqual(len(query_event["atom_provenance_by_row"][0]["atom_sources"]), 2)
+        self.assertEqual(fused.execution.trace.validate(), [])
+
     def test_mock_sparql_seed_without_snapshot_token_fails_closed_before_terminal_queries(self):
         create_connection, socket_connect = _network_forbidden()
         with create_connection, socket_connect:

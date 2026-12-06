@@ -44,6 +44,9 @@ DEFAULT_MAX_STATISTICS_QUERIES_PER_BATCH = 16
 DEFAULT_MAX_STATISTICS_BRANCHES_PER_QUERY = 16
 DEFAULT_MAX_STATISTICS_VALUES_ROWS_PER_QUERY = 1024
 DEFAULT_MAX_STATISTICS_QUERY_BYTES = 262144
+DEFAULT_MAX_CONJUNCTION_ATOMS = 16
+DEFAULT_MAX_CONJUNCTION_INPUT_ROWS = 1024
+DEFAULT_MAX_CONJUNCTION_QUERY_BYTES = 262144
 MAX_VALUES_CHUNKS = 16
 _XSD_INTEGER = "http://www.w3.org/2001/XMLSchema#integer"
 
@@ -121,6 +124,9 @@ class RelationalSparqlAdapter:
         max_statistics_branches_per_query: int = DEFAULT_MAX_STATISTICS_BRANCHES_PER_QUERY,
         max_statistics_values_rows_per_query: int = DEFAULT_MAX_STATISTICS_VALUES_ROWS_PER_QUERY,
         max_statistics_query_bytes: int = DEFAULT_MAX_STATISTICS_QUERY_BYTES,
+        max_conjunction_atoms: int = DEFAULT_MAX_CONJUNCTION_ATOMS,
+        max_conjunction_input_rows: int = DEFAULT_MAX_CONJUNCTION_INPUT_ROWS,
+        max_conjunction_query_bytes: int = DEFAULT_MAX_CONJUNCTION_QUERY_BYTES,
         query_executor: QueryExecutor | None = None,
         prefixes: Mapping[str, str] | None = None,
     ) -> None:
@@ -164,6 +170,24 @@ class RelationalSparqlAdapter:
             or max_statistics_query_bytes < 1
         ):
             raise ValueError("max_statistics_query_bytes must be a positive integer")
+        if (
+            not isinstance(max_conjunction_atoms, int)
+            or isinstance(max_conjunction_atoms, bool)
+            or max_conjunction_atoms < 1
+        ):
+            raise ValueError("max_conjunction_atoms must be a positive integer")
+        if (
+            not isinstance(max_conjunction_input_rows, int)
+            or isinstance(max_conjunction_input_rows, bool)
+            or max_conjunction_input_rows < 1
+        ):
+            raise ValueError("max_conjunction_input_rows must be a positive integer")
+        if (
+            not isinstance(max_conjunction_query_bytes, int)
+            or isinstance(max_conjunction_query_bytes, bool)
+            or max_conjunction_query_bytes < 1
+        ):
+            raise ValueError("max_conjunction_query_bytes must be a positive integer")
         if backend is None:
             raise TypeError("backend is required")
 
@@ -176,6 +200,9 @@ class RelationalSparqlAdapter:
         self.max_statistics_branches_per_query = max_statistics_branches_per_query
         self.max_statistics_values_rows_per_query = max_statistics_values_rows_per_query
         self.max_statistics_query_bytes = max_statistics_query_bytes
+        self.max_conjunction_atoms = max_conjunction_atoms
+        self.max_conjunction_input_rows = max_conjunction_input_rows
+        self.max_conjunction_query_bytes = max_conjunction_query_bytes
         self.execution_source = (
             "injected_sparql_json_transport"
             if query_executor is not None
@@ -279,6 +306,269 @@ class RelationalSparqlAdapter:
     def query(self, atom: RelationAtom, *, query_id: str) -> QueryResponse:
         """Run one unbound atom and map completeness evidence conservatively."""
         return self._query(atom, query_id=query_id)
+
+    def render_conjunction_query(
+        self,
+        atoms: Sequence[RelationAtom],
+        *,
+        binding_rows: Sequence[Mapping[str, BindingValue]] | None = None,
+        binding_variables: Sequence[str] = (),
+    ) -> str:
+        """Render a bounded conjunctive BGP with an optional typed VALUES seed."""
+        checked_atoms = tuple(atoms)
+        if not checked_atoms or any(not isinstance(atom, RelationAtom) for atom in checked_atoms):
+            raise SparqlRenderingError("conjunction must contain RelationAtom values")
+        if len(checked_atoms) > self.max_conjunction_atoms:
+            raise SparqlRenderingError("CONJUNCTION_ATOM_LIMIT_EXCEEDED")
+
+        variables_by_name: dict[str, Variable] = {}
+        for atom in checked_atoms:
+            for term in (atom.left, atom.right):
+                if not isinstance(term, Variable):
+                    continue
+                prior = variables_by_name.get(term.name)
+                if (
+                    prior is not None
+                    and prior.expected_kind is not None
+                    and term.expected_kind is not None
+                    and prior.expected_kind != term.expected_kind
+                ):
+                    raise SparqlRenderingError("conjunction variable has conflicting RDF kinds")
+                if prior is None or (prior.expected_kind is None and term.expected_kind is not None):
+                    variables_by_name[term.name] = term
+
+        variables = tuple(sorted(variables_by_name))
+        values_clause = ""
+        if binding_rows is None:
+            if binding_variables:
+                raise SparqlRenderingError("binding variables require binding rows")
+        else:
+            normalized_variables, normalized_rows = self._normalize_conjunction_binding_rows(
+                checked_atoms,
+                binding_rows,
+                binding_variables,
+            )
+            if not normalized_rows:
+                raise SparqlRenderingError("empty conjunction bindings must be short-circuited")
+            if len(normalized_rows) > self.max_conjunction_input_rows:
+                raise SparqlRenderingError("CONJUNCTION_VALUES_LIMIT_EXCEEDED")
+            rows_text = "\n".join(
+                "    (" + " ".join(self._render_term(row[name]) for name in normalized_variables) + ")"
+                for row in normalized_rows
+            )
+            variables_text = " ".join(f"?{name}" for name in normalized_variables)
+            values_clause = f"  VALUES ({variables_text}) {{\n{rows_text}\n  }}\n"
+
+        patterns: list[str] = []
+        for atom in checked_atoms:
+            physical_subject, physical_object = (
+                (atom.left, atom.right)
+                if atom.direction == Direction.FORWARD
+                else (atom.right, atom.left)
+            )
+            if isinstance(physical_subject, BindingValue) and physical_subject.kind != ValueKind.URI:
+                raise SparqlRenderingError("an RDF triple subject cannot be a literal")
+            if isinstance(physical_subject, Variable) and physical_subject.expected_kind == ValueKind.LITERAL:
+                raise SparqlRenderingError("a triple subject variable cannot require a literal")
+            patterns.append(
+                "  "
+                + self._render_term(physical_subject)
+                + " "
+                + self._render_relation(atom.relation_id)
+                + " "
+                + self._render_term(physical_object)
+                + " ."
+            )
+
+        prefix_lines = "\n".join(
+            f"PREFIX {name}: <{iri}>" for name, iri in sorted(self.prefixes.items())
+        )
+        projection = " ".join(f"?{name}" for name in variables) or "(1 AS ?__match)"
+        ordering = "" if not variables else "\nORDER BY " + " ".join(f"?{name}" for name in variables)
+        query = (
+            f"{prefix_lines}\n"
+            f"SELECT DISTINCT {projection}\n"
+            "WHERE {\n"
+            f"{values_clause}"
+            + "\n".join(patterns)
+            + "\n}"
+            + ordering
+            + f"\nLIMIT {self.row_limit + 1}"
+        )
+        if len(query.encode("utf-8")) > self.max_conjunction_query_bytes:
+            raise SparqlRenderingError("CONJUNCTION_QUERY_BYTES_LIMIT_EXCEEDED")
+        return query
+
+    def query_conjunction(
+        self,
+        atoms: Sequence[RelationAtom],
+        *,
+        query_id: str,
+        binding_rows: Sequence[Mapping[str, BindingValue]] | None = None,
+        binding_variables: Sequence[str] = (),
+    ) -> QueryResponse:
+        """Execute one bounded conjunction and preserve typed, complete rows."""
+        checked_atoms = tuple(atoms)
+        if not isinstance(query_id, str) or not query_id.strip():
+            raise ValueError("query_id must be non-empty")
+        if not checked_atoms or any(not isinstance(atom, RelationAtom) for atom in checked_atoms):
+            raise TypeError("conjunction candidates must contain RelationAtom values")
+        call: dict[str, str] = {
+            "query_id": query_id,
+            "relation_id": "*",
+            "relation_ids": json.dumps(
+                [
+                    {
+                        "atom_key": relation_atom_key(atom),
+                        "relation_id": atom.relation_id,
+                        "direction": atom.direction.value,
+                    }
+                    for atom in checked_atoms
+                ],
+                sort_keys=True,
+                separators=(",", ":"),
+            ),
+            "direction": "conjunction",
+            "atom_count": str(len(checked_atoms)),
+            "transport_executed": "false",
+            "dispatch_outcome": "not_dispatched",
+        }
+        self.calls.append(call)
+        try:
+            normalized_rows: tuple[dict[str, BindingValue], ...] | None = None
+            normalized_variables: tuple[str, ...] = ()
+            if binding_rows is not None:
+                normalized_variables, normalized_rows = self._normalize_conjunction_binding_rows(
+                    checked_atoms,
+                    binding_rows,
+                    binding_variables,
+                )
+                call["binding_variables"] = ",".join(normalized_variables)
+                call["binding_row_count"] = str(len(normalized_rows))
+                if not normalized_rows:
+                    call["dispatch_outcome"] = "empty_input_short_circuit"
+                    return QueryResponse(
+                        rows=(),
+                        state=CompletenessState.COMPLETE,
+                        reported_row_count=0,
+                        row_limit=self.row_limit,
+                    )
+            query = self.render_conjunction_query(
+                checked_atoms,
+                binding_rows=normalized_rows,
+                binding_variables=normalized_variables,
+            )
+            call["query_bytes"] = str(len(query.encode("utf-8")))
+            call["query_sha256"] = hashlib.sha256(query.encode("utf-8")).hexdigest()
+        except Exception as exc:
+            message_code = str(exc)
+            failure_code = (
+                message_code
+                if isinstance(exc, SparqlRenderingError)
+                and re.fullmatch(r"[A-Z0-9_]{1,64}", message_code)
+                else self._failure_code(exc)
+            )
+            call["failure_code"] = failure_code
+            call["dispatch_outcome"] = "denied_before_dispatch"
+            return QueryResponse(
+                state=CompletenessState.FAILED,
+                failure_code=failure_code,
+                dispatch_evidence={
+                    "outcome": "denied_before_dispatch",
+                    "failure_code": failure_code,
+                },
+            )
+
+        call["input_row_count"] = str(len(normalized_rows) if normalized_rows is not None else 0)
+        call["transport_executed"] = "true"
+        call["dispatch_outcome"] = "transport_invoked"
+        try:
+            metadata = self._query_executor(query)
+        except SparqlDispatchDenied as exc:
+            call["transport_executed"] = "false"
+            call["dispatch_outcome"] = "denied_before_dispatch"
+            call["dispatch_denial_reason"] = exc.reason
+            return QueryResponse(
+                state=CompletenessState.FAILED,
+                failure_code="REQUEST_BUDGET_DENIED",
+                dispatch_evidence={
+                    "outcome": "denied_before_dispatch",
+                    "reason": exc.reason,
+                    "query_sha256": call["query_sha256"],
+                },
+            )
+        except TimeoutError:
+            call["failure_code"] = "TIMEOUT"
+            return QueryResponse(state=CompletenessState.TIMEOUT, failure_code="TIMEOUT")
+        except Exception as exc:
+            failure_code = self._failure_code(exc)
+            call["failure_code"] = failure_code
+            return QueryResponse(state=CompletenessState.FAILED, failure_code=failure_code)
+
+        if metadata is None:
+            call["dispatch_outcome"] = "response_rejected"
+            return QueryResponse(state=CompletenessState.MISSING)
+        if not isinstance(metadata, Mapping):
+            call["failure_code"] = "MALFORMED_RESPONSE"
+            call["dispatch_outcome"] = "response_rejected"
+            return QueryResponse(state=CompletenessState.FAILED, failure_code="MALFORMED_RESPONSE")
+        status = str(metadata.get("status", "unknown")).strip().lower()
+        timed_out = metadata.get("timed_out", False) is True or status in {"timeout", "timed_out"}
+        raw_rows = metadata.get("rows")
+        if raw_rows is None and timed_out:
+            call["dispatch_outcome"] = "response_rejected"
+            call["failure_code"] = "TIMEOUT"
+            return QueryResponse(state=CompletenessState.TIMEOUT, failure_code="TIMEOUT")
+        if raw_rows is None and status in {"error", "failed", "failure"}:
+            call["dispatch_outcome"] = "response_rejected"
+            call["failure_code"] = "BACKEND_ERROR"
+            return QueryResponse(state=CompletenessState.FAILED, failure_code="BACKEND_ERROR")
+        if not isinstance(raw_rows, Sequence) or isinstance(raw_rows, (str, bytes, bytearray)):
+            call["dispatch_outcome"] = "response_rejected"
+            call["failure_code"] = "MISSING_ROWS"
+            return QueryResponse(state=CompletenessState.FAILED, failure_code="MISSING_ROWS")
+
+        call["response_row_count"] = str(len(raw_rows))
+        try:
+            parsed = self._parse_conjunction_rows(checked_atoms, raw_rows[: self.row_limit + 1])
+        except Exception as exc:
+            failure_code = self._failure_code(exc)
+            call["failure_code"] = failure_code
+            call["dispatch_outcome"] = "response_rejected"
+            return QueryResponse(state=CompletenessState.FAILED, failure_code=failure_code)
+        unique_rows = self._unique_rows(parsed)
+        if timed_out:
+            state = CompletenessState.TIMEOUT
+        elif status in {"ok", "success", "complete"}:
+            state = CompletenessState.COMPLETE
+        elif status in {"partial", "incomplete"}:
+            state = CompletenessState.PARTIAL
+        elif status in {"error", "failed", "failure"}:
+            state = CompletenessState.FAILED
+        else:
+            state = CompletenessState.UNKNOWN
+        if state == CompletenessState.COMPLETE and len(raw_rows) > self.row_limit:
+            state = CompletenessState.TRUNCATED
+        captured = unique_rows[: self.row_limit]
+        reported_count = len(raw_rows) if state == CompletenessState.TRUNCATED else len(unique_rows)
+        call["dispatch_outcome"] = "response_complete" if state == CompletenessState.COMPLETE else "response_rejected"
+        if state not in {CompletenessState.COMPLETE, CompletenessState.TRUNCATED}:
+            call["failure_code"] = self._status_code(status, timed_out)
+        return QueryResponse(
+            rows=tuple(captured),
+            state=state,
+            reported_row_count=reported_count,
+            row_limit=self.row_limit,
+            failure_code=(
+                None
+                if state in {CompletenessState.COMPLETE, CompletenessState.TRUNCATED}
+                else self._status_code(status, timed_out)
+            ),
+            dispatch_evidence={
+                "outcome": call["dispatch_outcome"],
+                "query_sha256": call["query_sha256"],
+            },
+        )
 
     def render_count_query(
         self,
@@ -1151,6 +1441,74 @@ class RelationalSparqlAdapter:
 
         return variables, tuple(unique[key] for key in sorted(unique, key=stable_key))
 
+    def _normalize_conjunction_binding_rows(
+        self,
+        atoms: Sequence[RelationAtom],
+        binding_rows: Sequence[Mapping[str, BindingValue]],
+        binding_variables: Sequence[str],
+    ) -> tuple[tuple[str, ...], tuple[dict[str, BindingValue], ...]]:
+        if not isinstance(binding_rows, Sequence) or isinstance(binding_rows, (str, bytes, bytearray)):
+            raise SparqlRenderingError("binding_rows must be a sequence of typed rows")
+        if not isinstance(binding_variables, Sequence) or isinstance(
+            binding_variables, (str, bytes, bytearray)
+        ):
+            raise SparqlRenderingError("binding_variables must be a sequence of variable names")
+        if any(not isinstance(name, str) for name in binding_variables):
+            raise SparqlRenderingError("VALUES variable names must be strings")
+        variables = tuple(sorted(binding_variables))
+        if not variables or any(
+            not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", name)
+            for name in variables
+        ) or len(set(variables)) != len(variables):
+            raise SparqlRenderingError("VALUES needs unique, valid bound variable names")
+
+        variables_by_name: dict[str, Variable] = {}
+        for atom in atoms:
+            for term in (atom.left, atom.right):
+                if not isinstance(term, Variable):
+                    continue
+                prior = variables_by_name.get(term.name)
+                if (
+                    prior is not None
+                    and prior.expected_kind is not None
+                    and term.expected_kind is not None
+                    and prior.expected_kind != term.expected_kind
+                ):
+                    raise SparqlRenderingError("conjunction variable has conflicting RDF kinds")
+                if prior is None or (prior.expected_kind is None and term.expected_kind is not None):
+                    variables_by_name[term.name] = term
+        if not set(variables) <= set(variables_by_name):
+            raise SparqlRenderingError("VALUES may bind only variables in the conjunction")
+
+        unique: dict[
+            tuple[tuple[str, tuple[str, str, str | None, str | None]], ...],
+            dict[str, BindingValue],
+        ] = {}
+        for index, raw_row in enumerate(binding_rows):
+            if not isinstance(raw_row, Mapping) or set(raw_row) != set(variables):
+                raise SparqlRenderingError(f"VALUES row {index} does not match its variable schema")
+            row: dict[str, BindingValue] = {}
+            for name in variables:
+                value = raw_row[name]
+                if not isinstance(value, BindingValue):
+                    raise SparqlRenderingError("VALUES rows must contain BindingValue objects")
+                expected_kind = variables_by_name[name].expected_kind
+                if expected_kind is not None and value.kind != expected_kind:
+                    raise SparqlRenderingError(f"VALUES value has the wrong kind for {name!r}")
+                row[name] = value
+            key = tuple((name, row[name].identity_key) for name in variables)
+            unique.setdefault(key, row)
+
+        def stable_key(
+            key: tuple[tuple[str, tuple[str, str, str | None, str | None]], ...],
+        ) -> tuple[tuple[str, str, str, str, str], ...]:
+            return tuple(
+                (name, value[0], value[1], value[2] or "", value[3] or "")
+                for name, value in key
+            )
+
+        return variables, tuple(unique[key] for key in sorted(unique, key=stable_key))
+
     def _render_relation(self, relation_id: str) -> str:
         if self._is_absolute_iri(relation_id):
             return _validate_iri(relation_id)
@@ -1216,6 +1574,42 @@ class RelationalSparqlAdapter:
             for term in (atom.left, atom.right)
             if isinstance(term, Variable)
         }
+        parsed: list[dict[str, BindingValue]] = []
+        for index, raw_row in enumerate(raw_rows):
+            if not isinstance(raw_row, Mapping):
+                raise SparqlResultError(f"result row {index} must be an object")
+            row: dict[str, BindingValue] = {}
+            for name, variable in variables.items():
+                binding = raw_row.get(name)
+                if not isinstance(binding, Mapping):
+                    raise SparqlResultError(f"result row {index} is missing variable {name!r}")
+                value = self._parse_binding(binding)
+                if variable.expected_kind is not None and value.kind != variable.expected_kind:
+                    raise SparqlResultError(f"result row {index} has the wrong RDF kind for {name!r}")
+                row[name] = value
+            parsed.append(row)
+        return parsed
+
+    def _parse_conjunction_rows(
+        self,
+        atoms: Sequence[RelationAtom],
+        raw_rows: Sequence[object],
+    ) -> list[dict[str, BindingValue]]:
+        variables: dict[str, Variable] = {}
+        for atom in atoms:
+            for term in (atom.left, atom.right):
+                if not isinstance(term, Variable):
+                    continue
+                prior = variables.get(term.name)
+                if (
+                    prior is not None
+                    and prior.expected_kind is not None
+                    and term.expected_kind is not None
+                    and prior.expected_kind != term.expected_kind
+                ):
+                    raise SparqlResultError("conjunction variable has conflicting RDF kinds")
+                if prior is None or (prior.expected_kind is None and term.expected_kind is not None):
+                    variables[term.name] = term
         parsed: list[dict[str, BindingValue]] = []
         for index, raw_row in enumerate(raw_rows):
             if not isinstance(raw_row, Mapping):

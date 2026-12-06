@@ -595,6 +595,7 @@ def execute_cor_constraints(
     run_id: str = "synthetic-cor-run-001",
     path_seed: CoRPathSeed | None = None,
     binding_pushdown: bool = True,
+    conjunction_pushdown: bool = False,
     use_bound_statistics: bool = False,
     use_iterative_bound_statistics: bool = False,
     max_iterative_bound_statistics_batches: int | None = None,
@@ -622,6 +623,8 @@ def execute_cor_constraints(
         raise ValueError("run_id must be a non-empty string")
     if type(use_bound_statistics) is not bool:
         raise ValueError("use_bound_statistics must be a boolean")
+    if type(conjunction_pushdown) is not bool:
+        raise ValueError("conjunction_pushdown must be a boolean")
     if type(use_iterative_bound_statistics) is not bool:
         raise ValueError("use_iterative_bound_statistics must be a boolean")
     if max_iterative_bound_statistics_batches is not None and (
@@ -634,6 +637,8 @@ def execute_cor_constraints(
         not use_bound_statistics or not use_iterative_bound_statistics
     ):
         raise ValueError("an explicit feedback-batch limit requires bound and iterative statistics")
+    if conjunction_pushdown and (use_bound_statistics or use_iterative_bound_statistics):
+        raise ValueError("conjunction pushdown cannot be combined with per-atom bound statistics")
 
     checked_constraints = tuple(answer_constraints)
     source_plan = compile_cor_path(topic_entity, relation_chain)
@@ -787,6 +792,7 @@ def execute_cor_constraints(
                 adapter,
                 execution_id=f"{run_id}-constrained",
                 binding_pushdown=binding_pushdown,
+                conjunction_pushdown=conjunction_pushdown and bool(checked_constraints),
             ).execute(
                 decision.plan,
                 initial_rows=path_seed.path_result.rows,
@@ -821,6 +827,7 @@ def execute_cor_constraints(
                 adapter,
                 execution_id=f"{run_id}-constrained",
                 binding_pushdown=binding_pushdown,
+                conjunction_pushdown=conjunction_pushdown and bool(checked_constraints),
             ).execute(decision.plan)
         if path_result is None:
             # A path-only prefix lookup needs one execution; do not repeat the same
@@ -854,6 +861,7 @@ def execute_cor_constraints(
         "selected_plan_sha256": decision.plan.sha256,
         "use_bound_statistics": use_bound_statistics,
         "use_iterative_bound_statistics": use_iterative_bound_statistics,
+        "conjunction_pushdown": conjunction_pushdown and bool(checked_constraints),
     }
     if max_iterative_bound_statistics_batches is not None:
         config_payload["max_iterative_bound_statistics_batches"] = max_iterative_bound_statistics_batches
@@ -919,6 +927,7 @@ def execute_cor_constraints(
         answer_constraint_count=len(checked_constraints),
         iterative_bound_statistics_requested=use_iterative_bound_statistics,
         iterative_bound_statistics_used=iterative_replan_used,
+        conjunction_pushdown_requested=conjunction_pushdown and bool(checked_constraints),
         external_model_requests=0,
         external_graph_requests=0,
         benchmark_evaluation=False,

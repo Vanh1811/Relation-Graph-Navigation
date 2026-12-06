@@ -82,6 +82,12 @@ def append_execution_events(result: ExecutionResult, trace: TraceRecorder) -> No
         event_type = event.get("event_type")
         if event_type == "query_completed":
             source_state = CompletenessState(event["completeness"]["state"])
+            source_relations = event.get("relation_ids")
+            if source_relations is None:
+                source_relations = [{
+                    "relation_id": event["relation_id"],
+                    "direction": event["direction"],
+                }]
             trace.emit(
                 "query_completed",
                 source_component="relational_executor",
@@ -91,9 +97,10 @@ def append_execution_events(result: ExecutionResult, trace: TraceRecorder) -> No
                 branch_id=event["branch_id"],
                 relation_ids=[
                     {
-                        "relation_id": event["relation_id"],
-                        "direction": _DIRECTIONS[event["direction"]],
+                        "relation_id": relation["relation_id"],
+                        "direction": _DIRECTIONS[relation["direction"]],
                     }
+                    for relation in source_relations
                 ],
                 request_outcome=_query_outcome(source_state),
                 dispatch_evidence=event.get("dispatch_evidence"),
@@ -102,6 +109,7 @@ def append_execution_events(result: ExecutionResult, trace: TraceRecorder) -> No
                 returned_rows=event["returned_rows"],
                 returned_row_ids=event["returned_row_ids"],
                 candidate_provenance=_candidate_provenance(event),
+                atom_provenance_by_row=event.get("atom_provenance_by_row"),
                 binding_pushdown=event.get("binding_pushdown"),
                 completeness={
                     "state": trace_state(source_state),

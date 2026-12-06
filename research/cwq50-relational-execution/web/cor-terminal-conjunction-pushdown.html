@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="End-to-end synthetic comparison of CoR terminal atom queries and bounded conjunction pushdown through the typed SPARQL adapter.">
+    <title>CoR terminal conjunction pushdown</title>
+    <style>
+      :root { color-scheme: light; --ink: #17211d; --muted: #56645e; --line: #d9e2dd; --paper: #f4f7f5; --accent: #176b53; --warm: #935b16; }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.55 system-ui, sans-serif; }
+      main { max-width: 1120px; margin: 0 auto; padding: 36px 22px 64px; }
+      a { color: var(--accent); }
+      .eyebrow { color: var(--accent); font-weight: 700; letter-spacing: .09em; text-transform: uppercase; font-size: .78rem; }
+      h1 { max-width: 850px; margin: 8px 0 12px; font-size: clamp(2rem, 5vw, 3.25rem); line-height: 1.1; }
+      .lede { max-width: 900px; color: var(--muted); font-size: 1.1rem; }
+      .badge { display: inline-block; margin: 10px 0 22px; padding: 5px 10px; border: 1px solid #9ec6b7; border-radius: 999px; color: var(--accent); background: #e7f2ed; font-size: .83rem; font-weight: 700; }
+      .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 12px; margin: 20px 0 28px; }
+      .card, section { background: white; border: 1px solid var(--line); border-radius: 12px; }
+      .card { padding: 16px; }
+      .card strong { display: block; font-size: 1.55rem; color: var(--accent); }
+      .card span { color: var(--muted); font-size: .9rem; }
+      section { margin: 18px 0; padding: 20px; }
+      h2 { margin-top: 0; font-size: 1.35rem; }
+      .table-wrap { overflow-x: auto; }
+      table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+      th, td { padding: 11px 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+      th { color: var(--muted); font-size: .82rem; letter-spacing: .04em; text-transform: uppercase; }
+      tr:last-child td { border-bottom: 0; }
+      .flow { display: grid; grid-template-columns: 1fr auto 1fr; gap: 14px; align-items: center; margin: 18px 0; }
+      .flow div { min-height: 94px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: #f9fbfa; }
+      .flow strong { display: block; }
+      .arrow { color: var(--accent); font-size: 1.5rem; font-weight: 700; }
+      .caution { border-left: 4px solid var(--warm); padding: 10px 14px; background: #fff8eb; }
+      button { padding: 9px 14px; border: 0; border-radius: 8px; background: var(--accent); color: white; font: inherit; cursor: pointer; }
+      button:disabled { opacity: .6; cursor: wait; }
+      #trace-status, #summary-status { color: var(--muted); }
+      footer { margin-top: 24px; color: var(--muted); font-size: .9rem; }
+      code { overflow-wrap: anywhere; }
+      @media (max-width: 650px) { main { padding: 24px 14px 48px; } section { padding: 15px; } .flow { grid-template-columns: 1fr; } .arrow { transform: rotate(90deg); justify-self: center; } }
+    </style>
+    <script type="module" src="./cor-terminal-conjunction-pushdown.mjs"></script>
+  </head>
+  <body>
+    <main>
+      <a href="./cor-robustness-sweep.html">Back to adapter robustness</a>
+      <p class="eyebrow">Synthetic offline architecture experiment</p>
+      <h1>CoR terminal conjunction pushdown</h1>
+      <p class="lede">Twelve fixed-seed overlap fixtures ran through the actual CoR answer loop and typed SPARQL adapter. The experiment compares four terminal atoms dispatched separately with one bounded basic graph pattern, while checking complete typed answers and source lineage.</p>
+      <span class="badge">0 model, Freebase, endpoint, or live SPARQL requests</span>
+
+      <div class="grid" aria-label="Experiment summary">
+        <div class="card"><strong id="run-count">Loading</strong><span>end-to-end CoR runs</span></div>
+        <div class="card"><strong id="request-reduction">Loading</strong><span>fewer dispatched requests at cap five</span></div>
+        <div class="card"><strong id="cap-completion">Loading</strong><span>fused / per-atom completions at cap two</span></div>
+        <div class="card"><strong id="provenance-shape">Loading</strong><span>source rows per complete answer</span></div>
+      </div>
+      <p id="summary-status" role="status">Loading the generated synthetic summary…</p>
+
+      <section>
+        <h2>Physical execution</h2>
+        <div class="flow" aria-label="Per-atom versus fused execution">
+          <div><strong>Per-atom control</strong>1 path request + 4 terminal requests</div>
+          <div class="arrow" aria-hidden="true">→</div>
+          <div><strong>Conjunction treatment</strong>1 path request + 1 typed BGP request</div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Strategy</th><th>Complete at cap 2</th><th>Mean calls at cap 5</th><th>Mean data rows</th><th>Mean query bytes</th><th>Median local time</th><th>Mock triple visits</th></tr></thead>
+            <tbody id="execution-results"></tbody>
+          </table>
+        </div>
+        <p>The fused query contains three atoms that bind <code>(answer, organization)</code> and one atom that binds only <code>answer</code> against a fixed URI. The adapter's limits are 16 atoms, 1,024 VALUES rows, and 262,144 query bytes.</p>
+      </section>
+
+      <section>
+        <h2>Answer and provenance contract</h2>
+        <ul>
+          <li>At cap five, all 12 fixture pairs preserve the same typed answer/organization bindings and answer IDs.</li>
+          <li>Every complete result retains one path source and one source row for each of the four terminal atoms.</li>
+          <li>At cap two, all fused runs complete; the per-atom control fails closed and emits no partial answers.</li>
+          <li>All 48 traces validate, and each mock request reconciles with its request-attempt trace.</li>
+        </ul>
+        <button id="verify-traces" type="button">Verify representative full traces</button>
+        <p id="trace-status" role="status">Representative trace records are checked on request.</p>
+      </section>
+
+      <section>
+        <h2>Interpretation</h2>
+        <p>The fused plan is a demonstrable dispatch and bounded-completion improvement for these fixtures. Both strategies implement the same logical conjunction, so the result does not show an answer-accuracy gain. Returned rows and query bytes describe the mock exchange; the local evaluator visits the same number of triples under both complete schedules.</p>
+        <p class="caution"><strong>Limit:</strong> local median runtime is specific to this Python mock and does not predict a remote endpoint's planning, scan, network, completeness, or billing behavior. These results are not CWQ-50 or Fresh50 scores.</p>
+      </section>
+
+      <section>
+        <h2>Research records</h2>
+        <p><a href="../reports/COR_TERMINAL_CONJUNCTION_PUSHDOWN.md">Detailed experiment report</a> · <a href="../reports/FROZEN_CWQ50_COMPARISON_PROTOCOL.md">Frozen CWQ-50 comparison protocol</a></p>
+        <p>The CWQ protocol distinguishes the per-atom and fused execution arms. It remains a draft and does not authorize live requests.</p>
+      </section>
+
+      <footer>
+        <p>Reproduce from the phase directory with <code>PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=.:../.. python3 -m diagnostics.offline_cor_conjunction_pushdown --output /private/tmp/cor-conjunction/summary.json --trace-output /private/tmp/cor-conjunction/traces.json</code>.</p>
+      </footer>
+    </main>
+  </body>
+</html>

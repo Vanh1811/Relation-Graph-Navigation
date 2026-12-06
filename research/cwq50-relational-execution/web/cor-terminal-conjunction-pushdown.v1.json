@@ -1,0 +1,5862 @@
+{
+  "dataset_scope": "seeded_synthetic_overlap_fixtures_only",
+  "fixture_design": {
+    "conjunction_atom_cap": 16,
+    "conjunction_query_bytes_cap": 262144,
+    "conjunction_values_cap": 1024,
+    "external_requests": {
+      "graph": 0,
+      "model": 0,
+      "sparql": 0
+    },
+    "fixture_count": 12,
+    "mock_transport": "RelationalSparqlAdapter + injected local SPARQL JSON BGP evaluator",
+    "overlap_sizes": [
+      3,
+      4,
+      5,
+      6,
+      7,
+      9
+    ],
+    "path_candidate_count": 30,
+    "replicates_per_overlap": 2,
+    "request_budgets": [
+      5,
+      2
+    ],
+    "strategy_count": 2,
+    "terminal_constraint_count": 4,
+    "total_end_to_end_runs": 48
+  },
+  "fixtures": [
+    {
+      "conditions": {
+        "conjunction_cap_2": {
+          "adapter_query_calls": 2,
+          "answer_ids": [
+            "m.answer_00",
+            "m.answer_01",
+            "m.answer_06"
+          ],
+          "answer_organization_bindings": [
+            [
+              "m.answer_00",
+              "m.org_00"
+            ],
+            [
+              "m.answer_01",
+              "m.org_01"
+            ],
+            [
+              "m.answer_06",
+              "m.org_06"
+            ]
+          ],
+          "dispatched_transport_calls": 2,
+          "elapsed_ms": 16.827708,
+          "external_requests": {
+            "graph": 0,
+            "model": 0,
+            "sparql": 0
+          },
+          "lineage": [
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_00"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_00"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_01"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_01"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_06"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_06"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            }
+          ],
+          "overlap_size": 3,
+          "predicate_checks": 865,
+          "query_bytes": 1348,
+          "request_budget": 2,
+          "returned_data_rows": 33,
+          "returned_rows_by_query": [
+            30,
+            3
+          ],
+          "seed": 20261506,
+          "state": "complete",
+          "strategy": "conjunction",
+          "terminal_data_query_calls": 1,
+          "trace_errors": 0,
+          "trace_request_attempt_count": 2,
+          "transport_attempts": 2,
+          "triple_visits": 865
+        },
+        "conjunction_cap_5": {
+          "adapter_query_calls": 2,
+          "answer_ids": [
+            "m.answer_00",
+            "m.answer_01",
+            "m.answer_06"
+          ],
+          "answer_organization_bindings": [
+            [
+              "m.answer_00",
+              "m.org_00"
+            ],
+            [
+              "m.answer_01",
+              "m.org_01"
+            ],
+            [
+              "m.answer_06",
+              "m.org_06"
+            ]
+          ],
+          "dispatched_transport_calls": 2,
+          "elapsed_ms": 16.632625,
+          "external_requests": {
+            "graph": 0,
+            "model": 0,
+            "sparql": 0
+          },
+          "lineage": [
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_00"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_00"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_01"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_01"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_06"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_06"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            }
+          ],
+          "overlap_size": 3,
+          "predicate_checks": 865,
+          "query_bytes": 1348,
+          "request_budget": 5,
+          "returned_data_rows": 33,
+          "returned_rows_by_query": [
+            30,
+            3
+          ],
+          "seed": 20261506,
+          "state": "complete",
+          "strategy": "conjunction",
+          "terminal_data_query_calls": 1,
+          "trace_errors": 0,
+          "trace_request_attempt_count": 2,
+          "transport_attempts": 2,
+          "triple_visits": 865
+        },
+        "per_atom_cap_2": {
+          "adapter_query_calls": 3,
+          "answer_ids": [],
+          "answer_organization_bindings": [],
+          "dispatched_transport_calls": 2,
+          "elapsed_ms": 17.08025,
+          "external_requests": {
+            "graph": 0,
+            "model": 0,
+            "sparql": 0
+          },
+          "lineage": [],
+          "overlap_size": 3,
+          "predicate_checks": 346,
+          "query_bytes": 1248,
+          "request_budget": 2,
+          "returned_data_rows": 40,
+          "returned_rows_by_query": [
+            30,
+            10
+          ],
+          "seed": 20261506,
+          "state": "failed",
+          "strategy": "per_atom",
+          "terminal_data_query_calls": 1,
+          "trace_errors": 0,
+          "trace_request_attempt_count": 3,
+          "transport_attempts": 3,
+          "triple_visits": 346
+        },
+        "per_atom_cap_5": {
+          "adapter_query_calls": 5,
+          "answer_ids": [
+            "m.answer_00",
+            "m.answer_01",
+            "m.answer_06"
+          ],
+          "answer_organization_bindings": [
+            [
+              "m.answer_00",
+              "m.org_00"
+            ],
+            [
+              "m.answer_01",
+              "m.org_01"
+            ],
+            [
+              "m.answer_06",
+              "m.org_06"
+            ]
+          ],
+          "dispatched_transport_calls": 5,
+          "elapsed_ms": 24.994875,
+          "external_requests": {
+            "graph": 0,
+            "model": 0,
+            "sparql": 0
+          },
+          "lineage": [
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_00"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_00"
+              },
+              "source_query_count": 5,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_01"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_01"
+              },
+              "source_query_count": 5,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_06"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_06"
+              },
+              "source_query_count": 5,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            }
+          ],
+          "overlap_size": 3,
+          "predicate_checks": 865,
+          "query_bytes": 2869,
+          "request_budget": 5,
+          "returned_data_rows": 53,
+          "returned_rows_by_query": [
+            30,
+            10,
+            7,
+            3,
+            3
+          ],
+          "seed": 20261506,
+          "state": "complete",
+          "strategy": "per_atom",
+          "terminal_data_query_calls": 4,
+          "trace_errors": 0,
+          "trace_request_attempt_count": 5,
+          "transport_attempts": 5,
+          "triple_visits": 865
+        }
+      },
+      "overlap_size": 3,
+      "seed": 20261506
+    },
+    {
+      "conditions": {
+        "conjunction_cap_2": {
+          "adapter_query_calls": 2,
+          "answer_ids": [
+            "m.answer_00",
+            "m.answer_01"
+          ],
+          "answer_organization_bindings": [
+            [
+              "m.answer_00",
+              "m.org_00"
+            ],
+            [
+              "m.answer_01",
+              "m.org_01"
+            ]
+          ],
+          "dispatched_transport_calls": 2,
+          "elapsed_ms": 15.643083,
+          "external_requests": {
+            "graph": 0,
+            "model": 0,
+            "sparql": 0
+          },
+          "lineage": [
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_00"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_00"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_01"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_01"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            }
+          ],
+          "overlap_size": 3,
+          "predicate_checks": 865,
+          "query_bytes": 1348,
+          "request_budget": 2,
+          "returned_data_rows": 32,
+          "returned_rows_by_query": [
+            30,
+            2
+          ],
+          "seed": 20261507,
+          "state": "complete",
+          "strategy": "conjunction",
+          "terminal_data_query_calls": 1,
+          "trace_errors": 0,
+          "trace_request_attempt_count": 2,
+          "transport_attempts": 2,
+          "triple_visits": 865
+        },
+        "conjunction_cap_5": {
+          "adapter_query_calls": 2,
+          "answer_ids": [
+            "m.answer_00",
+            "m.answer_01"
+          ],
+          "answer_organization_bindings": [
+            [
+              "m.answer_00",
+              "m.org_00"
+            ],
+            [
+              "m.answer_01",
+              "m.org_01"
+            ]
+          ],
+          "dispatched_transport_calls": 2,
+          "elapsed_ms": 22.421083,
+          "external_requests": {
+            "graph": 0,
+            "model": 0,
+            "sparql": 0
+          },
+          "lineage": [
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_00"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_00"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_01"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_01"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            }
+          ],
+          "overlap_size": 3,
+          "predicate_checks": 865,
+          "query_bytes": 1348,
+          "request_budget": 5,
+          "returned_data_rows": 32,
+          "returned_rows_by_query": [
+            30,
+            2
+          ],
+          "seed": 20261507,
+          "state": "complete",
+          "strategy": "conjunction",
+          "terminal_data_query_calls": 1,
+          "trace_errors": 0,
+          "trace_request_attempt_count": 2,
+          "transport_attempts": 2,
+          "triple_visits": 865
+        },
+        "per_atom_cap_2": {
+          "adapter_query_calls": 3,
+          "answer_ids": [],
+          "answer_organization_bindings": [],
+          "dispatched_transport_calls": 2,
+          "elapsed_ms": 17.925792,
+          "external_requests": {
+            "graph": 0,
+            "model": 0,
+            "sparql": 0
+          },
+          "lineage": [],
+          "overlap_size": 3,
+          "predicate_checks": 346,
+          "query_bytes": 1248,
+          "request_budget": 2,
+          "returned_data_rows": 40,
+          "returned_rows_by_query": [
+            30,
+            10
+          ],
+          "seed": 20261507,
+          "state": "failed",
+          "strategy": "per_atom",
+          "terminal_data_query_calls": 1,
+          "trace_errors": 0,
+          "trace_request_attempt_count": 3,
+          "transport_attempts": 3,
+          "triple_visits": 346
+        },
+        "per_atom_cap_5": {
+          "adapter_query_calls": 5,
+          "answer_ids": [
+            "m.answer_00",
+            "m.answer_01"
+          ],
+          "answer_organization_bindings": [
+            [
+              "m.answer_00",
+              "m.org_00"
+            ],
+            [
+              "m.answer_01",
+              "m.org_01"
+            ]
+          ],
+          "dispatched_transport_calls": 5,
+          "elapsed_ms": 22.879292,
+          "external_requests": {
+            "graph": 0,
+            "model": 0,
+            "sparql": 0
+          },
+          "lineage": [
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_00"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_00"
+              },
+              "source_query_count": 5,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_01"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_01"
+              },
+              "source_query_count": 5,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            }
+          ],
+          "overlap_size": 3,
+          "predicate_checks": 865,
+          "query_bytes": 2848,
+          "request_budget": 5,
+          "returned_data_rows": 51,
+          "returned_rows_by_query": [
+            30,
+            10,
+            7,
+            2,
+            2
+          ],
+          "seed": 20261507,
+          "state": "complete",
+          "strategy": "per_atom",
+          "terminal_data_query_calls": 4,
+          "trace_errors": 0,
+          "trace_request_attempt_count": 5,
+          "transport_attempts": 5,
+          "triple_visits": 865
+        }
+      },
+      "overlap_size": 3,
+      "seed": 20261507
+    },
+    {
+      "conditions": {
+        "conjunction_cap_2": {
+          "adapter_query_calls": 2,
+          "answer_ids": [
+            "m.answer_00",
+            "m.answer_01",
+            "m.answer_02"
+          ],
+          "answer_organization_bindings": [
+            [
+              "m.answer_00",
+              "m.org_00"
+            ],
+            [
+              "m.answer_01",
+              "m.org_01"
+            ],
+            [
+              "m.answer_02",
+              "m.org_02"
+            ]
+          ],
+          "dispatched_transport_calls": 2,
+          "elapsed_ms": 17.624916,
+          "external_requests": {
+            "graph": 0,
+            "model": 0,
+            "sparql": 0
+          },
+          "lineage": [
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_00"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_00"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_01"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_01"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_02"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_02"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            }
+          ],
+          "overlap_size": 4,
+          "predicate_checks": 865,
+          "query_bytes": 1348,
+          "request_budget": 2,
+          "returned_data_rows": 33,
+          "returned_rows_by_query": [
+            30,
+            3
+          ],
+          "seed": 20261606,
+          "state": "complete",
+          "strategy": "conjunction",
+          "terminal_data_query_calls": 1,
+          "trace_errors": 0,
+          "trace_request_attempt_count": 2,
+          "transport_attempts": 2,
+          "triple_visits": 865
+        },
+        "conjunction_cap_5": {
+          "adapter_query_calls": 2,
+          "answer_ids": [
+            "m.answer_00",
+            "m.answer_01",
+            "m.answer_02"
+          ],
+          "answer_organization_bindings": [
+            [
+              "m.answer_00",
+              "m.org_00"
+            ],
+            [
+              "m.answer_01",
+              "m.org_01"
+            ],
+            [
+              "m.answer_02",
+              "m.org_02"
+            ]
+          ],
+          "dispatched_transport_calls": 2,
+          "elapsed_ms": 23.183583,
+          "external_requests": {
+            "graph": 0,
+            "model": 0,
+            "sparql": 0
+          },
+          "lineage": [
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_00"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_00"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_01"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_01"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_02"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_02"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            }
+          ],
+          "overlap_size": 4,
+          "predicate_checks": 865,
+          "query_bytes": 1348,
+          "request_budget": 5,
+          "returned_data_rows": 33,
+          "returned_rows_by_query": [
+            30,
+            3
+          ],
+          "seed": 20261606,
+          "state": "complete",
+          "strategy": "conjunction",
+          "terminal_data_query_calls": 1,
+          "trace_errors": 0,
+          "trace_request_attempt_count": 2,
+          "transport_attempts": 2,
+          "triple_visits": 865
+        },
+        "per_atom_cap_2": {
+          "adapter_query_calls": 3,
+          "answer_ids": [],
+          "answer_organization_bindings": [],
+          "dispatched_transport_calls": 2,
+          "elapsed_ms": 18.811583,
+          "external_requests": {
+            "graph": 0,
+            "model": 0,
+            "sparql": 0
+          },
+          "lineage": [],
+          "overlap_size": 4,
+          "predicate_checks": 346,
+          "query_bytes": 1248,
+          "request_budget": 2,
+          "returned_data_rows": 40,
+          "returned_rows_by_query": [
+            30,
+            10
+          ],
+          "seed": 20261606,
+          "state": "failed",
+          "strategy": "per_atom",
+          "terminal_data_query_calls": 1,
+          "trace_errors": 0,
+          "trace_request_attempt_count": 3,
+          "transport_attempts": 3,
+          "triple_visits": 346
+        },
+        "per_atom_cap_5": {
+          "adapter_query_calls": 5,
+          "answer_ids": [
+            "m.answer_00",
+            "m.answer_01",
+            "m.answer_02"
+          ],
+          "answer_organization_bindings": [
+            [
+              "m.answer_00",
+              "m.org_00"
+            ],
+            [
+              "m.answer_01",
+              "m.org_01"
+            ],
+            [
+              "m.answer_02",
+              "m.org_02"
+            ]
+          ],
+          "dispatched_transport_calls": 5,
+          "elapsed_ms": 23.404,
+          "external_requests": {
+            "graph": 0,
+            "model": 0,
+            "sparql": 0
+          },
+          "lineage": [
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_00"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_00"
+              },
+              "source_query_count": 5,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_01"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_01"
+              },
+              "source_query_count": 5,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_02"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_02"
+              },
+              "source_query_count": 5,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            }
+          ],
+          "overlap_size": 4,
+          "predicate_checks": 865,
+          "query_bytes": 2869,
+          "request_budget": 5,
+          "returned_data_rows": 53,
+          "returned_rows_by_query": [
+            30,
+            10,
+            7,
+            3,
+            3
+          ],
+          "seed": 20261606,
+          "state": "complete",
+          "strategy": "per_atom",
+          "terminal_data_query_calls": 4,
+          "trace_errors": 0,
+          "trace_request_attempt_count": 5,
+          "transport_attempts": 5,
+          "triple_visits": 865
+        }
+      },
+      "overlap_size": 4,
+      "seed": 20261606
+    },
+    {
+      "conditions": {
+        "conjunction_cap_2": {
+          "adapter_query_calls": 2,
+          "answer_ids": [
+            "m.answer_00",
+            "m.answer_01",
+            "m.answer_03",
+            "m.answer_06"
+          ],
+          "answer_organization_bindings": [
+            [
+              "m.answer_00",
+              "m.org_00"
+            ],
+            [
+              "m.answer_01",
+              "m.org_01"
+            ],
+            [
+              "m.answer_03",
+              "m.org_03"
+            ],
+            [
+              "m.answer_06",
+              "m.org_06"
+            ]
+          ],
+          "dispatched_transport_calls": 2,
+          "elapsed_ms": 17.806417,
+          "external_requests": {
+            "graph": 0,
+            "model": 0,
+            "sparql": 0
+          },
+          "lineage": [
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_00"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_00"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_01"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_01"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_03"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_03"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_06"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_06"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            }
+          ],
+          "overlap_size": 4,
+          "predicate_checks": 865,
+          "query_bytes": 1348,
+          "request_budget": 2,
+          "returned_data_rows": 34,
+          "returned_rows_by_query": [
+            30,
+            4
+          ],
+          "seed": 20261607,
+          "state": "complete",
+          "strategy": "conjunction",
+          "terminal_data_query_calls": 1,
+          "trace_errors": 0,
+          "trace_request_attempt_count": 2,
+          "transport_attempts": 2,
+          "triple_visits": 865
+        },
+        "conjunction_cap_5": {
+          "adapter_query_calls": 2,
+          "answer_ids": [
+            "m.answer_00",
+            "m.answer_01",
+            "m.answer_03",
+            "m.answer_06"
+          ],
+          "answer_organization_bindings": [
+            [
+              "m.answer_00",
+              "m.org_00"
+            ],
+            [
+              "m.answer_01",
+              "m.org_01"
+            ],
+            [
+              "m.answer_03",
+              "m.org_03"
+            ],
+            [
+              "m.answer_06",
+              "m.org_06"
+            ]
+          ],
+          "dispatched_transport_calls": 2,
+          "elapsed_ms": 18.221875,
+          "external_requests": {
+            "graph": 0,
+            "model": 0,
+            "sparql": 0
+          },
+          "lineage": [
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_00"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_00"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_01"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_01"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_03"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_03"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_06"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_06"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            }
+          ],
+          "overlap_size": 4,
+          "predicate_checks": 865,
+          "query_bytes": 1348,
+          "request_budget": 5,
+          "returned_data_rows": 34,
+          "returned_rows_by_query": [
+            30,
+            4
+          ],
+          "seed": 20261607,
+          "state": "complete",
+          "strategy": "conjunction",
+          "terminal_data_query_calls": 1,
+          "trace_errors": 0,
+          "trace_request_attempt_count": 2,
+          "transport_attempts": 2,
+          "triple_visits": 865
+        },
+        "per_atom_cap_2": {
+          "adapter_query_calls": 3,
+          "answer_ids": [],
+          "answer_organization_bindings": [],
+          "dispatched_transport_calls": 2,
+          "elapsed_ms": 20.489167,
+          "external_requests": {
+            "graph": 0,
+            "model": 0,
+            "sparql": 0
+          },
+          "lineage": [],
+          "overlap_size": 4,
+          "predicate_checks": 346,
+          "query_bytes": 1248,
+          "request_budget": 2,
+          "returned_data_rows": 40,
+          "returned_rows_by_query": [
+            30,
+            10
+          ],
+          "seed": 20261607,
+          "state": "failed",
+          "strategy": "per_atom",
+          "terminal_data_query_calls": 1,
+          "trace_errors": 0,
+          "trace_request_attempt_count": 3,
+          "transport_attempts": 3,
+          "triple_visits": 346
+        },
+        "per_atom_cap_5": {
+          "adapter_query_calls": 5,
+          "answer_ids": [
+            "m.answer_00",
+            "m.answer_01",
+            "m.answer_03",
+            "m.answer_06"
+          ],
+          "answer_organization_bindings": [
+            [
+              "m.answer_00",
+              "m.org_00"
+            ],
+            [
+              "m.answer_01",
+              "m.org_01"
+            ],
+            [
+              "m.answer_03",
+              "m.org_03"
+            ],
+            [
+              "m.answer_06",
+              "m.org_06"
+            ]
+          ],
+          "dispatched_transport_calls": 5,
+          "elapsed_ms": 28.191166,
+          "external_requests": {
+            "graph": 0,
+            "model": 0,
+            "sparql": 0
+          },
+          "lineage": [
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_00"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_00"
+              },
+              "source_query_count": 5,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_01"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_01"
+              },
+              "source_query_count": 5,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_03"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_03"
+              },
+              "source_query_count": 5,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_06"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_06"
+              },
+              "source_query_count": 5,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            }
+          ],
+          "overlap_size": 4,
+          "predicate_checks": 865,
+          "query_bytes": 2890,
+          "request_budget": 5,
+          "returned_data_rows": 55,
+          "returned_rows_by_query": [
+            30,
+            10,
+            7,
+            4,
+            4
+          ],
+          "seed": 20261607,
+          "state": "complete",
+          "strategy": "per_atom",
+          "terminal_data_query_calls": 4,
+          "trace_errors": 0,
+          "trace_request_attempt_count": 5,
+          "transport_attempts": 5,
+          "triple_visits": 865
+        }
+      },
+      "overlap_size": 4,
+      "seed": 20261607
+    },
+    {
+      "conditions": {
+        "conjunction_cap_2": {
+          "adapter_query_calls": 2,
+          "answer_ids": [
+            "m.answer_00",
+            "m.answer_01",
+            "m.answer_04",
+            "m.answer_05"
+          ],
+          "answer_organization_bindings": [
+            [
+              "m.answer_00",
+              "m.org_00"
+            ],
+            [
+              "m.answer_01",
+              "m.org_01"
+            ],
+            [
+              "m.answer_04",
+              "m.org_04"
+            ],
+            [
+              "m.answer_05",
+              "m.org_05"
+            ]
+          ],
+          "dispatched_transport_calls": 2,
+          "elapsed_ms": 27.923125,
+          "external_requests": {
+            "graph": 0,
+            "model": 0,
+            "sparql": 0
+          },
+          "lineage": [
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_00"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_00"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_01"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_01"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_04"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_04"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_05"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_05"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            }
+          ],
+          "overlap_size": 5,
+          "predicate_checks": 865,
+          "query_bytes": 1348,
+          "request_budget": 2,
+          "returned_data_rows": 34,
+          "returned_rows_by_query": [
+            30,
+            4
+          ],
+          "seed": 20261706,
+          "state": "complete",
+          "strategy": "conjunction",
+          "terminal_data_query_calls": 1,
+          "trace_errors": 0,
+          "trace_request_attempt_count": 2,
+          "transport_attempts": 2,
+          "triple_visits": 865
+        },
+        "conjunction_cap_5": {
+          "adapter_query_calls": 2,
+          "answer_ids": [
+            "m.answer_00",
+            "m.answer_01",
+            "m.answer_04",
+            "m.answer_05"
+          ],
+          "answer_organization_bindings": [
+            [
+              "m.answer_00",
+              "m.org_00"
+            ],
+            [
+              "m.answer_01",
+              "m.org_01"
+            ],
+            [
+              "m.answer_04",
+              "m.org_04"
+            ],
+            [
+              "m.answer_05",
+              "m.org_05"
+            ]
+          ],
+          "dispatched_transport_calls": 2,
+          "elapsed_ms": 17.403084,
+          "external_requests": {
+            "graph": 0,
+            "model": 0,
+            "sparql": 0
+          },
+          "lineage": [
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_00"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_00"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_01"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_01"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_04"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_04"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_05"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_05"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            }
+          ],
+          "overlap_size": 5,
+          "predicate_checks": 865,
+          "query_bytes": 1348,
+          "request_budget": 5,
+          "returned_data_rows": 34,
+          "returned_rows_by_query": [
+            30,
+            4
+          ],
+          "seed": 20261706,
+          "state": "complete",
+          "strategy": "conjunction",
+          "terminal_data_query_calls": 1,
+          "trace_errors": 0,
+          "trace_request_attempt_count": 2,
+          "transport_attempts": 2,
+          "triple_visits": 865
+        },
+        "per_atom_cap_2": {
+          "adapter_query_calls": 3,
+          "answer_ids": [],
+          "answer_organization_bindings": [],
+          "dispatched_transport_calls": 2,
+          "elapsed_ms": 17.213667,
+          "external_requests": {
+            "graph": 0,
+            "model": 0,
+            "sparql": 0
+          },
+          "lineage": [],
+          "overlap_size": 5,
+          "predicate_checks": 346,
+          "query_bytes": 1248,
+          "request_budget": 2,
+          "returned_data_rows": 40,
+          "returned_rows_by_query": [
+            30,
+            10
+          ],
+          "seed": 20261706,
+          "state": "failed",
+          "strategy": "per_atom",
+          "terminal_data_query_calls": 1,
+          "trace_errors": 0,
+          "trace_request_attempt_count": 3,
+          "transport_attempts": 3,
+          "triple_visits": 346
+        },
+        "per_atom_cap_5": {
+          "adapter_query_calls": 5,
+          "answer_ids": [
+            "m.answer_00",
+            "m.answer_01",
+            "m.answer_04",
+            "m.answer_05"
+          ],
+          "answer_organization_bindings": [
+            [
+              "m.answer_00",
+              "m.org_00"
+            ],
+            [
+              "m.answer_01",
+              "m.org_01"
+            ],
+            [
+              "m.answer_04",
+              "m.org_04"
+            ],
+            [
+              "m.answer_05",
+              "m.org_05"
+            ]
+          ],
+          "dispatched_transport_calls": 5,
+          "elapsed_ms": 25.529791,
+          "external_requests": {
+            "graph": 0,
+            "model": 0,
+            "sparql": 0
+          },
+          "lineage": [
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_00"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_00"
+              },
+              "source_query_count": 5,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_01"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_01"
+              },
+              "source_query_count": 5,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_04"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_04"
+              },
+              "source_query_count": 5,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_05"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_05"
+              },
+              "source_query_count": 5,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            }
+          ],
+          "overlap_size": 5,
+          "predicate_checks": 865,
+          "query_bytes": 2890,
+          "request_budget": 5,
+          "returned_data_rows": 55,
+          "returned_rows_by_query": [
+            30,
+            10,
+            7,
+            4,
+            4
+          ],
+          "seed": 20261706,
+          "state": "complete",
+          "strategy": "per_atom",
+          "terminal_data_query_calls": 4,
+          "trace_errors": 0,
+          "trace_request_attempt_count": 5,
+          "transport_attempts": 5,
+          "triple_visits": 865
+        }
+      },
+      "overlap_size": 5,
+      "seed": 20261706
+    },
+    {
+      "conditions": {
+        "conjunction_cap_2": {
+          "adapter_query_calls": 2,
+          "answer_ids": [
+            "m.answer_00",
+            "m.answer_01",
+            "m.answer_06"
+          ],
+          "answer_organization_bindings": [
+            [
+              "m.answer_00",
+              "m.org_00"
+            ],
+            [
+              "m.answer_01",
+              "m.org_01"
+            ],
+            [
+              "m.answer_06",
+              "m.org_06"
+            ]
+          ],
+          "dispatched_transport_calls": 2,
+          "elapsed_ms": 16.182208,
+          "external_requests": {
+            "graph": 0,
+            "model": 0,
+            "sparql": 0
+          },
+          "lineage": [
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_00"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_00"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_01"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_01"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_06"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_06"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            }
+          ],
+          "overlap_size": 5,
+          "predicate_checks": 865,
+          "query_bytes": 1348,
+          "request_budget": 2,
+          "returned_data_rows": 33,
+          "returned_rows_by_query": [
+            30,
+            3
+          ],
+          "seed": 20261707,
+          "state": "complete",
+          "strategy": "conjunction",
+          "terminal_data_query_calls": 1,
+          "trace_errors": 0,
+          "trace_request_attempt_count": 2,
+          "transport_attempts": 2,
+          "triple_visits": 865
+        },
+        "conjunction_cap_5": {
+          "adapter_query_calls": 2,
+          "answer_ids": [
+            "m.answer_00",
+            "m.answer_01",
+            "m.answer_06"
+          ],
+          "answer_organization_bindings": [
+            [
+              "m.answer_00",
+              "m.org_00"
+            ],
+            [
+              "m.answer_01",
+              "m.org_01"
+            ],
+            [
+              "m.answer_06",
+              "m.org_06"
+            ]
+          ],
+          "dispatched_transport_calls": 2,
+          "elapsed_ms": 16.768,
+          "external_requests": {
+            "graph": 0,
+            "model": 0,
+            "sparql": 0
+          },
+          "lineage": [
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_00"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_00"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_01"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_01"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_06"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_06"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            }
+          ],
+          "overlap_size": 5,
+          "predicate_checks": 865,
+          "query_bytes": 1348,
+          "request_budget": 5,
+          "returned_data_rows": 33,
+          "returned_rows_by_query": [
+            30,
+            3
+          ],
+          "seed": 20261707,
+          "state": "complete",
+          "strategy": "conjunction",
+          "terminal_data_query_calls": 1,
+          "trace_errors": 0,
+          "trace_request_attempt_count": 2,
+          "transport_attempts": 2,
+          "triple_visits": 865
+        },
+        "per_atom_cap_2": {
+          "adapter_query_calls": 3,
+          "answer_ids": [],
+          "answer_organization_bindings": [],
+          "dispatched_transport_calls": 2,
+          "elapsed_ms": 17.030042,
+          "external_requests": {
+            "graph": 0,
+            "model": 0,
+            "sparql": 0
+          },
+          "lineage": [],
+          "overlap_size": 5,
+          "predicate_checks": 346,
+          "query_bytes": 1248,
+          "request_budget": 2,
+          "returned_data_rows": 40,
+          "returned_rows_by_query": [
+            30,
+            10
+          ],
+          "seed": 20261707,
+          "state": "failed",
+          "strategy": "per_atom",
+          "terminal_data_query_calls": 1,
+          "trace_errors": 0,
+          "trace_request_attempt_count": 3,
+          "transport_attempts": 3,
+          "triple_visits": 346
+        },
+        "per_atom_cap_5": {
+          "adapter_query_calls": 5,
+          "answer_ids": [
+            "m.answer_00",
+            "m.answer_01",
+            "m.answer_06"
+          ],
+          "answer_organization_bindings": [
+            [
+              "m.answer_00",
+              "m.org_00"
+            ],
+            [
+              "m.answer_01",
+              "m.org_01"
+            ],
+            [
+              "m.answer_06",
+              "m.org_06"
+            ]
+          ],
+          "dispatched_transport_calls": 5,
+          "elapsed_ms": 23.947209,
+          "external_requests": {
+            "graph": 0,
+            "model": 0,
+            "sparql": 0
+          },
+          "lineage": [
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_00"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_00"
+              },
+              "source_query_count": 5,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_01"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_01"
+              },
+              "source_query_count": 5,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_06"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_06"
+              },
+              "source_query_count": 5,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            }
+          ],
+          "overlap_size": 5,
+          "predicate_checks": 865,
+          "query_bytes": 2869,
+          "request_budget": 5,
+          "returned_data_rows": 53,
+          "returned_rows_by_query": [
+            30,
+            10,
+            7,
+            3,
+            3
+          ],
+          "seed": 20261707,
+          "state": "complete",
+          "strategy": "per_atom",
+          "terminal_data_query_calls": 4,
+          "trace_errors": 0,
+          "trace_request_attempt_count": 5,
+          "transport_attempts": 5,
+          "triple_visits": 865
+        }
+      },
+      "overlap_size": 5,
+      "seed": 20261707
+    },
+    {
+      "conditions": {
+        "conjunction_cap_2": {
+          "adapter_query_calls": 2,
+          "answer_ids": [
+            "m.answer_00",
+            "m.answer_01",
+            "m.answer_03",
+            "m.answer_04",
+            "m.answer_06"
+          ],
+          "answer_organization_bindings": [
+            [
+              "m.answer_00",
+              "m.org_00"
+            ],
+            [
+              "m.answer_01",
+              "m.org_01"
+            ],
+            [
+              "m.answer_03",
+              "m.org_03"
+            ],
+            [
+              "m.answer_04",
+              "m.org_04"
+            ],
+            [
+              "m.answer_06",
+              "m.org_06"
+            ]
+          ],
+          "dispatched_transport_calls": 2,
+          "elapsed_ms": 17.560333,
+          "external_requests": {
+            "graph": 0,
+            "model": 0,
+            "sparql": 0
+          },
+          "lineage": [
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_00"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_00"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_01"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_01"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_03"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_03"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_04"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_04"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_06"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_06"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            }
+          ],
+          "overlap_size": 6,
+          "predicate_checks": 865,
+          "query_bytes": 1348,
+          "request_budget": 2,
+          "returned_data_rows": 35,
+          "returned_rows_by_query": [
+            30,
+            5
+          ],
+          "seed": 20261806,
+          "state": "complete",
+          "strategy": "conjunction",
+          "terminal_data_query_calls": 1,
+          "trace_errors": 0,
+          "trace_request_attempt_count": 2,
+          "transport_attempts": 2,
+          "triple_visits": 865
+        },
+        "conjunction_cap_5": {
+          "adapter_query_calls": 2,
+          "answer_ids": [
+            "m.answer_00",
+            "m.answer_01",
+            "m.answer_03",
+            "m.answer_04",
+            "m.answer_06"
+          ],
+          "answer_organization_bindings": [
+            [
+              "m.answer_00",
+              "m.org_00"
+            ],
+            [
+              "m.answer_01",
+              "m.org_01"
+            ],
+            [
+              "m.answer_03",
+              "m.org_03"
+            ],
+            [
+              "m.answer_04",
+              "m.org_04"
+            ],
+            [
+              "m.answer_06",
+              "m.org_06"
+            ]
+          ],
+          "dispatched_transport_calls": 2,
+          "elapsed_ms": 17.214042,
+          "external_requests": {
+            "graph": 0,
+            "model": 0,
+            "sparql": 0
+          },
+          "lineage": [
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_00"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_00"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_01"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_01"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_03"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_03"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_04"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_04"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_06"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_06"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            }
+          ],
+          "overlap_size": 6,
+          "predicate_checks": 865,
+          "query_bytes": 1348,
+          "request_budget": 5,
+          "returned_data_rows": 35,
+          "returned_rows_by_query": [
+            30,
+            5
+          ],
+          "seed": 20261806,
+          "state": "complete",
+          "strategy": "conjunction",
+          "terminal_data_query_calls": 1,
+          "trace_errors": 0,
+          "trace_request_attempt_count": 2,
+          "transport_attempts": 2,
+          "triple_visits": 865
+        },
+        "per_atom_cap_2": {
+          "adapter_query_calls": 3,
+          "answer_ids": [],
+          "answer_organization_bindings": [],
+          "dispatched_transport_calls": 2,
+          "elapsed_ms": 17.073834,
+          "external_requests": {
+            "graph": 0,
+            "model": 0,
+            "sparql": 0
+          },
+          "lineage": [],
+          "overlap_size": 6,
+          "predicate_checks": 346,
+          "query_bytes": 1248,
+          "request_budget": 2,
+          "returned_data_rows": 40,
+          "returned_rows_by_query": [
+            30,
+            10
+          ],
+          "seed": 20261806,
+          "state": "failed",
+          "strategy": "per_atom",
+          "terminal_data_query_calls": 1,
+          "trace_errors": 0,
+          "trace_request_attempt_count": 3,
+          "transport_attempts": 3,
+          "triple_visits": 346
+        },
+        "per_atom_cap_5": {
+          "adapter_query_calls": 5,
+          "answer_ids": [
+            "m.answer_00",
+            "m.answer_01",
+            "m.answer_03",
+            "m.answer_04",
+            "m.answer_06"
+          ],
+          "answer_organization_bindings": [
+            [
+              "m.answer_00",
+              "m.org_00"
+            ],
+            [
+              "m.answer_01",
+              "m.org_01"
+            ],
+            [
+              "m.answer_03",
+              "m.org_03"
+            ],
+            [
+              "m.answer_04",
+              "m.org_04"
+            ],
+            [
+              "m.answer_06",
+              "m.org_06"
+            ]
+          ],
+          "dispatched_transport_calls": 5,
+          "elapsed_ms": 25.175,
+          "external_requests": {
+            "graph": 0,
+            "model": 0,
+            "sparql": 0
+          },
+          "lineage": [
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_00"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_00"
+              },
+              "source_query_count": 5,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_01"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_01"
+              },
+              "source_query_count": 5,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_03"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_03"
+              },
+              "source_query_count": 5,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_04"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_04"
+              },
+              "source_query_count": 5,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_06"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_06"
+              },
+              "source_query_count": 5,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            }
+          ],
+          "overlap_size": 6,
+          "predicate_checks": 865,
+          "query_bytes": 2911,
+          "request_budget": 5,
+          "returned_data_rows": 57,
+          "returned_rows_by_query": [
+            30,
+            10,
+            7,
+            5,
+            5
+          ],
+          "seed": 20261806,
+          "state": "complete",
+          "strategy": "per_atom",
+          "terminal_data_query_calls": 4,
+          "trace_errors": 0,
+          "trace_request_attempt_count": 5,
+          "transport_attempts": 5,
+          "triple_visits": 865
+        }
+      },
+      "overlap_size": 6,
+      "seed": 20261806
+    },
+    {
+      "conditions": {
+        "conjunction_cap_2": {
+          "adapter_query_calls": 2,
+          "answer_ids": [
+            "m.answer_00",
+            "m.answer_01",
+            "m.answer_02",
+            "m.answer_06"
+          ],
+          "answer_organization_bindings": [
+            [
+              "m.answer_00",
+              "m.org_00"
+            ],
+            [
+              "m.answer_01",
+              "m.org_01"
+            ],
+            [
+              "m.answer_02",
+              "m.org_02"
+            ],
+            [
+              "m.answer_06",
+              "m.org_06"
+            ]
+          ],
+          "dispatched_transport_calls": 2,
+          "elapsed_ms": 16.916709,
+          "external_requests": {
+            "graph": 0,
+            "model": 0,
+            "sparql": 0
+          },
+          "lineage": [
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_00"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_00"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_01"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_01"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_02"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_02"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_06"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_06"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            }
+          ],
+          "overlap_size": 6,
+          "predicate_checks": 865,
+          "query_bytes": 1348,
+          "request_budget": 2,
+          "returned_data_rows": 34,
+          "returned_rows_by_query": [
+            30,
+            4
+          ],
+          "seed": 20261807,
+          "state": "complete",
+          "strategy": "conjunction",
+          "terminal_data_query_calls": 1,
+          "trace_errors": 0,
+          "trace_request_attempt_count": 2,
+          "transport_attempts": 2,
+          "triple_visits": 865
+        },
+        "conjunction_cap_5": {
+          "adapter_query_calls": 2,
+          "answer_ids": [
+            "m.answer_00",
+            "m.answer_01",
+            "m.answer_02",
+            "m.answer_06"
+          ],
+          "answer_organization_bindings": [
+            [
+              "m.answer_00",
+              "m.org_00"
+            ],
+            [
+              "m.answer_01",
+              "m.org_01"
+            ],
+            [
+              "m.answer_02",
+              "m.org_02"
+            ],
+            [
+              "m.answer_06",
+              "m.org_06"
+            ]
+          ],
+          "dispatched_transport_calls": 2,
+          "elapsed_ms": 16.583208,
+          "external_requests": {
+            "graph": 0,
+            "model": 0,
+            "sparql": 0
+          },
+          "lineage": [
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_00"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_00"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_01"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_01"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_02"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_02"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_06"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_06"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            }
+          ],
+          "overlap_size": 6,
+          "predicate_checks": 865,
+          "query_bytes": 1348,
+          "request_budget": 5,
+          "returned_data_rows": 34,
+          "returned_rows_by_query": [
+            30,
+            4
+          ],
+          "seed": 20261807,
+          "state": "complete",
+          "strategy": "conjunction",
+          "terminal_data_query_calls": 1,
+          "trace_errors": 0,
+          "trace_request_attempt_count": 2,
+          "transport_attempts": 2,
+          "triple_visits": 865
+        },
+        "per_atom_cap_2": {
+          "adapter_query_calls": 3,
+          "answer_ids": [],
+          "answer_organization_bindings": [],
+          "dispatched_transport_calls": 2,
+          "elapsed_ms": 16.505792,
+          "external_requests": {
+            "graph": 0,
+            "model": 0,
+            "sparql": 0
+          },
+          "lineage": [],
+          "overlap_size": 6,
+          "predicate_checks": 346,
+          "query_bytes": 1248,
+          "request_budget": 2,
+          "returned_data_rows": 40,
+          "returned_rows_by_query": [
+            30,
+            10
+          ],
+          "seed": 20261807,
+          "state": "failed",
+          "strategy": "per_atom",
+          "terminal_data_query_calls": 1,
+          "trace_errors": 0,
+          "trace_request_attempt_count": 3,
+          "transport_attempts": 3,
+          "triple_visits": 346
+        },
+        "per_atom_cap_5": {
+          "adapter_query_calls": 5,
+          "answer_ids": [
+            "m.answer_00",
+            "m.answer_01",
+            "m.answer_02",
+            "m.answer_06"
+          ],
+          "answer_organization_bindings": [
+            [
+              "m.answer_00",
+              "m.org_00"
+            ],
+            [
+              "m.answer_01",
+              "m.org_01"
+            ],
+            [
+              "m.answer_02",
+              "m.org_02"
+            ],
+            [
+              "m.answer_06",
+              "m.org_06"
+            ]
+          ],
+          "dispatched_transport_calls": 5,
+          "elapsed_ms": 24.051166,
+          "external_requests": {
+            "graph": 0,
+            "model": 0,
+            "sparql": 0
+          },
+          "lineage": [
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_00"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_00"
+              },
+              "source_query_count": 5,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_01"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_01"
+              },
+              "source_query_count": 5,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_02"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_02"
+              },
+              "source_query_count": 5,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_06"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_06"
+              },
+              "source_query_count": 5,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            }
+          ],
+          "overlap_size": 6,
+          "predicate_checks": 865,
+          "query_bytes": 2890,
+          "request_budget": 5,
+          "returned_data_rows": 55,
+          "returned_rows_by_query": [
+            30,
+            10,
+            7,
+            4,
+            4
+          ],
+          "seed": 20261807,
+          "state": "complete",
+          "strategy": "per_atom",
+          "terminal_data_query_calls": 4,
+          "trace_errors": 0,
+          "trace_request_attempt_count": 5,
+          "transport_attempts": 5,
+          "triple_visits": 865
+        }
+      },
+      "overlap_size": 6,
+      "seed": 20261807
+    },
+    {
+      "conditions": {
+        "conjunction_cap_2": {
+          "adapter_query_calls": 2,
+          "answer_ids": [
+            "m.answer_00",
+            "m.answer_01",
+            "m.answer_03",
+            "m.answer_04"
+          ],
+          "answer_organization_bindings": [
+            [
+              "m.answer_00",
+              "m.org_00"
+            ],
+            [
+              "m.answer_01",
+              "m.org_01"
+            ],
+            [
+              "m.answer_03",
+              "m.org_03"
+            ],
+            [
+              "m.answer_04",
+              "m.org_04"
+            ]
+          ],
+          "dispatched_transport_calls": 2,
+          "elapsed_ms": 16.713959,
+          "external_requests": {
+            "graph": 0,
+            "model": 0,
+            "sparql": 0
+          },
+          "lineage": [
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_00"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_00"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_01"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_01"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_03"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_03"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_04"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_04"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            }
+          ],
+          "overlap_size": 7,
+          "predicate_checks": 865,
+          "query_bytes": 1348,
+          "request_budget": 2,
+          "returned_data_rows": 34,
+          "returned_rows_by_query": [
+            30,
+            4
+          ],
+          "seed": 20261906,
+          "state": "complete",
+          "strategy": "conjunction",
+          "terminal_data_query_calls": 1,
+          "trace_errors": 0,
+          "trace_request_attempt_count": 2,
+          "transport_attempts": 2,
+          "triple_visits": 865
+        },
+        "conjunction_cap_5": {
+          "adapter_query_calls": 2,
+          "answer_ids": [
+            "m.answer_00",
+            "m.answer_01",
+            "m.answer_03",
+            "m.answer_04"
+          ],
+          "answer_organization_bindings": [
+            [
+              "m.answer_00",
+              "m.org_00"
+            ],
+            [
+              "m.answer_01",
+              "m.org_01"
+            ],
+            [
+              "m.answer_03",
+              "m.org_03"
+            ],
+            [
+              "m.answer_04",
+              "m.org_04"
+            ]
+          ],
+          "dispatched_transport_calls": 2,
+          "elapsed_ms": 16.791375,
+          "external_requests": {
+            "graph": 0,
+            "model": 0,
+            "sparql": 0
+          },
+          "lineage": [
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_00"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_00"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_01"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_01"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_03"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_03"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_04"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_04"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            }
+          ],
+          "overlap_size": 7,
+          "predicate_checks": 865,
+          "query_bytes": 1348,
+          "request_budget": 5,
+          "returned_data_rows": 34,
+          "returned_rows_by_query": [
+            30,
+            4
+          ],
+          "seed": 20261906,
+          "state": "complete",
+          "strategy": "conjunction",
+          "terminal_data_query_calls": 1,
+          "trace_errors": 0,
+          "trace_request_attempt_count": 2,
+          "transport_attempts": 2,
+          "triple_visits": 865
+        },
+        "per_atom_cap_2": {
+          "adapter_query_calls": 3,
+          "answer_ids": [],
+          "answer_organization_bindings": [],
+          "dispatched_transport_calls": 2,
+          "elapsed_ms": 16.694584,
+          "external_requests": {
+            "graph": 0,
+            "model": 0,
+            "sparql": 0
+          },
+          "lineage": [],
+          "overlap_size": 7,
+          "predicate_checks": 346,
+          "query_bytes": 1248,
+          "request_budget": 2,
+          "returned_data_rows": 40,
+          "returned_rows_by_query": [
+            30,
+            10
+          ],
+          "seed": 20261906,
+          "state": "failed",
+          "strategy": "per_atom",
+          "terminal_data_query_calls": 1,
+          "trace_errors": 0,
+          "trace_request_attempt_count": 3,
+          "transport_attempts": 3,
+          "triple_visits": 346
+        },
+        "per_atom_cap_5": {
+          "adapter_query_calls": 5,
+          "answer_ids": [
+            "m.answer_00",
+            "m.answer_01",
+            "m.answer_03",
+            "m.answer_04"
+          ],
+          "answer_organization_bindings": [
+            [
+              "m.answer_00",
+              "m.org_00"
+            ],
+            [
+              "m.answer_01",
+              "m.org_01"
+            ],
+            [
+              "m.answer_03",
+              "m.org_03"
+            ],
+            [
+              "m.answer_04",
+              "m.org_04"
+            ]
+          ],
+          "dispatched_transport_calls": 5,
+          "elapsed_ms": 33.73425,
+          "external_requests": {
+            "graph": 0,
+            "model": 0,
+            "sparql": 0
+          },
+          "lineage": [
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_00"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_00"
+              },
+              "source_query_count": 5,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_01"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_01"
+              },
+              "source_query_count": 5,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_03"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_03"
+              },
+              "source_query_count": 5,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_04"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_04"
+              },
+              "source_query_count": 5,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            }
+          ],
+          "overlap_size": 7,
+          "predicate_checks": 865,
+          "query_bytes": 2890,
+          "request_budget": 5,
+          "returned_data_rows": 55,
+          "returned_rows_by_query": [
+            30,
+            10,
+            7,
+            4,
+            4
+          ],
+          "seed": 20261906,
+          "state": "complete",
+          "strategy": "per_atom",
+          "terminal_data_query_calls": 4,
+          "trace_errors": 0,
+          "trace_request_attempt_count": 5,
+          "transport_attempts": 5,
+          "triple_visits": 865
+        }
+      },
+      "overlap_size": 7,
+      "seed": 20261906
+    },
+    {
+      "conditions": {
+        "conjunction_cap_2": {
+          "adapter_query_calls": 2,
+          "answer_ids": [
+            "m.answer_00",
+            "m.answer_01",
+            "m.answer_03",
+            "m.answer_05",
+            "m.answer_06"
+          ],
+          "answer_organization_bindings": [
+            [
+              "m.answer_00",
+              "m.org_00"
+            ],
+            [
+              "m.answer_01",
+              "m.org_01"
+            ],
+            [
+              "m.answer_03",
+              "m.org_03"
+            ],
+            [
+              "m.answer_05",
+              "m.org_05"
+            ],
+            [
+              "m.answer_06",
+              "m.org_06"
+            ]
+          ],
+          "dispatched_transport_calls": 2,
+          "elapsed_ms": 17.173959,
+          "external_requests": {
+            "graph": 0,
+            "model": 0,
+            "sparql": 0
+          },
+          "lineage": [
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_00"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_00"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_01"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_01"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_03"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_03"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_05"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_05"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_06"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_06"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            }
+          ],
+          "overlap_size": 7,
+          "predicate_checks": 865,
+          "query_bytes": 1348,
+          "request_budget": 2,
+          "returned_data_rows": 35,
+          "returned_rows_by_query": [
+            30,
+            5
+          ],
+          "seed": 20261907,
+          "state": "complete",
+          "strategy": "conjunction",
+          "terminal_data_query_calls": 1,
+          "trace_errors": 0,
+          "trace_request_attempt_count": 2,
+          "transport_attempts": 2,
+          "triple_visits": 865
+        },
+        "conjunction_cap_5": {
+          "adapter_query_calls": 2,
+          "answer_ids": [
+            "m.answer_00",
+            "m.answer_01",
+            "m.answer_03",
+            "m.answer_05",
+            "m.answer_06"
+          ],
+          "answer_organization_bindings": [
+            [
+              "m.answer_00",
+              "m.org_00"
+            ],
+            [
+              "m.answer_01",
+              "m.org_01"
+            ],
+            [
+              "m.answer_03",
+              "m.org_03"
+            ],
+            [
+              "m.answer_05",
+              "m.org_05"
+            ],
+            [
+              "m.answer_06",
+              "m.org_06"
+            ]
+          ],
+          "dispatched_transport_calls": 2,
+          "elapsed_ms": 17.391167,
+          "external_requests": {
+            "graph": 0,
+            "model": 0,
+            "sparql": 0
+          },
+          "lineage": [
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_00"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_00"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_01"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_01"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_03"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_03"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_05"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_05"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_06"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_06"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            }
+          ],
+          "overlap_size": 7,
+          "predicate_checks": 865,
+          "query_bytes": 1348,
+          "request_budget": 5,
+          "returned_data_rows": 35,
+          "returned_rows_by_query": [
+            30,
+            5
+          ],
+          "seed": 20261907,
+          "state": "complete",
+          "strategy": "conjunction",
+          "terminal_data_query_calls": 1,
+          "trace_errors": 0,
+          "trace_request_attempt_count": 2,
+          "transport_attempts": 2,
+          "triple_visits": 865
+        },
+        "per_atom_cap_2": {
+          "adapter_query_calls": 3,
+          "answer_ids": [],
+          "answer_organization_bindings": [],
+          "dispatched_transport_calls": 2,
+          "elapsed_ms": 16.768625,
+          "external_requests": {
+            "graph": 0,
+            "model": 0,
+            "sparql": 0
+          },
+          "lineage": [],
+          "overlap_size": 7,
+          "predicate_checks": 346,
+          "query_bytes": 1248,
+          "request_budget": 2,
+          "returned_data_rows": 40,
+          "returned_rows_by_query": [
+            30,
+            10
+          ],
+          "seed": 20261907,
+          "state": "failed",
+          "strategy": "per_atom",
+          "terminal_data_query_calls": 1,
+          "trace_errors": 0,
+          "trace_request_attempt_count": 3,
+          "transport_attempts": 3,
+          "triple_visits": 346
+        },
+        "per_atom_cap_5": {
+          "adapter_query_calls": 5,
+          "answer_ids": [
+            "m.answer_00",
+            "m.answer_01",
+            "m.answer_03",
+            "m.answer_05",
+            "m.answer_06"
+          ],
+          "answer_organization_bindings": [
+            [
+              "m.answer_00",
+              "m.org_00"
+            ],
+            [
+              "m.answer_01",
+              "m.org_01"
+            ],
+            [
+              "m.answer_03",
+              "m.org_03"
+            ],
+            [
+              "m.answer_05",
+              "m.org_05"
+            ],
+            [
+              "m.answer_06",
+              "m.org_06"
+            ]
+          ],
+          "dispatched_transport_calls": 5,
+          "elapsed_ms": 24.644958,
+          "external_requests": {
+            "graph": 0,
+            "model": 0,
+            "sparql": 0
+          },
+          "lineage": [
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_00"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_00"
+              },
+              "source_query_count": 5,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_01"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_01"
+              },
+              "source_query_count": 5,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_03"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_03"
+              },
+              "source_query_count": 5,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_05"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_05"
+              },
+              "source_query_count": 5,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_06"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_06"
+              },
+              "source_query_count": 5,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            }
+          ],
+          "overlap_size": 7,
+          "predicate_checks": 865,
+          "query_bytes": 2911,
+          "request_budget": 5,
+          "returned_data_rows": 57,
+          "returned_rows_by_query": [
+            30,
+            10,
+            7,
+            5,
+            5
+          ],
+          "seed": 20261907,
+          "state": "complete",
+          "strategy": "per_atom",
+          "terminal_data_query_calls": 4,
+          "trace_errors": 0,
+          "trace_request_attempt_count": 5,
+          "transport_attempts": 5,
+          "triple_visits": 865
+        }
+      },
+      "overlap_size": 7,
+      "seed": 20261907
+    },
+    {
+      "conditions": {
+        "conjunction_cap_2": {
+          "adapter_query_calls": 2,
+          "answer_ids": [
+            "m.answer_00",
+            "m.answer_01",
+            "m.answer_02",
+            "m.answer_03",
+            "m.answer_04",
+            "m.answer_06"
+          ],
+          "answer_organization_bindings": [
+            [
+              "m.answer_00",
+              "m.org_00"
+            ],
+            [
+              "m.answer_01",
+              "m.org_01"
+            ],
+            [
+              "m.answer_02",
+              "m.org_02"
+            ],
+            [
+              "m.answer_03",
+              "m.org_03"
+            ],
+            [
+              "m.answer_04",
+              "m.org_04"
+            ],
+            [
+              "m.answer_06",
+              "m.org_06"
+            ]
+          ],
+          "dispatched_transport_calls": 2,
+          "elapsed_ms": 17.96375,
+          "external_requests": {
+            "graph": 0,
+            "model": 0,
+            "sparql": 0
+          },
+          "lineage": [
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_00"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_00"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_01"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_01"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_02"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_02"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_03"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_03"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_04"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_04"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_06"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_06"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            }
+          ],
+          "overlap_size": 9,
+          "predicate_checks": 865,
+          "query_bytes": 1348,
+          "request_budget": 2,
+          "returned_data_rows": 36,
+          "returned_rows_by_query": [
+            30,
+            6
+          ],
+          "seed": 20262106,
+          "state": "complete",
+          "strategy": "conjunction",
+          "terminal_data_query_calls": 1,
+          "trace_errors": 0,
+          "trace_request_attempt_count": 2,
+          "transport_attempts": 2,
+          "triple_visits": 865
+        },
+        "conjunction_cap_5": {
+          "adapter_query_calls": 2,
+          "answer_ids": [
+            "m.answer_00",
+            "m.answer_01",
+            "m.answer_02",
+            "m.answer_03",
+            "m.answer_04",
+            "m.answer_06"
+          ],
+          "answer_organization_bindings": [
+            [
+              "m.answer_00",
+              "m.org_00"
+            ],
+            [
+              "m.answer_01",
+              "m.org_01"
+            ],
+            [
+              "m.answer_02",
+              "m.org_02"
+            ],
+            [
+              "m.answer_03",
+              "m.org_03"
+            ],
+            [
+              "m.answer_04",
+              "m.org_04"
+            ],
+            [
+              "m.answer_06",
+              "m.org_06"
+            ]
+          ],
+          "dispatched_transport_calls": 2,
+          "elapsed_ms": 17.485709,
+          "external_requests": {
+            "graph": 0,
+            "model": 0,
+            "sparql": 0
+          },
+          "lineage": [
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_00"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_00"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_01"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_01"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_02"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_02"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_03"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_03"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_04"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_04"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_06"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_06"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            }
+          ],
+          "overlap_size": 9,
+          "predicate_checks": 865,
+          "query_bytes": 1348,
+          "request_budget": 5,
+          "returned_data_rows": 36,
+          "returned_rows_by_query": [
+            30,
+            6
+          ],
+          "seed": 20262106,
+          "state": "complete",
+          "strategy": "conjunction",
+          "terminal_data_query_calls": 1,
+          "trace_errors": 0,
+          "trace_request_attempt_count": 2,
+          "transport_attempts": 2,
+          "triple_visits": 865
+        },
+        "per_atom_cap_2": {
+          "adapter_query_calls": 3,
+          "answer_ids": [],
+          "answer_organization_bindings": [],
+          "dispatched_transport_calls": 2,
+          "elapsed_ms": 16.818833,
+          "external_requests": {
+            "graph": 0,
+            "model": 0,
+            "sparql": 0
+          },
+          "lineage": [],
+          "overlap_size": 9,
+          "predicate_checks": 346,
+          "query_bytes": 1248,
+          "request_budget": 2,
+          "returned_data_rows": 40,
+          "returned_rows_by_query": [
+            30,
+            10
+          ],
+          "seed": 20262106,
+          "state": "failed",
+          "strategy": "per_atom",
+          "terminal_data_query_calls": 1,
+          "trace_errors": 0,
+          "trace_request_attempt_count": 3,
+          "transport_attempts": 3,
+          "triple_visits": 346
+        },
+        "per_atom_cap_5": {
+          "adapter_query_calls": 5,
+          "answer_ids": [
+            "m.answer_00",
+            "m.answer_01",
+            "m.answer_02",
+            "m.answer_03",
+            "m.answer_04",
+            "m.answer_06"
+          ],
+          "answer_organization_bindings": [
+            [
+              "m.answer_00",
+              "m.org_00"
+            ],
+            [
+              "m.answer_01",
+              "m.org_01"
+            ],
+            [
+              "m.answer_02",
+              "m.org_02"
+            ],
+            [
+              "m.answer_03",
+              "m.org_03"
+            ],
+            [
+              "m.answer_04",
+              "m.org_04"
+            ],
+            [
+              "m.answer_06",
+              "m.org_06"
+            ]
+          ],
+          "dispatched_transport_calls": 5,
+          "elapsed_ms": 25.808916,
+          "external_requests": {
+            "graph": 0,
+            "model": 0,
+            "sparql": 0
+          },
+          "lineage": [
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_00"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_00"
+              },
+              "source_query_count": 5,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_01"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_01"
+              },
+              "source_query_count": 5,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_02"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_02"
+              },
+              "source_query_count": 5,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_03"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_03"
+              },
+              "source_query_count": 5,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_04"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_04"
+              },
+              "source_query_count": 5,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_06"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_06"
+              },
+              "source_query_count": 5,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            }
+          ],
+          "overlap_size": 9,
+          "predicate_checks": 865,
+          "query_bytes": 2932,
+          "request_budget": 5,
+          "returned_data_rows": 59,
+          "returned_rows_by_query": [
+            30,
+            10,
+            7,
+            6,
+            6
+          ],
+          "seed": 20262106,
+          "state": "complete",
+          "strategy": "per_atom",
+          "terminal_data_query_calls": 4,
+          "trace_errors": 0,
+          "trace_request_attempt_count": 5,
+          "transport_attempts": 5,
+          "triple_visits": 865
+        }
+      },
+      "overlap_size": 9,
+      "seed": 20262106
+    },
+    {
+      "conditions": {
+        "conjunction_cap_2": {
+          "adapter_query_calls": 2,
+          "answer_ids": [
+            "m.answer_00",
+            "m.answer_01",
+            "m.answer_02",
+            "m.answer_04",
+            "m.answer_05",
+            "m.answer_06"
+          ],
+          "answer_organization_bindings": [
+            [
+              "m.answer_00",
+              "m.org_00"
+            ],
+            [
+              "m.answer_01",
+              "m.org_01"
+            ],
+            [
+              "m.answer_02",
+              "m.org_02"
+            ],
+            [
+              "m.answer_04",
+              "m.org_04"
+            ],
+            [
+              "m.answer_05",
+              "m.org_05"
+            ],
+            [
+              "m.answer_06",
+              "m.org_06"
+            ]
+          ],
+          "dispatched_transport_calls": 2,
+          "elapsed_ms": 18.090083,
+          "external_requests": {
+            "graph": 0,
+            "model": 0,
+            "sparql": 0
+          },
+          "lineage": [
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_00"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_00"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_01"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_01"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_02"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_02"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_04"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_04"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_05"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_05"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_06"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_06"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            }
+          ],
+          "overlap_size": 9,
+          "predicate_checks": 865,
+          "query_bytes": 1348,
+          "request_budget": 2,
+          "returned_data_rows": 36,
+          "returned_rows_by_query": [
+            30,
+            6
+          ],
+          "seed": 20262107,
+          "state": "complete",
+          "strategy": "conjunction",
+          "terminal_data_query_calls": 1,
+          "trace_errors": 0,
+          "trace_request_attempt_count": 2,
+          "transport_attempts": 2,
+          "triple_visits": 865
+        },
+        "conjunction_cap_5": {
+          "adapter_query_calls": 2,
+          "answer_ids": [
+            "m.answer_00",
+            "m.answer_01",
+            "m.answer_02",
+            "m.answer_04",
+            "m.answer_05",
+            "m.answer_06"
+          ],
+          "answer_organization_bindings": [
+            [
+              "m.answer_00",
+              "m.org_00"
+            ],
+            [
+              "m.answer_01",
+              "m.org_01"
+            ],
+            [
+              "m.answer_02",
+              "m.org_02"
+            ],
+            [
+              "m.answer_04",
+              "m.org_04"
+            ],
+            [
+              "m.answer_05",
+              "m.org_05"
+            ],
+            [
+              "m.answer_06",
+              "m.org_06"
+            ]
+          ],
+          "dispatched_transport_calls": 2,
+          "elapsed_ms": 19.371666,
+          "external_requests": {
+            "graph": 0,
+            "model": 0,
+            "sparql": 0
+          },
+          "lineage": [
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_00"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_00"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_01"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_01"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_02"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_02"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_04"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_04"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_05"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_05"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_06"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_06"
+              },
+              "source_query_count": 2,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            }
+          ],
+          "overlap_size": 9,
+          "predicate_checks": 865,
+          "query_bytes": 1348,
+          "request_budget": 5,
+          "returned_data_rows": 36,
+          "returned_rows_by_query": [
+            30,
+            6
+          ],
+          "seed": 20262107,
+          "state": "complete",
+          "strategy": "conjunction",
+          "terminal_data_query_calls": 1,
+          "trace_errors": 0,
+          "trace_request_attempt_count": 2,
+          "transport_attempts": 2,
+          "triple_visits": 865
+        },
+        "per_atom_cap_2": {
+          "adapter_query_calls": 3,
+          "answer_ids": [],
+          "answer_organization_bindings": [],
+          "dispatched_transport_calls": 2,
+          "elapsed_ms": 17.799666,
+          "external_requests": {
+            "graph": 0,
+            "model": 0,
+            "sparql": 0
+          },
+          "lineage": [],
+          "overlap_size": 9,
+          "predicate_checks": 346,
+          "query_bytes": 1248,
+          "request_budget": 2,
+          "returned_data_rows": 40,
+          "returned_rows_by_query": [
+            30,
+            10
+          ],
+          "seed": 20262107,
+          "state": "failed",
+          "strategy": "per_atom",
+          "terminal_data_query_calls": 1,
+          "trace_errors": 0,
+          "trace_request_attempt_count": 3,
+          "transport_attempts": 3,
+          "triple_visits": 346
+        },
+        "per_atom_cap_5": {
+          "adapter_query_calls": 5,
+          "answer_ids": [
+            "m.answer_00",
+            "m.answer_01",
+            "m.answer_02",
+            "m.answer_04",
+            "m.answer_05",
+            "m.answer_06"
+          ],
+          "answer_organization_bindings": [
+            [
+              "m.answer_00",
+              "m.org_00"
+            ],
+            [
+              "m.answer_01",
+              "m.org_01"
+            ],
+            [
+              "m.answer_02",
+              "m.org_02"
+            ],
+            [
+              "m.answer_04",
+              "m.org_04"
+            ],
+            [
+              "m.answer_05",
+              "m.org_05"
+            ],
+            [
+              "m.answer_06",
+              "m.org_06"
+            ]
+          ],
+          "dispatched_transport_calls": 5,
+          "elapsed_ms": 36.68275,
+          "external_requests": {
+            "graph": 0,
+            "model": 0,
+            "sparql": 0
+          },
+          "lineage": [
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_00"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_00"
+              },
+              "source_query_count": 5,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_01"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_01"
+              },
+              "source_query_count": 5,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_02"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_02"
+              },
+              "source_query_count": 5,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_04"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_04"
+              },
+              "source_query_count": 5,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_05"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_05"
+              },
+              "source_query_count": 5,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            },
+            {
+              "answer": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.answer_06"
+              },
+              "organization": {
+                "datatype": null,
+                "kind": "uri",
+                "language": null,
+                "value": "m.org_06"
+              },
+              "source_query_count": 5,
+              "source_relations": [
+                "rel.a",
+                "rel.b",
+                "rel.c",
+                "rel.d",
+                "rel.employer"
+              ],
+              "source_row_count": 5
+            }
+          ],
+          "overlap_size": 9,
+          "predicate_checks": 865,
+          "query_bytes": 2932,
+          "request_budget": 5,
+          "returned_data_rows": 59,
+          "returned_rows_by_query": [
+            30,
+            10,
+            7,
+            6,
+            6
+          ],
+          "seed": 20262107,
+          "state": "complete",
+          "strategy": "per_atom",
+          "terminal_data_query_calls": 4,
+          "trace_errors": 0,
+          "trace_request_attempt_count": 5,
+          "transport_attempts": 5,
+          "triple_visits": 865
+        }
+      },
+      "overlap_size": 9,
+      "seed": 20262107
+    }
+  ],
+  "limitations": [
+    "The 30 path candidates, graph triples, and SPARQL JSON evaluator are synthetic and local.",
+    "Request count, returned rows, query bytes, and mock triple visits do not measure remote endpoint plans, scans, latency, or billing.",
+    "A SPARQL endpoint may reject or plan a large conjunctive query differently; the feature is opt-in and fails closed on configured caps or incomplete results.",
+    "This architecture experiment makes no CWQ accuracy or benchmark-gain claim."
+  ],
+  "parity": {
+    "all_complete_traces_validate": true,
+    "fused_plan_completes_at_two_while_atom_control_fails_closed": true,
+    "no_external_requests": true,
+    "same_answers_and_per_atom_provenance_at_cap_five": true
+  },
+  "representative_trace_record_sha256": "f15205d0869e4e1447a3ec46b8a6a2b14d4c6838b1aec13abbf5da7df0239261",
+  "schema": "cor-terminal-conjunction-pushdown.v1",
+  "strategy_summary": {
+    "conjunction_cap_2": {
+      "all_traces_validate": true,
+      "complete_runs": 12,
+      "mean_dispatched_calls": 2.0,
+      "mean_query_bytes": 1348.0,
+      "mean_returned_data_rows": 34.083333333333336,
+      "mean_triple_visits": 865.0,
+      "median_elapsed_ms": 17.367145999999998,
+      "runs": 12
+    },
+    "conjunction_cap_5": {
+      "all_traces_validate": true,
+      "complete_runs": 12,
+      "mean_dispatched_calls": 2.0,
+      "mean_query_bytes": 1348.0,
+      "mean_returned_data_rows": 34.083333333333336,
+      "mean_triple_visits": 865.0,
+      "median_elapsed_ms": 17.3971255,
+      "runs": 12
+    },
+    "per_atom_cap_2": {
+      "all_traces_validate": true,
+      "complete_runs": 0,
+      "mean_dispatched_calls": 2.0,
+      "mean_query_bytes": 1248.0,
+      "mean_returned_data_rows": 40.0,
+      "mean_triple_visits": 346.0,
+      "median_elapsed_ms": 17.077042,
+      "runs": 12
+    },
+    "per_atom_cap_5": {
+      "all_traces_validate": true,
+      "complete_runs": 12,
+      "mean_dispatched_calls": 5.0,
+      "mean_query_bytes": 2891.75,
+      "mean_returned_data_rows": 55.166666666666664,
+      "mean_triple_visits": 865.0,
+      "median_elapsed_ms": 25.084937500000002,
+      "runs": 12
+    }
+  }
+}

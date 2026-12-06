@@ -13,7 +13,7 @@ import re
 from typing import Mapping, Protocol, Sequence
 
 from .bindings import BindingRow, BindingValue, CompletenessState, QueryResponse, ValueKind
-from .plan import And, PlanNode, RelationAtom, RelationalPlan, Variable, Or, variables_in
+from .plan import And, Direction, Or, PlanNode, RelationAtom, RelationalPlan, Variable, relation_atom_key, variables_in
 
 
 class ExecutionContractError(ValueError):
@@ -35,6 +35,18 @@ class BoundQueryAdapter(QueryAdapter, Protocol):
         query_id: str,
     ) -> QueryResponse | None:
         """Query an atom with typed values for the supplied shared variables."""
+
+
+class ConjunctionQueryAdapter(QueryAdapter, Protocol):
+    def query_conjunction(
+        self,
+        atoms: Sequence[RelationAtom],
+        *,
+        query_id: str,
+        binding_rows: Sequence[Mapping[str, BindingValue]] | None = None,
+        binding_variables: Sequence[str] = (),
+    ) -> QueryResponse | None:
+        """Query a bounded conjunctive BGP in one adapter operation."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -150,14 +162,18 @@ class RelationalExecutor:
         *,
         execution_id: str = "offline",
         binding_pushdown: bool = True,
+        conjunction_pushdown: bool = False,
     ):
         if not execution_id or not execution_id.strip():
             raise ValueError("execution_id must be non-empty")
         if not isinstance(binding_pushdown, bool):
             raise TypeError("binding_pushdown must be a boolean")
+        if not isinstance(conjunction_pushdown, bool):
+            raise TypeError("conjunction_pushdown must be a boolean")
         self.adapter = adapter
         self.execution_id = execution_id
         self.binding_pushdown = binding_pushdown
+        self.conjunction_pushdown = conjunction_pushdown
         self._events: list[dict[str, object]] = []
         self._plan: RelationalPlan | None = None
 
@@ -285,6 +301,18 @@ class RelationalExecutor:
         input_variable_names: Sequence[str] = (),
     ) -> _NodeResult:
         branch_id = self._stable_id("b", path, "branch")
+        if self.conjunction_pushdown and isinstance(node, (RelationAtom, And)):
+            atoms = self._conjunctive_atoms(node)
+            query_conjunction = getattr(self.adapter, "query_conjunction", None)
+            if len(atoms) > 1 and callable(query_conjunction):
+                return self._execute_conjunction(
+                    atoms,
+                    path,
+                    branch_id,
+                    query_conjunction,
+                    input_rows=input_rows,
+                    input_variable_names=input_variable_names,
+                )
         if isinstance(node, RelationAtom):
             return self._execute_atom(
                 node,
@@ -330,6 +358,192 @@ class RelationalExecutor:
             ]
             return self._execute_or(node, path, branch_id, arms)
         raise ExecutionContractError(f"unsupported plan node: {type(node).__name__}")
+
+    @staticmethod
+    def _conjunctive_atoms(node: PlanNode) -> tuple[RelationAtom, ...]:
+        if isinstance(node, RelationAtom):
+            return (node,)
+        if isinstance(node, And):
+            return (
+                *RelationalExecutor._conjunctive_atoms(node.left),
+                *RelationalExecutor._conjunctive_atoms(node.right),
+            )
+        return ()
+
+    def _execute_conjunction(
+        self,
+        atoms: Sequence[RelationAtom],
+        path: str,
+        branch_id: str,
+        query_conjunction: object,
+        *,
+        input_rows: Sequence[BindingRow] | None,
+        input_variable_names: Sequence[str],
+    ) -> _NodeResult:
+        if not callable(query_conjunction):
+            raise ExecutionContractError("conjunction adapter method is not callable")
+        query_id = self._stable_id(
+            "q",
+            path,
+            {"conjunction_atom_keys": [relation_atom_key(atom) for atom in atoms]},
+        )
+        plan_variables = set().union(*(set(variables_in(atom)) for atom in atoms))
+        binding_variables = tuple(sorted(
+            set(input_variable_names) & plan_variables
+        )) if self.binding_pushdown else ()
+        bound_rows: tuple[dict[str, BindingValue], ...] | None = None
+        if input_rows is not None and binding_variables:
+            if any(
+                any(name not in row.bindings for name in binding_variables)
+                for row in input_rows
+            ):
+                response = QueryResponse(
+                    state=CompletenessState.FAILED,
+                    failure_code="BINDING_INPUT_SCHEMA_INVALID",
+                )
+            else:
+                bound_rows = _unique_typed_binding_rows(input_rows, binding_variables)
+                response = None
+        else:
+            response = None
+
+        if response is None:
+            try:
+                response = query_conjunction(
+                    tuple(atoms),
+                    query_id=query_id,
+                    binding_rows=bound_rows,
+                    binding_variables=binding_variables if bound_rows is not None else (),
+                )
+            except TimeoutError:
+                response = QueryResponse(state=CompletenessState.TIMEOUT, failure_code="TIMEOUT")
+            except Exception as exc:
+                safe_code = re.sub(r"[^A-Z0-9_]", "_", type(exc).__name__.upper())[:64] or "BACKEND_ERROR"
+                response = QueryResponse(state=CompletenessState.FAILED, failure_code=safe_code)
+        if response is None:
+            response = QueryResponse(state=CompletenessState.MISSING)
+        if not isinstance(response, QueryResponse):
+            raise ExecutionContractError("query_conjunction must return QueryResponse or None")
+
+        variable_names = set(plan_variables)
+        rows: list[BindingRow] = []
+        row_occurrences: dict[
+            tuple[tuple[str, tuple[str, str, str | None, str | None]], ...],
+            int,
+        ] = {}
+        atom_provenance_by_row: list[dict[str, object]] = []
+        for row_index, raw in enumerate(response.rows):
+            if set(raw) != variable_names:
+                raise ExecutionContractError(
+                    f"conjunction row {row_index} bindings do not match plan variables"
+                )
+            for name, value in raw.items():
+                expected = self._require_plan().expected_kind(name)
+                if expected is not None and value.kind != expected:
+                    raise ExecutionContractError(
+                        f"conjunction row {row_index} has an incompatible type for variable {name!r}"
+                    )
+            typed_identity = tuple((name, raw[name].identity_key) for name in sorted(raw))
+            duplicate_ordinal = row_occurrences.get(typed_identity, 0)
+            row_occurrences[typed_identity] = duplicate_ordinal + 1
+            row_id = self._stable_id(
+                "r",
+                f"{path}.conjunction_row",
+                {
+                    "query_id": query_id,
+                    "bindings": _typed_bindings(raw),
+                    "duplicate_ordinal": duplicate_ordinal,
+                },
+            )
+            atom_sources: list[dict[str, str]] = []
+            source_row_ids: list[str] = []
+            for atom_index, atom in enumerate(atoms):
+                subject_term, object_term = (
+                    (atom.left, atom.right)
+                    if atom.direction == Direction.FORWARD
+                    else (atom.right, atom.left)
+                )
+                subject = subject_term if isinstance(subject_term, BindingValue) else raw[subject_term.name]
+                object_value = object_term if isinstance(object_term, BindingValue) else raw[object_term.name]
+                if subject.kind != ValueKind.URI:
+                    raise ExecutionContractError("conjunction source triple subject must be a URI")
+                atom_key = relation_atom_key(atom)
+                source_row_id = self._stable_id(
+                    "r",
+                    f"{path}.atom_source",
+                    {
+                        "query_id": query_id,
+                        "atom_index": atom_index,
+                        "atom_key": atom_key,
+                        "subject": subject.to_dict(),
+                        "relation_id": atom.relation_id,
+                        "object": object_value.to_dict(),
+                        "duplicate_ordinal": duplicate_ordinal,
+                    },
+                )
+                source_row_ids.append(source_row_id)
+                atom_sources.append({
+                    "atom_key": atom_key,
+                    "relation_id": atom.relation_id,
+                    "direction": atom.direction.value,
+                    "source_row_id": source_row_id,
+                })
+            rows.append(BindingRow(
+                row_id=row_id,
+                bindings=raw,
+                source_query_ids=(query_id,),
+                source_row_ids=tuple(source_row_ids),
+                branch_ids=(branch_id,),
+            ))
+            atom_provenance_by_row.append({
+                "returned_row_id": row_id,
+                "atom_sources": atom_sources,
+            })
+
+        observed_count = len(response.rows)
+        reported_count = response.reported_row_count
+        if reported_count is None:
+            reported_count = observed_count
+        row_digest = _digest([_typed_bindings(row) for row in response.rows])
+        pushdown_variables = list(binding_variables)
+        pushdown_evidence = {
+            "applied": bound_rows is not None,
+            "strategy": "typed_values_conjunction" if bound_rows is not None else "unbound_conjunction",
+            "variables": pushdown_variables,
+            "input_row_count": len(input_rows) if input_rows is not None else 0,
+            "unique_binding_count": len(bound_rows) if bound_rows is not None else 0,
+            "atom_count": len(atoms),
+        }
+        self._events.append({
+            "event_type": "query_completed",
+            "query_id": query_id,
+            "branch_id": branch_id,
+            "relation_id": "*",
+            "relation_ids": [
+                {"relation_id": atom.relation_id, "direction": atom.direction.value}
+                for atom in atoms
+            ],
+            "direction": "conjunction",
+            "binding_pushdown": pushdown_evidence,
+            "returned_row_count": reported_count,
+            "captured_row_count": observed_count,
+            "returned_row_ids": [row.row_id for row in rows],
+            "returned_rows": [row.to_trace_dict() for row in rows],
+            "atom_provenance_by_row": atom_provenance_by_row,
+            "completeness": {
+                "state": response.state.value,
+                "limit": response.row_limit,
+                "failure_code": response.failure_code,
+                "row_set_sha256": row_digest,
+                "digest_scope": "returned_rows" if response.state == CompletenessState.COMPLETE else "captured_rows",
+            },
+            **(
+                {"dispatch_evidence": dict(response.dispatch_evidence)}
+                if response.dispatch_evidence is not None
+                else {}
+            ),
+        })
+        return _NodeResult(branch_id=branch_id, state=response.state, rows=tuple(rows))
 
     def _execute_atom(
         self,

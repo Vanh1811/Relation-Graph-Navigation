@@ -109,6 +109,103 @@ class RelationalSparqlAdapterTests(unittest.TestCase):
         self.assertIn("ORDER BY ?answer", forward)
         self.assertTrue(forward.endswith("LIMIT 11"))
 
+    def test_conjunction_query_preserves_shared_typed_variables_and_direction(self):
+        transport = QueueTransport({
+            "status": "ok",
+            "rows": [{
+                "answer": uri_binding("m.alice"),
+                "organization": uri_binding("m.acme"),
+                "score": literal_binding("7", datatype=XSD_INTEGER),
+            }],
+        })
+        adapter = RelationalSparqlAdapter(self.backend, query_executor=transport)
+        atoms = (
+            RelationAtom(
+                Variable("answer", ValueKind.URI),
+                "people.person.employer",
+                Variable("organization", ValueKind.URI),
+            ),
+            RelationAtom(
+                Variable("answer", ValueKind.URI),
+                "people.person.score",
+                Variable("score", ValueKind.LITERAL),
+            ),
+            RelationAtom(
+                BindingValue.uri("m.us"),
+                "people.person.nationality",
+                Variable("answer", ValueKind.URI),
+                direction=Direction.REVERSE,
+            ),
+        )
+
+        query = adapter.render_conjunction_query(
+            atoms,
+            binding_rows=({
+                "answer": BindingValue.uri("m.alice"),
+                "organization": BindingValue.uri("m.acme"),
+            },),
+            binding_variables=("answer", "organization"),
+        )
+        self.assertIn("VALUES (?answer ?organization)", query)
+        self.assertIn("?answer ns:people.person.employer ?organization .", query)
+        self.assertIn("?answer ns:people.person.score ?score .", query)
+        self.assertIn("?answer ns:people.person.nationality ns:m.us .", query)
+        self.assertIn("SELECT DISTINCT ?answer ?organization ?score", query)
+
+        response = adapter.query_conjunction(
+            atoms,
+            query_id="q-conjunction",
+            binding_rows=({
+                "answer": BindingValue.uri("m.alice"),
+                "organization": BindingValue.uri("m.acme"),
+            },),
+            binding_variables=("answer", "organization"),
+        )
+        self.assertEqual(response.state, CompletenessState.COMPLETE)
+        self.assertEqual(response.rows[0]["score"], BindingValue.literal("7", datatype=XSD_INTEGER))
+        self.assertEqual(len(transport.queries), 1)
+        self.assertEqual(adapter.calls[0]["atom_count"], "3")
+        self.assertEqual(adapter.calls[0]["direction"], "conjunction")
+
+    def test_conjunction_limits_and_incomplete_responses_fail_closed(self):
+        first = RelationAtom(Variable("answer"), "people.person.flag", BindingValue.uri("m.yes"))
+        second = RelationAtom(Variable("answer"), "people.person.profession", BindingValue.uri("m.actor"))
+        rows = (
+            {"answer": BindingValue.uri("m.a")},
+            {"answer": BindingValue.uri("m.b")},
+        )
+        limited_cases = (
+            ({"max_conjunction_atoms": 1}, (first, second), rows, "CONJUNCTION_ATOM_LIMIT_EXCEEDED"),
+            ({"max_conjunction_input_rows": 1}, (first, second), rows, "CONJUNCTION_VALUES_LIMIT_EXCEEDED"),
+            ({"max_conjunction_query_bytes": 1}, (first, second), rows[:1], "CONJUNCTION_QUERY_BYTES_LIMIT_EXCEEDED"),
+        )
+        for options, atoms, binding_rows, failure_code in limited_cases:
+            with self.subTest(failure_code=failure_code):
+                transport = QueueTransport()
+                adapter = RelationalSparqlAdapter(
+                    self.backend,
+                    query_executor=transport,
+                    **options,
+                )
+                response = adapter.query_conjunction(
+                    atoms,
+                    query_id="q-conjunction-limited",
+                    binding_rows=binding_rows,
+                    binding_variables=("answer",),
+                )
+                self.assertEqual(response.state, CompletenessState.FAILED)
+                self.assertEqual(response.failure_code, failure_code)
+                self.assertEqual(transport.queries, [])
+                self.assertEqual(adapter.calls[-1]["transport_executed"], "false")
+
+        partial = RelationalSparqlAdapter(
+            self.backend,
+            query_executor=QueueTransport({"status": "partial", "rows": []}),
+        )
+        response = partial.query_conjunction((first, second), query_id="q-conjunction-partial")
+        self.assertEqual(response.state, CompletenessState.PARTIAL)
+        self.assertEqual(partial.calls[-1]["dispatch_outcome"], "response_rejected")
+
     def test_parses_typed_rows_deduplicates_and_sorts_stably(self):
         transport = QueueTransport({
             "status": "ok",

@@ -81,6 +81,7 @@ class OfflineConstrainedCoRAgent(CoRAgent):
         depth: int = 1,
         reasoning_answer_selection: tuple[str, ...] = (),
         binding_pushdown: bool = True,
+        conjunction_pushdown: bool = False,
         use_bound_statistics: bool = False,
         use_iterative_bound_statistics: bool = False,
         max_iterative_bound_statistics_batches: int | None = None,
@@ -89,6 +90,8 @@ class OfflineConstrainedCoRAgent(CoRAgent):
             raise ValueError("use_bound_statistics must be a boolean")
         if type(use_iterative_bound_statistics) is not bool:
             raise ValueError("use_iterative_bound_statistics must be a boolean")
+        if type(conjunction_pushdown) is not bool:
+            raise ValueError("conjunction_pushdown must be a boolean")
         if max_iterative_bound_statistics_batches is not None and (
             not isinstance(max_iterative_bound_statistics_batches, int)
             or isinstance(max_iterative_bound_statistics_batches, bool)
@@ -104,6 +107,7 @@ class OfflineConstrainedCoRAgent(CoRAgent):
         self.run_id = run_id
         self.reasoning_answer_selection = tuple(reasoning_answer_selection)
         self.binding_pushdown = binding_pushdown
+        self.conjunction_pushdown = conjunction_pushdown
         self.use_bound_statistics = use_bound_statistics
         self.use_iterative_bound_statistics = use_iterative_bound_statistics
         self.max_iterative_bound_statistics_batches = max_iterative_bound_statistics_batches
@@ -173,6 +177,7 @@ class OfflineConstrainedCoRAgent(CoRAgent):
             run_id=f"{self.run_id}-execution-{self.execution_invocation}",
             path_seed=path_seed,
             binding_pushdown=self.binding_pushdown,
+            conjunction_pushdown=self.conjunction_pushdown,
             use_bound_statistics=self.use_bound_statistics,
             use_iterative_bound_statistics=self.use_iterative_bound_statistics,
             max_iterative_bound_statistics_batches=self.max_iterative_bound_statistics_batches,
@@ -343,10 +348,11 @@ def _uri(value: str) -> BindingValue:
 
 
 _SYNTHETIC_FREEBASE_NS = "http://rdf.freebase.com/ns/"
+_MOCK_RDF_TERM = r'(?:\?[A-Za-z_][A-Za-z0-9_]*|ns:[A-Za-z0-9_.-]+|"(?:\\.|[^"\\])*"(?:\^\^<[^>]*>|@[A-Za-z0-9-]+)?)'
 _MOCK_TRIPLE_PATTERN = re.compile(
-    r"(?m)^\s+(\?[A-Za-z_][A-Za-z0-9_]*|ns:[A-Za-z0-9_.-]+)\s+"
+    rf"(?m)^\s+({_MOCK_RDF_TERM})\s+"
     r"(ns:[A-Za-z0-9_.-]+)\s+"
-    r"(\?[A-Za-z_][A-Za-z0-9_]*|ns:[A-Za-z0-9_.-]+)\s+\.\s*$"
+    rf"({_MOCK_RDF_TERM})\s+\.\s*$"
 )
 _MOCK_VALUES_PATTERN = re.compile(
     r"\bVALUES\s+\(([^)]*)\)\s*\{(.*?)\}",
@@ -414,12 +420,11 @@ class _SyntheticSparqlJsonTransport:
             self.returned_row_counts.append(len(result["rows"]))
             return result
         count_query = _MOCK_COUNT_PATTERN.search(query) is not None
-        match = _MOCK_TRIPLE_PATTERN.search(query)
-        if match is None:
+        patterns = [match.groups() for match in _MOCK_TRIPLE_PATTERN.finditer(query)]
+        if not patterns:
             raise AssertionError("mock transport received an unsupported SPARQL pattern")
-        subject_term, relation_term, object_term = match.groups()
         values_match = _MOCK_VALUES_PATTERN.search(query)
-        values_rows: list[dict[str, str]] = []
+        values_rows: list[dict[str, BindingValue]] = []
         if values_match is not None:
             value_variables = [
                 item.removeprefix("?")
@@ -427,72 +432,107 @@ class _SyntheticSparqlJsonTransport:
                 if item.startswith("?")
             ]
             for raw_row in re.findall(r"\(([^()]*)\)", values_match.group(2)):
-                terms = raw_row.split()
-                if len(terms) != len(value_variables) or any(not term.startswith("ns:") for term in terms):
-                    raise AssertionError("synthetic VALUES transport supports URI fixtures only")
+                terms = re.findall(_MOCK_RDF_TERM, raw_row)
+                if len(terms) != len(value_variables):
+                    raise AssertionError("synthetic VALUES row has the wrong arity")
                 values_rows.append({
-                    variable: term.removeprefix("ns:")
+                    variable: self._parse_mock_term(term)
                     for variable, term in zip(value_variables, terms)
                 })
-        distinct_variables: tuple[str, ...] = ()
+        partial_rows: list[dict[str, BindingValue]] = values_rows if values_match is not None else [{}]
+        for subject_term, relation_term, object_term in patterns:
+            if not partial_rows:
+                break
+            relation_id = relation_term.removeprefix("ns:")
+            next_rows: list[dict[str, BindingValue]] = []
+            # Count one full graph scan per BGP atom; this excludes VALUES-row matching work.
+            self.triple_visits += len(self.triples)
+            self.predicate_checks += len(self.triples)
+            for triple in self.triples:
+                if triple.relation_id != relation_id:
+                    continue
+                for partial in partial_rows:
+                    row = dict(partial)
+                    if not self._match_mock_term(subject_term, triple.subject, row):
+                        continue
+                    if not self._match_mock_term(object_term, triple.object, row):
+                        continue
+                    next_rows.append(row)
+            partial_rows = next_rows
+
+        projection_match = _MOCK_DISTINCT_PROJECTION.search(query)
+        if projection_match is None:
+            raise AssertionError("mock query is missing its DISTINCT projection")
+        distinct_variables = tuple(re.findall(r"\?([A-Za-z_][A-Za-z0-9_]*)", projection_match.group(1)))
+        if count_query and not distinct_variables:
+            raise AssertionError("mock COUNT query has an empty DISTINCT projection")
+        unique_rows: dict[
+            tuple[tuple[str, tuple[str, str, str | None, str | None]], ...],
+            dict[str, BindingValue],
+        ] = {}
+        for row in partial_rows:
+            if any(name not in row for name in distinct_variables):
+                raise AssertionError("mock conjunction failed to bind a projected variable")
+            projected = {name: row[name] for name in distinct_variables}
+            key = tuple((name, value.identity_key) for name, value in sorted(projected.items()))
+            unique_rows.setdefault(key, projected)
+        rows = list(unique_rows.values())
         if count_query:
-            projection_match = _MOCK_DISTINCT_PROJECTION.search(query)
-            if projection_match is None:
-                raise AssertionError("mock COUNT query is missing its DISTINCT atom projection")
-            distinct_variables = tuple(re.findall(r"\?([A-Za-z_][A-Za-z0-9_]*)", projection_match.group(1)))
-            if not distinct_variables:
-                raise AssertionError("mock COUNT query has an empty DISTINCT projection")
-        relation_id = relation_term.removeprefix("ns:")
-        rows: list[dict[str, dict[str, str]]] = []
-        self.triple_visits += len(self.triples)
-        for triple in self.triples:
-            self.predicate_checks += 1
-            subject_id = triple.subject.value
-            object_id = triple.object.value
-            if triple.relation_id != relation_id:
-                continue
-            if subject_term.startswith("ns:") and subject_term.removeprefix("ns:") != subject_id:
-                continue
-            if object_term.startswith("ns:") and object_term.removeprefix("ns:") != object_id:
-                continue
-            row: dict[str, dict[str, str]] = {}
-            if subject_term.startswith("?"):
-                row[subject_term.removeprefix("?")] = {
-                    "type": "uri",
-                    "value": f"{_SYNTHETIC_FREEBASE_NS}{subject_id}",
-                }
-            if object_term.startswith("?"):
-                row[object_term.removeprefix("?")] = {
-                    "type": "uri",
-                    "value": f"{_SYNTHETIC_FREEBASE_NS}{object_id}",
-                }
-            if values_match is not None and not any(
-                all(
-                    variable in row
-                    and row[variable]["value"].removeprefix(_SYNTHETIC_FREEBASE_NS) == value
-                    for variable, value in values_row.items()
-                )
-                for values_row in values_rows
-            ):
-                continue
-            rows.append(row)
-        if count_query:
-            distinct_rows = {
-                tuple(row[name]["value"] for name in distinct_variables)
-                for row in rows
-                if all(name in row for name in distinct_variables)
-            }
             result_rows: list[dict[str, dict[str, str]]] = [{
                 "__count": {
                     "type": "literal",
                     "datatype": _XSD_INTEGER,
-                    "value": str(len(distinct_rows)),
+                    "value": str(len(rows)),
                 },
             }]
         else:
-            result_rows = rows
+            if not distinct_variables:
+                result_rows = [{
+                    "__match": {
+                        "type": "literal",
+                        "datatype": _XSD_INTEGER,
+                        "value": "1",
+                    },
+                } for _ in rows]
+            else:
+                result_rows = [
+                    {name: self._mock_binding(row[name]) for name in distinct_variables}
+                    for row in rows
+                ]
         self.returned_row_counts.append(len(result_rows))
         return {"status": "ok", "rows": result_rows}
+
+    @staticmethod
+    def _parse_mock_term(term: str) -> BindingValue:
+        if term.startswith("ns:"):
+            return BindingValue.uri(term.removeprefix("ns:"))
+        match = re.fullmatch(r'("(?:\\.|[^"\\])*")(?:\^\^<([^>]*)>|@([A-Za-z0-9-]+))?', term)
+        if match is None:
+            raise AssertionError(f"unsupported synthetic RDF term: {term!r}")
+        lexical = json.loads(match.group(1))
+        return BindingValue.literal(lexical, datatype=match.group(2), language=match.group(3))
+
+    @staticmethod
+    def _match_mock_term(term: str, value: BindingValue, row: dict[str, BindingValue]) -> bool:
+        if term.startswith("?"):
+            name = term.removeprefix("?")
+            previous = row.get(name)
+            if previous is not None:
+                return previous.identity_key == value.identity_key
+            row[name] = value
+            return True
+        return _SyntheticSparqlJsonTransport._parse_mock_term(term).identity_key == value.identity_key
+
+    @staticmethod
+    def _mock_binding(value: BindingValue) -> dict[str, str]:
+        if value.kind == ValueKind.URI:
+            return {"type": "uri", "value": f"{_SYNTHETIC_FREEBASE_NS}{value.value}"}
+        binding = {"type": "literal", "value": value.value}
+        if value.datatype is not None:
+            binding["datatype"] = value.datatype
+        if value.language is not None:
+            binding["xml:lang"] = value.language
+        return binding
 
     def _evaluate_count_batch(
         self,
@@ -604,6 +644,7 @@ def _run_mock_sparql_cor(
     include_snapshot_token: bool = True,
     row_limit: int = 1000,
     binding_pushdown: bool = True,
+    conjunction_pushdown: bool = False,
 ) -> SyntheticCoRRun:
     backend = _SyntheticSparqlBackend(
         snapshot_sha256=InMemoryGraphAdapter(triples).snapshot_sha256
@@ -617,6 +658,7 @@ def _run_mock_sparql_cor(
         run_id=run_id,
         depth=depth,
         binding_pushdown=binding_pushdown,
+        conjunction_pushdown=conjunction_pushdown,
     )
     answer = agent.answer(
         "Which synthetic entities satisfy the typed path and answer constraints?",
@@ -633,6 +675,7 @@ def build_mock_sparql_cor_run(
     include_snapshot_token: bool = True,
     row_limit: int = 1000,
     run_id: str = "synthetic-cor-mock-sparql-001",
+    conjunction_pushdown: bool = False,
 ) -> SyntheticCoRRun:
     """Run real CoRAgent control flow over mock KGBackend SPARQL JSON rows."""
     triples = (
@@ -662,6 +705,7 @@ def build_mock_sparql_cor_run(
         run_id=run_id,
         include_snapshot_token=include_snapshot_token,
         row_limit=row_limit,
+        conjunction_pushdown=conjunction_pushdown,
     )
 
 
