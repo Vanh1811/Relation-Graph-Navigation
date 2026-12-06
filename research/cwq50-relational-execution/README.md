@@ -86,6 +86,18 @@ The [feedback batch-budget report](reports/COR_FEEDBACK_BATCH_BUDGET.md) compare
 
 The [shared auxiliary-binding report](reports/COR_AUXILIARY_BINDING_FEEDBACK.md) checks whether a feedback estimate uses an auxiliary variable already present in the intermediate rows. In its constructed three-constraint fixture, conditioning on both `answer` and `organization` lowers the next join from **10 to 5 rows** while preserving all five final bindings, answer multiplicity, four-query lineage, estimator visits, and adapter calls. Open `/web/cor-auxiliary-binding-feedback.html` for the digest-checked full traces; this is synthetic architecture evidence, not a CWQ score or endpoint-cost result.
 
+The [mock SPARQL robustness report](reports/COR_MOCK_SPARQL_ROBUSTNESS.md) runs the real CoR answer loop through `RelationalSparqlAdapter` on 12 fixed-seed graphs, comparing no feedback, exact heterogeneous signatures, neutral estimates, and a deliberately wrong cardinality. All 48 end-to-end runs preserve typed answers and five-source provenance. Exact estimates reduce local mock response rows by 3.0% on average at the cost of two bounded estimator passes; a wrong low estimate increases returned rows. Open `/web/cor-robustness-sweep.html` for the review summary. These are synthetic executor results, not a CWQ accuracy claim.
+
+The [frozen CWQ-50 comparison protocol](reports/FROZEN_CWQ50_COMPARISON_PROTOCOL.md) records the existing 50-ID manifest fingerprint, paired conditions, score and cost gates, and the missing inputs that prevent a defensible run proposal. It is a protocol draft and does not authorize live model or graph requests.
+
+Reproduce the 48-run mock-SPARQL sweep from `research/cwq50-relational-execution` with a fresh output path:
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=.:../.. \
+  python3 -m diagnostics.offline_cor_robustness_sweep \
+  --output /private/tmp/cor-mock-sparql-robustness.json
+```
+
 Reproduce the shared-variable summary and traces from `research/cwq50-relational-execution` with fresh output paths:
 
 ```sh

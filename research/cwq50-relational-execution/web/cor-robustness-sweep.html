@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Bounded synthetic robustness sweep through CoR and a mocked production SPARQL adapter.">
+    <title>CoR mock SPARQL robustness sweep</title>
+    <style>
+      :root { color-scheme: light; --ink: #17211d; --muted: #55635d; --line: #d9e2dd; --paper: #f4f7f5; --accent: #176b53; --warm: #935b16; }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.55 system-ui, sans-serif; }
+      main { max-width: 1120px; margin: 0 auto; padding: 36px 22px 64px; }
+      a { color: var(--accent); }
+      .eyebrow { color: var(--accent); font-weight: 700; letter-spacing: .09em; text-transform: uppercase; font-size: .78rem; }
+      h1 { max-width: 800px; margin: 8px 0 12px; font-size: clamp(2rem, 5vw, 3.3rem); line-height: 1.1; }
+      .lede { max-width: 850px; color: var(--muted); font-size: 1.1rem; }
+      .badge { display: inline-block; margin: 10px 0 22px; padding: 5px 10px; border: 1px solid #9ec6b7; border-radius: 999px; color: var(--accent); background: #e7f2ed; font-size: .83rem; font-weight: 700; }
+      .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin: 20px 0 28px; }
+      .card, section { background: white; border: 1px solid var(--line); border-radius: 12px; }
+      .card { padding: 16px; }
+      .card strong { display: block; font-size: 1.55rem; color: var(--accent); }
+      .card span { color: var(--muted); font-size: .9rem; }
+      section { margin: 18px 0; padding: 20px; }
+      h2 { margin-top: 0; font-size: 1.35rem; }
+      .table-wrap { overflow-x: auto; }
+      table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+      th, td { padding: 11px 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+      th { color: var(--muted); font-size: .82rem; letter-spacing: .04em; text-transform: uppercase; }
+      tr:last-child td { border-bottom: 0; }
+      .caution { border-left: 4px solid var(--warm); padding: 10px 14px; background: #fff8eb; }
+      footer { margin-top: 24px; color: var(--muted); font-size: .9rem; }
+      code { overflow-wrap: anywhere; }
+      @media (max-width: 600px) { main { padding: 24px 14px 48px; } section { padding: 15px; } }
+    </style>
+  </head>
+  <body>
+    <main>
+      <a href="./cor-relational-integration.html">Back to CoR integration</a>
+      <p class="eyebrow">Synthetic offline experiment</p>
+      <h1>Shared-variable planning through mocked SPARQL</h1>
+      <p class="lede">The real CoR answer loop and typed SPARQL adapter ran across 12 fixed-seed graphs, four estimator policies, and four terminal constraints. All 48 runs completed with the same typed answers and five-source provenance per binding.</p>
+      <span class="badge">0 model, Freebase, endpoint, or live SPARQL requests</span>
+
+      <div class="grid" aria-label="Experiment summary">
+        <div class="card"><strong>48</strong><span>end-to-end CoR runs</span></div>
+        <div class="card"><strong>5</strong><span>mock transport calls per run</span></div>
+        <div class="card"><strong>12/12</strong><span>fixture pairs with answer and lineage parity</span></div>
+        <div class="card"><strong>1</strong><span>bounded feedback pass after the first join</span></div>
+      </div>
+
+      <section>
+        <h2>Execution and estimator work</h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Policy</th><th>Mock JSON rows</th><th>VALUES rows</th><th>Query bytes</th><th>Estimator work</th><th>Median local time</th></tr></thead>
+            <tbody>
+              <tr><td>No feedback</td><td>55.17</td><td>51.08</td><td>2,891.75</td><td>None</td><td>22.95 ms</td></tr>
+              <tr><td>Exact shared bindings</td><td>53.50<br><small>−3.0%</small></td><td>49.42</td><td>2,836.75</td><td>2 passes; 346 triple visits; 1,211 checks</td><td>24.69 ms</td></tr>
+              <tr><td>Neutral, all estimates = 7</td><td>55.17</td><td>51.08</td><td>2,891.75</td><td>2 passes; 346 triple visits; 1,211 checks</td><td>25.03 ms</td></tr>
+              <tr><td>Wrong estimate: <code>rel.d=1</code>, actual 8</td><td>56.92<br><small>+3.2%</small></td><td>52.83</td><td>2,878.50</td><td>2 passes; 346 triple visits; 1,211 checks</td><td>25.18 ms</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Each fixture varied the exact `(answer, organization)` overlap from 3 to 9. The final `rel.d` predicate shares only `answer`, so the batched estimator received heterogeneous variable signatures for the remaining candidates.</p>
+      </section>
+
+      <section>
+        <h2>What the sweep shows</h2>
+        <ul>
+          <li>Exact feedback reordered the second join for overlaps of 3–6 and reduced mock response rows by 1.67 per run on average.</li>
+          <li>Neutral estimates retained the baseline order and row count.</li>
+          <li>The wrong low estimate moved <code>rel.d</code> earlier and produced an eight-row join before later filters.</li>
+          <li>All strategies preserved the same answer/organization bindings and source rows from the path plus all four constraints.</li>
+        </ul>
+        <p class="caution"><strong>Limit:</strong> the measured 3% row reduction is small and synthetic. The local median was 1.74 ms slower with exact feedback in this single pass. These figures are not Freebase latency, billing, remote scan cost, CWQ accuracy, or a benchmark gain.</p>
+      </section>
+
+      <section>
+        <h2>Research records</h2>
+        <p><a href="../reports/COR_MOCK_SPARQL_ROBUSTNESS.md">Detailed sweep report</a> · <a href="../reports/FROZEN_CWQ50_COMPARISON_PROTOCOL.md">Frozen CWQ-50 comparison protocol</a></p>
+        <p>The comparison protocol is a draft and does not authorize a live model or graph run.</p>
+      </section>
+
+      <footer>
+        <p>From the phase directory, reproduce with <code>PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=.:../.. python3 -m diagnostics.offline_cor_robustness_sweep --output /private/tmp/cor-mock-sparql-robustness.json</code>.</p>
+      </footer>
+    </main>
+  </body>
+</html>
