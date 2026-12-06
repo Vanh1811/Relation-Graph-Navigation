@@ -30,14 +30,20 @@ test("review page links the measured summary and scope", () => {
   assert.equal(summary.fixture_design.external_requests.sparql, 0);
 });
 
-test("complete-budget outputs preserve typed answers and five-source lineage", () => {
-  assert.equal(summary.parity.same_answers_and_per_atom_provenance_at_cap_five, true);
+test("complete-budget outputs preserve typed answers and logical atom provenance", () => {
+  assert.equal(summary.parity.same_answers_and_reconstructed_atom_provenance_at_cap_five, true);
   for (const fixture of summary.fixtures) {
     const control = fixture.conditions.per_atom_cap_5;
     const fused = fixture.conditions.conjunction_cap_5;
     assert.deepEqual(fused.answer_organization_bindings, control.answer_organization_bindings);
     assert.deepEqual(fused.answer_ids, control.answer_ids);
-    assert.ok(fused.lineage.every((row) => row.source_row_count === 5));
+    assert.ok(control.lineage.every((row) => row.observed_query_row_count === 5));
+    assert.ok(fused.lineage.every((row) => row.observed_query_row_count === 2));
+    assert.ok(fused.lineage.every((row) => row.logical_atom_source_count === 4));
+    assert.deepEqual(
+      fused.lineage.map((row) => row.logical_atom_sources),
+      control.lineage.map((row) => row.logical_atom_sources),
+    );
     assert.ok(fused.lineage.every((row) => row.source_relations.length === 5));
   }
 });

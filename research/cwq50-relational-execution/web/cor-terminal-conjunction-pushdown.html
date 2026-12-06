@@ -46,14 +46,14 @@
       <a href="./cor-robustness-sweep.html">Back to adapter robustness</a>
       <p class="eyebrow">Synthetic offline architecture experiment</p>
       <h1>CoR terminal conjunction pushdown</h1>
-      <p class="lede">Twelve fixed-seed overlap fixtures ran through the actual CoR answer loop and typed SPARQL adapter. The experiment compares four terminal atoms dispatched separately with one bounded basic graph pattern, while checking complete typed answers and source lineage.</p>
+      <p class="lede">Twelve fixed-seed overlap fixtures ran through the actual CoR answer loop and typed SPARQL adapter. The experiment compares four terminal atoms dispatched separately with one bounded basic graph pattern, while checking complete typed answers, observed query rows, and reconstructed per-atom provenance.</p>
       <span class="badge">0 model, Freebase, endpoint, or live SPARQL requests</span>
 
       <div class="grid" aria-label="Experiment summary">
         <div class="card"><strong id="run-count">Loading</strong><span>end-to-end CoR runs</span></div>
         <div class="card"><strong id="request-reduction">Loading</strong><span>fewer dispatched requests at cap five</span></div>
         <div class="card"><strong id="cap-completion">Loading</strong><span>fused / per-atom completions at cap two</span></div>
-        <div class="card"><strong id="provenance-shape">Loading</strong><span>source rows per complete answer</span></div>
+        <div class="card"><strong id="provenance-shape">Loading</strong><span>fused evidence per answer · observed rows / reconstructed atoms</span></div>
       </div>
       <p id="summary-status" role="status">Loading the generated synthetic summary…</p>
 
@@ -77,7 +77,7 @@
         <h2>Answer and provenance contract</h2>
         <ul>
           <li>At cap five, all 12 fixture pairs preserve the same typed answer/organization bindings and answer IDs.</li>
-          <li>Every complete result retains one path source and one source row for each of the four terminal atoms.</li>
+          <li>The per-atom control retains five observed query rows per final answer. Fusion retains two (path plus BGP mapping) and separately reconstructs four logical atom identities; the endpoint returns no physical per-triple row IDs.</li>
           <li>At cap two, all fused runs complete; the per-atom control fails closed and emits no partial answers.</li>
           <li>All 48 traces validate, and each mock request reconciles with its request-attempt trace.</li>
         </ul>

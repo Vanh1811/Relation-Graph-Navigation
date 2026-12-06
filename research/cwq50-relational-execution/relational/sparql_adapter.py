@@ -85,6 +85,27 @@ class SparqlStatisticsUnavailable(RuntimeError):
         super().__init__(failure_code)
 
 
+def _dispatch_evidence(
+    call: Mapping[str, object],
+    *,
+    outcome: str,
+    transport_response_row_count: int = 0,
+    parsed_distinct_mapping_count: int | None = None,
+) -> dict[str, object]:
+    evidence: dict[str, object] = {
+        "outcome": outcome,
+        "transport_response_row_count": transport_response_row_count,
+        "parsed_distinct_mapping_count": parsed_distinct_mapping_count,
+    }
+    query_hash = call.get("query_sha256")
+    query_bytes = call.get("query_bytes")
+    if isinstance(query_hash, str):
+        evidence["query_sha256"] = query_hash
+    if isinstance(query_bytes, str) and query_bytes.isdigit():
+        evidence["query_bytes"] = int(query_bytes)
+    return evidence
+
+
 def _validate_iri(value: str) -> str:
     if not isinstance(value, str) or not value:
         raise SparqlRenderingError("IRI must be a non-empty string")
@@ -473,10 +494,10 @@ class RelationalSparqlAdapter:
             return QueryResponse(
                 state=CompletenessState.FAILED,
                 failure_code=failure_code,
-                dispatch_evidence={
-                    "outcome": "denied_before_dispatch",
-                    "failure_code": failure_code,
-                },
+                dispatch_evidence=_dispatch_evidence(
+                    call,
+                    outcome="denied_before_dispatch",
+                ),
             )
 
         call["input_row_count"] = str(len(normalized_rows) if normalized_rows is not None else 0)
@@ -491,42 +512,70 @@ class RelationalSparqlAdapter:
             return QueryResponse(
                 state=CompletenessState.FAILED,
                 failure_code="REQUEST_BUDGET_DENIED",
-                dispatch_evidence={
-                    "outcome": "denied_before_dispatch",
-                    "reason": exc.reason,
-                    "query_sha256": call["query_sha256"],
-                },
+                dispatch_evidence=_dispatch_evidence(
+                    call,
+                    outcome="denied_before_dispatch",
+                ),
             )
         except TimeoutError:
             call["failure_code"] = "TIMEOUT"
-            return QueryResponse(state=CompletenessState.TIMEOUT, failure_code="TIMEOUT")
+            call["dispatch_outcome"] = "response_rejected"
+            return QueryResponse(
+                state=CompletenessState.TIMEOUT,
+                failure_code="TIMEOUT",
+                dispatch_evidence=_dispatch_evidence(call, outcome="response_rejected"),
+            )
         except Exception as exc:
             failure_code = self._failure_code(exc)
             call["failure_code"] = failure_code
-            return QueryResponse(state=CompletenessState.FAILED, failure_code=failure_code)
+            call["dispatch_outcome"] = "response_rejected"
+            return QueryResponse(
+                state=CompletenessState.FAILED,
+                failure_code=failure_code,
+                dispatch_evidence=_dispatch_evidence(call, outcome="response_rejected"),
+            )
 
         if metadata is None:
             call["dispatch_outcome"] = "response_rejected"
-            return QueryResponse(state=CompletenessState.MISSING)
+            return QueryResponse(
+                state=CompletenessState.MISSING,
+                dispatch_evidence=_dispatch_evidence(call, outcome="response_rejected"),
+            )
         if not isinstance(metadata, Mapping):
             call["failure_code"] = "MALFORMED_RESPONSE"
             call["dispatch_outcome"] = "response_rejected"
-            return QueryResponse(state=CompletenessState.FAILED, failure_code="MALFORMED_RESPONSE")
+            return QueryResponse(
+                state=CompletenessState.FAILED,
+                failure_code="MALFORMED_RESPONSE",
+                dispatch_evidence=_dispatch_evidence(call, outcome="response_rejected"),
+            )
         status = str(metadata.get("status", "unknown")).strip().lower()
         timed_out = metadata.get("timed_out", False) is True or status in {"timeout", "timed_out"}
         raw_rows = metadata.get("rows")
         if raw_rows is None and timed_out:
             call["dispatch_outcome"] = "response_rejected"
             call["failure_code"] = "TIMEOUT"
-            return QueryResponse(state=CompletenessState.TIMEOUT, failure_code="TIMEOUT")
+            return QueryResponse(
+                state=CompletenessState.TIMEOUT,
+                failure_code="TIMEOUT",
+                dispatch_evidence=_dispatch_evidence(call, outcome="response_rejected"),
+            )
         if raw_rows is None and status in {"error", "failed", "failure"}:
             call["dispatch_outcome"] = "response_rejected"
             call["failure_code"] = "BACKEND_ERROR"
-            return QueryResponse(state=CompletenessState.FAILED, failure_code="BACKEND_ERROR")
+            return QueryResponse(
+                state=CompletenessState.FAILED,
+                failure_code="BACKEND_ERROR",
+                dispatch_evidence=_dispatch_evidence(call, outcome="response_rejected"),
+            )
         if not isinstance(raw_rows, Sequence) or isinstance(raw_rows, (str, bytes, bytearray)):
             call["dispatch_outcome"] = "response_rejected"
             call["failure_code"] = "MISSING_ROWS"
-            return QueryResponse(state=CompletenessState.FAILED, failure_code="MISSING_ROWS")
+            return QueryResponse(
+                state=CompletenessState.FAILED,
+                failure_code="MISSING_ROWS",
+                dispatch_evidence=_dispatch_evidence(call, outcome="response_rejected"),
+            )
 
         call["response_row_count"] = str(len(raw_rows))
         try:
@@ -535,7 +584,15 @@ class RelationalSparqlAdapter:
             failure_code = self._failure_code(exc)
             call["failure_code"] = failure_code
             call["dispatch_outcome"] = "response_rejected"
-            return QueryResponse(state=CompletenessState.FAILED, failure_code=failure_code)
+            return QueryResponse(
+                state=CompletenessState.FAILED,
+                failure_code=failure_code,
+                dispatch_evidence=_dispatch_evidence(
+                    call,
+                    outcome="response_rejected",
+                    transport_response_row_count=len(raw_rows),
+                ),
+            )
         unique_rows = self._unique_rows(parsed)
         if timed_out:
             state = CompletenessState.TIMEOUT
@@ -564,10 +621,12 @@ class RelationalSparqlAdapter:
                 if state in {CompletenessState.COMPLETE, CompletenessState.TRUNCATED}
                 else self._status_code(status, timed_out)
             ),
-            dispatch_evidence={
-                "outcome": call["dispatch_outcome"],
-                "query_sha256": call["query_sha256"],
-            },
+            dispatch_evidence=_dispatch_evidence(
+                call,
+                outcome=call["dispatch_outcome"],
+                transport_response_row_count=len(raw_rows),
+                parsed_distinct_mapping_count=len(unique_rows),
+            ),
         )
 
     def render_count_query(
@@ -1303,6 +1362,7 @@ class RelationalSparqlAdapter:
                 sparql = self.render_query(atom)
             query_sha256 = hashlib.sha256(sparql.encode("utf-8")).hexdigest()
             call["query_sha256"] = query_sha256
+            call["query_bytes"] = str(len(sparql.encode("utf-8")))
             call["transport_executed"] = "true"
             call["dispatch_outcome"] = "transport_invoked"
         except Exception as exc:
@@ -1318,38 +1378,77 @@ class RelationalSparqlAdapter:
             return QueryResponse(
                 state=CompletenessState.FAILED,
                 failure_code="REQUEST_BUDGET_DENIED",
-                dispatch_evidence={
-                    "outcome": "denied_before_dispatch",
-                    "reason": exc.reason,
-                    "query_sha256": call["query_sha256"],
-                },
+                dispatch_evidence=_dispatch_evidence(
+                    call,
+                    outcome="denied_before_dispatch",
+                ),
             )
         except TimeoutError:
-            return QueryResponse(state=CompletenessState.TIMEOUT, failure_code="TIMEOUT")
+            return QueryResponse(
+                state=CompletenessState.TIMEOUT,
+                failure_code="TIMEOUT",
+                dispatch_evidence=_dispatch_evidence(call, outcome="response_rejected"),
+            )
         except Exception as exc:
-            return QueryResponse(state=CompletenessState.FAILED, failure_code=self._failure_code(exc))
+            failure_code = self._failure_code(exc)
+            call["failure_code"] = failure_code
+            return QueryResponse(
+                state=CompletenessState.FAILED,
+                failure_code=failure_code,
+                dispatch_evidence=_dispatch_evidence(call, outcome="response_rejected"),
+            )
 
         if metadata is None:
-            return QueryResponse(state=CompletenessState.MISSING)
+            return QueryResponse(
+                state=CompletenessState.MISSING,
+                dispatch_evidence=_dispatch_evidence(call, outcome="response_rejected"),
+            )
         if not isinstance(metadata, Mapping):
-            return QueryResponse(state=CompletenessState.FAILED, failure_code="MALFORMED_RESPONSE")
+            call["failure_code"] = "MALFORMED_RESPONSE"
+            return QueryResponse(
+                state=CompletenessState.FAILED,
+                failure_code="MALFORMED_RESPONSE",
+                dispatch_evidence=_dispatch_evidence(call, outcome="response_rejected"),
+            )
 
         status = str(metadata.get("status", "unknown")).strip().lower()
         timed_out = metadata.get("timed_out", False) is True or status in {"timeout", "timed_out"}
         raw_rows = metadata.get("rows")
         if raw_rows is None and timed_out:
-            return QueryResponse(state=CompletenessState.TIMEOUT, failure_code="TIMEOUT")
+            return QueryResponse(
+                state=CompletenessState.TIMEOUT,
+                failure_code="TIMEOUT",
+                dispatch_evidence=_dispatch_evidence(call, outcome="response_rejected"),
+            )
         if raw_rows is None and status in {"error", "failed", "failure"}:
-            return QueryResponse(state=CompletenessState.FAILED, failure_code="BACKEND_ERROR")
+            return QueryResponse(
+                state=CompletenessState.FAILED,
+                failure_code="BACKEND_ERROR",
+                dispatch_evidence=_dispatch_evidence(call, outcome="response_rejected"),
+            )
         if not isinstance(raw_rows, Sequence) or isinstance(raw_rows, (str, bytes, bytearray)):
-            return QueryResponse(state=CompletenessState.FAILED, failure_code="MISSING_ROWS")
+            return QueryResponse(
+                state=CompletenessState.FAILED,
+                failure_code="MISSING_ROWS",
+                dispatch_evidence=_dispatch_evidence(call, outcome="response_rejected"),
+            )
 
         raw_row_count = len(raw_rows)
         call["response_row_count"] = str(raw_row_count)
         try:
             rows = self._parse_rows(atom, raw_rows[: self.row_limit + 1])
         except Exception as exc:
-            return QueryResponse(state=CompletenessState.FAILED, failure_code=self._failure_code(exc))
+            failure_code = self._failure_code(exc)
+            call["failure_code"] = failure_code
+            return QueryResponse(
+                state=CompletenessState.FAILED,
+                failure_code=failure_code,
+                dispatch_evidence=_dispatch_evidence(
+                    call,
+                    outcome="response_rejected",
+                    transport_response_row_count=raw_row_count,
+                ),
+            )
 
         unique_rows = self._unique_rows(rows)
         if timed_out:
@@ -1366,6 +1465,7 @@ class RelationalSparqlAdapter:
         captured = unique_rows[: self.row_limit]
         if state == CompletenessState.COMPLETE and raw_row_count > self.row_limit:
             state = CompletenessState.TRUNCATED
+        evidence_outcome = "response_complete" if state == CompletenessState.COMPLETE else "response_rejected"
 
         reported_count = raw_row_count if state == CompletenessState.TRUNCATED else len(unique_rows)
         if state == CompletenessState.MISSING:
@@ -1379,6 +1479,12 @@ class RelationalSparqlAdapter:
                 None
                 if state in {CompletenessState.COMPLETE, CompletenessState.TRUNCATED}
                 else self._status_code(status, timed_out)
+            ),
+            dispatch_evidence=_dispatch_evidence(
+                call,
+                outcome=evidence_outcome,
+                transport_response_row_count=raw_row_count,
+                parsed_distinct_mapping_count=len(unique_rows),
             ),
         )
 

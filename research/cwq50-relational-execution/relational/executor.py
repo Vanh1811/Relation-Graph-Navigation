@@ -370,6 +370,39 @@ class RelationalExecutor:
             )
         return ()
 
+    @staticmethod
+    def _logical_atom_source(
+        atom: RelationAtom,
+        bindings: Mapping[str, BindingValue],
+        observed_query_row_id: str,
+    ) -> dict[str, object]:
+        """Reconstruct the RDF triple identity while retaining its observed row."""
+        subject_term, object_term = (
+            (atom.left, atom.right)
+            if atom.direction == Direction.FORWARD
+            else (atom.right, atom.left)
+        )
+        subject = subject_term if isinstance(subject_term, BindingValue) else bindings[subject_term.name]
+        object_value = object_term if isinstance(object_term, BindingValue) else bindings[object_term.name]
+        if subject.kind != ValueKind.URI:
+            raise ExecutionContractError("conjunction source triple subject must be a URI")
+        logical_source_id = "logical-rdf-triple-" + _digest({
+            "subject": subject.to_dict(),
+            "relation_id": atom.relation_id,
+            "object": object_value.to_dict(),
+        })
+        return {
+            "atom_key": relation_atom_key(atom),
+            "relation_id": atom.relation_id,
+            "direction": atom.direction.value,
+            "logical_source_id": logical_source_id,
+            "source_id_kind": "logical_reconstructed_rdf_triple",
+            "physical_triple_observed": False,
+            "observed_query_row_id": observed_query_row_id,
+            "physical_subject": subject.to_dict(),
+            "physical_object": object_value.to_dict(),
+        }
+
     def _execute_conjunction(
         self,
         atoms: Sequence[RelationAtom],
@@ -426,12 +459,12 @@ class RelationalExecutor:
             raise ExecutionContractError("query_conjunction must return QueryResponse or None")
 
         variable_names = set(plan_variables)
-        rows: list[BindingRow] = []
-        row_occurrences: dict[
+        # A BGP produces distinct solution mappings. Adapters should already
+        # enforce SELECT DISTINCT, but keep the executor contract set-valued too.
+        unique_mappings: dict[
             tuple[tuple[str, tuple[str, str, str | None, str | None]], ...],
-            int,
+            dict[str, BindingValue],
         ] = {}
-        atom_provenance_by_row: list[dict[str, object]] = []
         for row_index, raw in enumerate(response.rows):
             if set(raw) != variable_names:
                 raise ExecutionContractError(
@@ -443,68 +476,56 @@ class RelationalExecutor:
                     raise ExecutionContractError(
                         f"conjunction row {row_index} has an incompatible type for variable {name!r}"
                     )
-            typed_identity = tuple((name, raw[name].identity_key) for name in sorted(raw))
-            duplicate_ordinal = row_occurrences.get(typed_identity, 0)
-            row_occurrences[typed_identity] = duplicate_ordinal + 1
+            normalized = {name: raw[name] for name in sorted(raw)}
+            signature = tuple((name, value.identity_key) for name, value in normalized.items())
+            unique_mappings.setdefault(signature, normalized)
+
+        unique_signatures = sorted(
+            unique_mappings,
+            key=lambda signature: tuple(
+                (name, identity[0], identity[1], identity[2] or "", identity[3] or "")
+                for name, identity in signature
+            ),
+        )
+        distinct_mappings = [unique_mappings[signature] for signature in unique_signatures]
+        rows: list[BindingRow] = []
+        atom_provenance_by_row: list[dict[str, object]] = []
+        for raw in distinct_mappings:
             row_id = self._stable_id(
                 "r",
                 f"{path}.conjunction_row",
                 {
                     "query_id": query_id,
                     "bindings": _typed_bindings(raw),
-                    "duplicate_ordinal": duplicate_ordinal,
                 },
             )
-            atom_sources: list[dict[str, str]] = []
-            source_row_ids: list[str] = []
-            for atom_index, atom in enumerate(atoms):
-                subject_term, object_term = (
-                    (atom.left, atom.right)
-                    if atom.direction == Direction.FORWARD
-                    else (atom.right, atom.left)
-                )
-                subject = subject_term if isinstance(subject_term, BindingValue) else raw[subject_term.name]
-                object_value = object_term if isinstance(object_term, BindingValue) else raw[object_term.name]
-                if subject.kind != ValueKind.URI:
-                    raise ExecutionContractError("conjunction source triple subject must be a URI")
-                atom_key = relation_atom_key(atom)
-                source_row_id = self._stable_id(
-                    "r",
-                    f"{path}.atom_source",
-                    {
-                        "query_id": query_id,
-                        "atom_index": atom_index,
-                        "atom_key": atom_key,
-                        "subject": subject.to_dict(),
-                        "relation_id": atom.relation_id,
-                        "object": object_value.to_dict(),
-                        "duplicate_ordinal": duplicate_ordinal,
-                    },
-                )
-                source_row_ids.append(source_row_id)
-                atom_sources.append({
-                    "atom_key": atom_key,
-                    "relation_id": atom.relation_id,
-                    "direction": atom.direction.value,
-                    "source_row_id": source_row_id,
-                })
+            atom_sources = [
+                self._logical_atom_source(atom, raw, row_id)
+                for atom in atoms
+            ]
             rows.append(BindingRow(
                 row_id=row_id,
                 bindings=raw,
                 source_query_ids=(query_id,),
-                source_row_ids=tuple(source_row_ids),
+                # The endpoint returned this joined mapping. Per-atom RDF
+                # identities above are reconstructed from its bindings.
+                source_row_ids=(row_id,),
                 branch_ids=(branch_id,),
             ))
             atom_provenance_by_row.append({
-                "returned_row_id": row_id,
+                "returned_query_row_id": row_id,
                 "atom_sources": atom_sources,
             })
 
-        observed_count = len(response.rows)
-        reported_count = response.reported_row_count
+        observed_count = len(rows)
+        reported_count = (
+            observed_count
+            if response.state == CompletenessState.COMPLETE
+            else response.reported_row_count
+        )
         if reported_count is None:
-            reported_count = observed_count
-        row_digest = _digest([_typed_bindings(row) for row in response.rows])
+            reported_count = len(response.rows)
+        row_digest = _digest([_typed_bindings(row.bindings) for row in rows])
         pushdown_variables = list(binding_variables)
         pushdown_evidence = {
             "applied": bound_rows is not None,
@@ -538,9 +559,20 @@ class RelationalExecutor:
                 "digest_scope": "returned_rows" if response.state == CompletenessState.COMPLETE else "captured_rows",
             },
             **(
-                {"dispatch_evidence": dict(response.dispatch_evidence)}
+                {
+                    "dispatch_evidence": {
+                        **dict(response.dispatch_evidence),
+                        "adapter_response_row_count": len(response.rows),
+                        "distinct_solution_row_count": len(rows),
+                    }
+                }
                 if response.dispatch_evidence is not None
-                else {}
+                else {
+                    "dispatch_evidence": {
+                        "adapter_response_row_count": len(response.rows),
+                        "distinct_solution_row_count": len(rows),
+                    }
+                }
             ),
         })
         return _NodeResult(branch_id=branch_id, state=response.state, rows=tuple(rows))
@@ -661,6 +693,7 @@ class RelationalExecutor:
             )
 
         rows: list[BindingRow] = []
+        atom_provenance_by_row: list[dict[str, object]] = []
         row_occurrences: dict[
             tuple[tuple[str, tuple[str, str, str | None, str | None]], ...],
             int,
@@ -700,6 +733,10 @@ class RelationalExecutor:
                     branch_ids=(branch_id,),
                 )
             )
+            atom_provenance_by_row.append({
+                "returned_query_row_id": row_id,
+                "atom_sources": [self._logical_atom_source(atom, raw, row_id)],
+            })
 
         observed_count = len(response.rows)
         returned_count = response.reported_row_count
@@ -719,6 +756,7 @@ class RelationalExecutor:
                 "captured_row_count": observed_count,
                 "returned_row_ids": [row.row_id for row in rows],
                 "returned_rows": [row.to_trace_dict() for row in rows],
+                "atom_provenance_by_row": atom_provenance_by_row,
                 "completeness": {
                     "state": response.state.value,
                     "limit": response.row_limit,

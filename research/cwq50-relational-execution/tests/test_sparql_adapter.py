@@ -233,6 +233,9 @@ class RelationalSparqlAdapterTests(unittest.TestCase):
         self.assertIn(BindingValue.literal("7", datatype=XSD_INTEGER), values)
         self.assertIn(BindingValue.literal("7", datatype=XSD_STRING), values)
         self.assertIn(BindingValue.literal("Seven", language="en"), values)
+        self.assertEqual(result.dispatch_evidence["transport_response_row_count"], 6)
+        self.assertEqual(result.dispatch_evidence["parsed_distinct_mapping_count"], 5)
+        self.assertEqual(result.dispatch_evidence["query_bytes"], len(transport.queries[0].encode("utf-8")))
         self.assertEqual(
             [value.value for value in values if value.kind == ValueKind.URI],
             ["m.a", "m.z"],

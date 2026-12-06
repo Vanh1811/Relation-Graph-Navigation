@@ -333,7 +333,7 @@ class CoRRelationalIntegrationTests(unittest.TestCase):
         self.assertEqual(fused.adapter.calls[-1]["direction"], "conjunction")
         fused_row = fused.execution.constrained_result.rows[0]
         self.assertEqual(len(fused_row.source_query_ids), 2)
-        self.assertEqual(len(fused_row.source_row_ids), 3)
+        self.assertEqual(len(fused_row.source_row_ids), 2)
         query_event = next(
             event for event in fused.execution.trace.events
             if event["event_type"] == "query_completed"
@@ -343,6 +343,12 @@ class CoRRelationalIntegrationTests(unittest.TestCase):
             {"rel.nationality", "rel.profession"},
         )
         self.assertEqual(len(query_event["atom_provenance_by_row"][0]["atom_sources"]), 2)
+        observed_terminal_row_id = query_event["returned_row_ids"][0]
+        self.assertIn(observed_terminal_row_id, fused_row.source_row_ids)
+        self.assertTrue(all(
+            source["physical_triple_observed"] is False
+            for source in query_event["atom_provenance_by_row"][0]["atom_sources"]
+        ))
         self.assertEqual(fused.execution.trace.validate(), [])
 
     def test_mock_sparql_seed_without_snapshot_token_fails_closed_before_terminal_queries(self):

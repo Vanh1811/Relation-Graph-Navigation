@@ -17,6 +17,7 @@ from diagnostics.offline_cor_robustness_sweep import (
     _MeasuredMockTransport,
     _build_fixture,
 )
+from relational.plan import relation_atom_key
 
 
 OVERLAP_SIZES = (3, 4, 5, 6, 7, 9)
@@ -96,6 +97,12 @@ def _run_case(
             ]
         else:
             query_relations[call["query_id"]] = [call["relation_id"]]
+    terminal_atom_keys = {relation_atom_key(atom) for atom in constraints}
+    query_events = [
+        event
+        for event in execution.trace.events
+        if event["event_type"] == "query_completed"
+    ]
     lineage = []
     for row in execution.constrained_result.rows:
         source_relations = sorted({
@@ -103,12 +110,44 @@ def _run_case(
             for query_id in row.source_query_ids
             for relation_id in query_relations.get(query_id, ())
         })
+        logical_atom_sources = []
+        for event in query_events:
+            if event["query_id"] not in row.source_query_ids:
+                continue
+            for provenance in event.get("atom_provenance_by_row", ()):
+                if provenance["returned_query_row_id"] not in row.source_row_ids:
+                    continue
+                logical_atom_sources.extend(
+                    {
+                        field: source[field]
+                        for field in (
+                            "atom_key",
+                            "relation_id",
+                            "direction",
+                            "logical_source_id",
+                            "source_id_kind",
+                            "physical_triple_observed",
+                            "physical_subject",
+                            "physical_object",
+                        )
+                    }
+                    for source in provenance["atom_sources"]
+                    if source["atom_key"] in terminal_atom_keys
+                )
+        logical_atom_sources.sort(
+            key=lambda source: (source["atom_key"], source["logical_source_id"])
+        )
+        if len(logical_atom_sources) != len(constraints):
+            raise AssertionError("a complete result lacks one reconstructed source identity per terminal atom")
         lineage.append({
             "answer": row.bindings["answer"].to_dict(),
             "organization": row.bindings["organization"].to_dict(),
             "source_relations": source_relations,
             "source_query_count": len(row.source_query_ids),
-            "source_row_count": len(row.source_row_ids),
+            "observed_query_row_ids": list(row.source_row_ids),
+            "observed_query_row_count": len(row.source_row_ids),
+            "logical_atom_source_count": len(logical_atom_sources),
+            "logical_atom_sources": logical_atom_sources,
         })
     lineage.sort(key=lambda row: (row["answer"]["value"], row["organization"]["value"]))
 
@@ -127,8 +166,11 @@ def _run_case(
             raise AssertionError("complete conjunction execution did not reach CoR Stop")
         if any(row["source_relations"] != expected_relations for row in lineage):
             raise AssertionError("a complete answer lost a path or terminal atom source")
-        if any(row["source_row_count"] != 5 for row in lineage):
-            raise AssertionError("each complete answer must retain one path and four atom source rows")
+        expected_observed_rows = 2 if conjunction else 5
+        if any(row["observed_query_row_count"] != expected_observed_rows for row in lineage):
+            raise AssertionError("observed query-row lineage does not match the execution strategy")
+        if any(row["logical_atom_source_count"] != 4 for row in lineage):
+            raise AssertionError("each complete answer must retain four reconstructed terminal atom identities")
         terminal_query_count = sum(
             event["event_type"] == "query_completed"
             for event in execution.trace.events
@@ -228,11 +270,11 @@ def run_conjunction_comparison() -> tuple[dict[str, object], dict[str, object]]:
             control["answer_organization_bindings"] == fused["answer_organization_bindings"]
             and control["answer_ids"] == fused["answer_ids"]
             and [
-                (row["answer"], row["organization"], row["source_relations"], row["source_row_count"])
+                (row["answer"], row["organization"], row["source_relations"], row["logical_atom_sources"])
                 for row in control["lineage"]
             ]
             == [
-                (row["answer"], row["organization"], row["source_relations"], row["source_row_count"])
+                (row["answer"], row["organization"], row["source_relations"], row["logical_atom_sources"])
                 for row in fused["lineage"]
             ]
         )
@@ -293,7 +335,7 @@ def run_conjunction_comparison() -> tuple[dict[str, object], dict[str, object]]:
         },
         "strategy_summary": summary,
         "parity": {
-            "same_answers_and_per_atom_provenance_at_cap_five": cap_five_parity,
+            "same_answers_and_reconstructed_atom_provenance_at_cap_five": cap_five_parity,
             "fused_plan_completes_at_two_while_atom_control_fails_closed": cap_two_gate,
             "all_complete_traces_validate": all(item["trace_errors"] == 0 for item in runs),
             "no_external_requests": all(not any(item["external_requests"].values()) for item in runs),

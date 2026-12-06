@@ -27,7 +27,7 @@ class CoRConjunctionPushdownTests(unittest.TestCase):
         self.assertEqual(self.trace_record["external_requests"], {"model": 0, "graph": 0, "sparql": 0})
 
     def test_typed_answers_and_atom_lineage_are_invariant_at_the_complete_budget(self):
-        self.assertTrue(self.summary["parity"]["same_answers_and_per_atom_provenance_at_cap_five"])
+        self.assertTrue(self.summary["parity"]["same_answers_and_reconstructed_atom_provenance_at_cap_five"])
         self.assertTrue(self.summary["parity"]["all_complete_traces_validate"])
         for fixture in self.summary["fixtures"]:
             conditions = fixture["conditions"]
@@ -45,12 +45,14 @@ class CoRConjunctionPushdownTests(unittest.TestCase):
                     row["answer"],
                     row["organization"],
                     row["source_relations"],
-                    row["source_row_count"],
+                    row["logical_atom_sources"],
                 )
                 for row in run["lineage"]
             ]
             self.assertEqual(logical_lineage(control), logical_lineage(fused))
-            self.assertTrue(all(row["source_row_count"] == 5 for row in fused["lineage"]))
+            self.assertTrue(all(row["observed_query_row_count"] == 5 for row in control["lineage"]))
+            self.assertTrue(all(row["observed_query_row_count"] == 2 for row in fused["lineage"]))
+            self.assertTrue(all(row["logical_atom_source_count"] == 4 for row in fused["lineage"]))
             self.assertTrue(all(row["trace_errors"] == 0 for row in conditions.values()))
 
     def test_pushdown_reduces_transport_work_and_exposes_local_execution_overhead(self):

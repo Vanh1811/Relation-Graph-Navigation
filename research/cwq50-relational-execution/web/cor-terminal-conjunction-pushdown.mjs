@@ -34,7 +34,7 @@ function validateSummary(summary) {
     summary.fixture_design.fixture_count !== 12 ||
     summary.fixture_design.total_end_to_end_runs !== 48 ||
     !zeroExternalRequests(summary.fixture_design.external_requests) ||
-    !summary.parity.same_answers_and_per_atom_provenance_at_cap_five ||
+    !summary.parity.same_answers_and_reconstructed_atom_provenance_at_cap_five ||
     !summary.parity.fused_plan_completes_at_two_while_atom_control_fails_closed ||
     !summary.parity.all_complete_traces_validate ||
     !summary.parity.no_external_requests
@@ -54,12 +54,12 @@ async function loadSummary() {
   const capFiveControl = summary.strategy_summary.per_atom_cap_5;
   const capFiveFused = summary.strategy_summary.conjunction_cap_5;
   const requestReduction = 1 - capFiveFused.mean_dispatched_calls / capFiveControl.mean_dispatched_calls;
-  const provenanceRows = summary.fixtures[0].conditions.conjunction_cap_5.lineage[0].source_row_count;
+  const provenance = summary.fixtures[0].conditions.conjunction_cap_5.lineage[0];
 
   byId("run-count").textContent = String(summary.fixture_design.total_end_to_end_runs);
   byId("request-reduction").textContent = `${format(requestReduction * 100, 1)}%`;
   byId("cap-completion").textContent = `${capTwoFused.complete_runs}/12 · ${capTwoControl.complete_runs}/12`;
-  byId("provenance-shape").textContent = String(provenanceRows);
+  byId("provenance-shape").textContent = `${provenance.observed_query_row_count} observed · ${provenance.logical_atom_source_count} reconstructed`;
   appendStrategyRow("Per-atom control", capTwoControl, capFiveControl);
   appendStrategyRow("Conjunction pushdown", capTwoFused, capFiveFused);
   byId("summary-status").textContent = "Loaded 48 fixed-seed synthetic CoR runs. No model, graph, or live SPARQL requests were made.";

@@ -9,6 +9,8 @@
 - Keep the manifest order, IDs, question text, topic entities, and gold answers byte-for-byte unchanged. Do not add Fresh50 questions, remap IDs, inspect or use sealed holdouts, or tune on gold.
 - The current local reuse audit records no eligible saved predictions for either baseline CoR or TGAR (0/50 each). Missing predictions are unavailable evidence; they are not scored as errors.
 - Historical Fresh50 remains a separate mixed CWQ/GrailQA retrospective cohort and is excluded from every table and denominator in this protocol.
+- The exact manifest bytes are available in the approved earlier research worktree and were verified against the recorded SHA-256. The gold-free question/topic projection, eligible predictions, scorer/configuration bundle, and paired outputs remain unavailable in this checkout and archive search. The offline [harness contract](FROZEN_CWQ50_HARNESS.md) reads only manifest order and IDs after the hash check.
+- The primary harness compares relational per-atom control with conjunction treatment; it does not treat prediction-only CoR/TGAR outputs as execution controls. An eligible control must include the exact frozen plan, complete typed answers, trace-linked provenance, completeness state, and a hash-matched request ledger. The separate pinned CoR reference baseline remains unavailable at 0/50.
 
 ## Comparison question
 
@@ -30,7 +32,7 @@ Run the same 50 question IDs in manifest order. Use the same model/provider/vers
 
 ## Output and scoring
 
-For each question-condition pair, retain a gold-free record containing the question ID, selected topic and relation path, typed constraint plan, answer entity IDs, completeness state, terminal query order, request/attempt count, estimator calls and work, returned-row count, query-byte count, elapsed time, and failure classification. Keep gold in the evaluator boundary; generation and planning code must not read it.
+For each question-condition pair, retain a gold-free record containing the question ID, selected topic and relation path, typed constraint plan, answer entity IDs, completeness state, terminal query order, request/attempt count, estimator calls and work, physical response-row count, captured result-row count, query-byte count, elapsed time, and failure classification. Hash and preserve the complete trace and request-attempt ledger. Per-atom source row IDs and fused-query solution row IDs identify observed query-result rows; logical RDF triple IDs reconstructed from typed bindings must be labeled as reconstructed and must never be described as endpoint-returned per-triple IDs. Keep gold in the evaluator boundary; generation and planning code must not read it.
 
 Before a live run, pin and hash the official CWQ scorer or an explicitly selected ID-normalization/scoring implementation. Report paired exact answer-ID-set match and macro precision/recall/F1; report Hits@1 only if output ranking is defined and frozen. Score complete empty predictions normally. Keep incomplete, failed, timed-out, and budget-stopped cases visible as separate states; do not silently treat an aborted run as a complete 50-question result. Publish paired per-question outcomes, aggregate deltas, and uncertainty summaries without exposing gold in generation artifacts.
 

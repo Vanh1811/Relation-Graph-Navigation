@@ -115,7 +115,12 @@ def _assert_gold_free(value: Any, path: str = "event") -> None:
     if isinstance(value, dict):
         for key, child in value.items():
             lowered = str(key).casefold()
-            if any(part in lowered for part in FORBIDDEN_KEY_PARTS):
+            forbidden_parts = FORBIDDEN_KEY_PARTS
+            # Variable names are user/plan data. A binding called `score` is
+            # not evaluator output; score fields elsewhere remain forbidden.
+            if path.endswith(".bindings"):
+                forbidden_parts = tuple(part for part in forbidden_parts if part != "score")
+            if any(part in lowered for part in forbidden_parts):
                 raise TraceContractError(f"forbidden evidence field at {path}.{key}")
             _assert_gold_free(child, f"{path}.{key}")
     elif isinstance(value, list):
@@ -902,6 +907,96 @@ def _candidate_metadata(value: Any) -> tuple[str | None, str | None, Any]:
     return entity_id, None, None
 
 
+def _validate_atom_provenance(event: dict[str, Any]) -> None:
+    records = event.get("atom_provenance_by_row")
+    rows = event.get("returned_rows")
+    row_ids = event.get("returned_row_ids")
+    relations = event.get("relation_ids")
+    if not isinstance(records, list) or not isinstance(rows, list) or not isinstance(row_ids, list):
+        raise TraceContractError("atom provenance needs explicit rows and row IDs")
+    if not isinstance(relations, list) or not relations:
+        raise TraceContractError("atom provenance needs ordered relation identities")
+    if len(rows) != len(row_ids) or len(records) != len(rows):
+        raise TraceContractError("atom provenance must cover each returned solution mapping")
+    if any(not isinstance(row_id, str) or not row_id for row_id in row_ids) or len(set(row_ids)) != len(row_ids):
+        raise TraceContractError("returned solution mapping IDs must be unique non-empty strings")
+    if [row.get("row_id") if isinstance(row, dict) else None for row in rows] != row_ids:
+        raise TraceContractError("returned solution mapping IDs must match returned rows")
+
+    record_fields = {"returned_query_row_id", "atom_sources"}
+    source_fields = {
+        "atom_key",
+        "relation_id",
+        "direction",
+        "logical_source_id",
+        "source_id_kind",
+        "physical_triple_observed",
+        "observed_query_row_id",
+        "physical_subject",
+        "physical_object",
+    }
+
+    def valid_term(value: Any, *, subject: bool = False) -> bool:
+        if not isinstance(value, dict) or set(value) != {"kind", "value", "datatype", "language"}:
+            return False
+        if value.get("kind") not in {"uri", "literal"}:
+            return False
+        if not isinstance(value.get("value"), str) or not value["value"].strip():
+            return False
+        datatype = value.get("datatype")
+        language = value.get("language")
+        if datatype is not None and (not isinstance(datatype, str) or not datatype.strip()):
+            return False
+        if language is not None and (not isinstance(language, str) or not language.strip()):
+            return False
+        if value["kind"] == "uri" and (datatype is not None or language is not None):
+            return False
+        if datatype is not None and language is not None:
+            return False
+        return not subject or value["kind"] == "uri"
+
+    for record, row, row_id in zip(records, rows, row_ids):
+        if not isinstance(record, dict) or set(record) != record_fields:
+            raise TraceContractError("atom provenance record fields do not match the trace schema")
+        if record["returned_query_row_id"] != row_id:
+            raise TraceContractError("atom provenance points to a different observed query row")
+        source_row_ids = row.get("source_row_ids") if isinstance(row, dict) else None
+        if source_row_ids != [row_id]:
+            raise TraceContractError("a fused result row must identify its observed query row only")
+        sources = record["atom_sources"]
+        if not isinstance(sources, list) or len(sources) != len(relations):
+            raise TraceContractError("atom provenance must contain one source per query atom")
+        for source, relation in zip(sources, relations):
+            if not isinstance(source, dict) or set(source) != source_fields:
+                raise TraceContractError("atom source fields do not match the reconstructed provenance schema")
+            if not isinstance(relation, dict) or not isinstance(relation.get("relation_id"), str):
+                raise TraceContractError("query relation identities must be explicit")
+            if source["relation_id"] != relation["relation_id"]:
+                raise TraceContractError("atom source relation differs from the fused query pattern")
+            if source["direction"] not in {"forward", "reverse"}:
+                raise TraceContractError("atom source direction is invalid")
+            expected_direction = "head_to_tail" if source["direction"] == "forward" else "tail_to_head"
+            if relation.get("direction") != expected_direction:
+                raise TraceContractError("atom source direction differs from the fused query pattern")
+            if not _is_sha256(source["atom_key"]):
+                raise TraceContractError("atom source key must be a SHA-256 fingerprint")
+            logical_id = source["logical_source_id"]
+            if (
+                not isinstance(logical_id, str)
+                or not logical_id.startswith("logical-rdf-triple-")
+                or not _is_sha256(logical_id.removeprefix("logical-rdf-triple-"))
+            ):
+                raise TraceContractError("logical RDF triple identity is malformed")
+            if source["source_id_kind"] != "logical_reconstructed_rdf_triple":
+                raise TraceContractError("atom identity must be labeled as logically reconstructed")
+            if source["physical_triple_observed"] is not False:
+                raise TraceContractError("a fused result mapping does not physically expose per-triple row IDs")
+            if source["observed_query_row_id"] != row_id:
+                raise TraceContractError("reconstructed atom identity must link to its observed query row")
+            if not valid_term(source["physical_subject"], subject=True) or not valid_term(source["physical_object"]):
+                raise TraceContractError("reconstructed atom identity needs typed physical RDF terms")
+
+
 class TraceRecorder:
     """Append-only event collector with immutable case/run identity."""
 
@@ -1239,6 +1334,11 @@ class TraceRecorder:
                     errors.append(f"event_{index}_query_row_count_mismatch")
                 if complete and event["returned_row_count"] != event["captured_row_count"]:
                     errors.append(f"event_{index}_query_false_complete")
+                if "atom_provenance_by_row" in event:
+                    try:
+                        _validate_atom_provenance(event)
+                    except TraceContractError:
+                        errors.append(f"event_{index}_atom_provenance_invalid")
             if event["event_type"] == "branch_merge":
                 if event["output_rows"] is not None and event["output_row_count"] != len(event["output_rows"]):
                     errors.append(f"event_{index}_merge_output_count_mismatch")
@@ -1286,6 +1386,29 @@ class TraceRecorder:
             raise TraceContractError("finish the case before writing the trace")
         for event in self._events:
             stream.write(json.dumps(event, ensure_ascii=False, sort_keys=True) + "\n")
+
+
+def validate_trace_events(events: Any) -> list[str]:
+    """Validate a detached, serialized trace event list with the local contract."""
+    if not isinstance(events, list) or len(events) < 2 or any(not isinstance(event, dict) for event in events):
+        return ["trace_event_list_invalid"]
+    first = events[0]
+    identity_fields = ("dataset", "question_id", "cohort_hash", "method", "run_id", "config_hash")
+    if any(not isinstance(first.get(field), str) or not first[field].strip() for field in identity_fields):
+        return ["trace_identity_missing"]
+    try:
+        recorder = TraceRecorder(**{field: first[field] for field in identity_fields})
+        detached = json.loads(_canonical(events))
+        recorder._events = detached
+        recorder.closed = bool(detached and detached[-1].get("event_type") == "case_end")
+        ending = detached[-1] if detached else {}
+        recorder.dropped_event_count = ending.get("dropped_event_count", 0)
+        recorder.observation_error = ending.get("observation_error")
+        for event in detached:
+            _assert_gold_free(event)
+        return recorder.validate()
+    except (TraceContractError, KeyError, TypeError, ValueError):
+        return ["trace_event_schema_invalid"]
 
 
 def observed_call(
