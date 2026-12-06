@@ -72,6 +72,9 @@ ADAPTIVE_REPLAN_CANDIDATE_FIELDS = {
     "bound_match_row_estimate",
     "selected",
 }
+ADAPTIVE_REPLAN_CANDIDATE_FIELDS_WITH_BINDINGS = ADAPTIVE_REPLAN_CANDIDATE_FIELDS | {
+    "bound_statistics_input_variables",
+}
 ADAPTIVE_REPLAN_STEP_FIELDS = {
     "step_index",
     "input_row_count",
@@ -551,12 +554,23 @@ def _validate_adaptive_replans(event: dict[str, Any]) -> None:
             ):
                 raise TraceContractError("bounded adaptive ranking must list every remaining atom")
         for candidate in candidates:
-            if not isinstance(candidate, dict) or set(candidate) != ADAPTIVE_REPLAN_CANDIDATE_FIELDS:
+            if not isinstance(candidate, dict) or frozenset(candidate) not in {
+                frozenset(ADAPTIVE_REPLAN_CANDIDATE_FIELDS),
+                frozenset(ADAPTIVE_REPLAN_CANDIDATE_FIELDS_WITH_BINDINGS),
+            }:
                 raise TraceContractError("adaptive replan candidate fields do not match the trace schema")
             atom_key = candidate["atom_key"]
             relation_id = candidate["relation_id"]
             source_index = candidate["source_plan_index"]
             estimate = candidate["bound_match_row_estimate"]
+            bound_variables = candidate.get("bound_statistics_input_variables")
+            if bound_variables is not None and (
+                not isinstance(bound_variables, list)
+                or any(not isinstance(name, str) or not name for name in bound_variables)
+                or len(set(bound_variables)) != len(bound_variables)
+                or bound_variables != sorted(bound_variables)
+            ):
+                raise TraceContractError("bound statistics input variables must be unique, sorted names")
             if not _is_sha256(atom_key) or atom_key not in source_atoms:
                 raise TraceContractError("adaptive replan candidate is absent from the source conjunction")
             if source_atoms[atom_key] != (relation_id, source_index):
@@ -568,10 +582,19 @@ def _validate_adaptive_replans(event: dict[str, Any]) -> None:
                     raise TraceContractError(
                         "a missing bound estimate is allowed only when one candidate remains"
                     )
+                if bound_variables not in (None, []):
+                    raise TraceContractError("an omitted estimate cannot claim bound statistics variables")
                 ranking.append((0, source_index, atom_key))
             else:
                 if not isinstance(estimate, int) or isinstance(estimate, bool) or estimate < 0:
                     raise TraceContractError("bound match estimates must be non-negative integers")
+                if bound_variables is not None:
+                    if step["input_row_count"] == 0 and bound_variables:
+                        raise TraceContractError("empty-input estimates must not claim estimator variables")
+                    if step["input_row_count"] > 0 and (
+                        not bound_variables or "answer" not in bound_variables
+                    ):
+                        raise TraceContractError("bound estimates must include the CoR answer binding")
                 ranking.append((estimate, source_index, atom_key))
             if not isinstance(candidate["selected"], bool):
                 raise TraceContractError("adaptive selected flags must be booleans")

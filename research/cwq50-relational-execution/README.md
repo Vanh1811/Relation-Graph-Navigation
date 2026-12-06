@@ -15,7 +15,7 @@ The implementation here is an offline relational-planning and execution prototyp
 - `relational/planner.py` orders conjunctions from supplied row counts, distinct counts, and bounded typed frequencies. Its estimates are only as useful as the supplied summaries; multi-variable joint-frequency estimates are not supported.
 - `relational/trace_adapter.py` projects execution events into the phase's `cwq50.trace.v1` contract.
 - `diagnostics/relational_demo.py` creates deterministic synthetic scenarios and the local demonstration data.
-- `integrations/cor_relational.py` compiles the path and terminal constraints separately for any typed `QueryAdapter`. The terminal plan starts from typed path rows and retains their source query/row lineage through its natural join; seed reuse requires an explicit stable snapshot token. An opt-in iterative mode can re-estimate remaining atoms from the actual typed intermediate rows after each completed join; its trace validates row-count and digest continuity.
+- `integrations/cor_relational.py` compiles the path and terminal constraints separately for any typed `QueryAdapter`. The terminal plan starts from typed path rows and retains their source query/row lineage through its natural join; seed reuse requires an explicit stable snapshot token. An opt-in iterative mode re-estimates remaining atoms from actual typed intermediate rows, conditioning each candidate on every shared variable. The optional `statistics_for_bound_candidates` adapter hook supports per-candidate binding-variable signatures in one batch; older batch and per-atom hooks remain fallbacks. Adaptive traces record the variables passed for each estimate and validate row-count/digest continuity.
 - `diagnostics/offline_cor_integration.py` runs the repository's real `CoRAgent.answer` control flow with deterministic service stubs, both the in-memory adapter and an injected mock KGBackend-shaped SPARQL JSON transport.
 - `diagnostics/offline_budgeted_sparql.py` applies the existing `RequestBudget` to every injected local fixture call and records completed and pre-dispatch-denied attempts. It is explicitly for deterministic offline transports: the relational `QueryExecutor` interface cannot enforce live retry, redirect, or timeout policy.
 - `chain_of_relations/methods/cor/agent.py` accepts an optional relational executor adapter. With `answer(..., relational_constraints=...)`, prefix searches execute the current CoR path and retain an opaque typed path seed. After CoR selects terminal `Stop` or `Constraint`, the adapter joins the constraint-only plan against those same path rows. A deterministic graph snapshot hash plus the compiled path hash and relation directions validate the seed; a mismatch fails closed before terminal atom queries. Per-call traces are retained in order, including the path row references and source query IDs at the seed merge. Incomplete path queries stop before reasoning; incomplete terminal constraints suppress answers and direct generation. Without an adapter, the existing answer path remains active.
@@ -83,6 +83,23 @@ Open `/web/cor-four-constraint-feedback.html` to see two adaptive decisions over
 The [seeded overlap robustness report](reports/COR_FEEDBACK_OVERLAP_ROBUSTNESS.md) runs the actual offline CoR path on **60** fixed-margin four-filter fixtures. Exact iterative feedback saved rows in **18**, tied in **42**, and regressed in none; the gain frequency varies sharply by constructed overlap regime. Each run uses six calls and preserves answer/provenance digests, while iterative estimation adds two local graph passes. The report links reproducible summary data and representative complete traces; it does not claim a CWQ gain or model real-graph overlap probabilities.
 
 The [feedback batch-budget report](reports/COR_FEEDBACK_BATCH_BUDGET.md) compares zero, one, and two post-join estimator batches on those same 60 fixtures. The second batch changes row work in **4/60** cases and saves one row in each, while adding one extra local estimator pass. The prior unlimited opt-in remains available; the report and `/web/cor-feedback-batch-budget.html` provide the capped trace evidence and reproduction command.
+
+The [shared auxiliary-binding report](reports/COR_AUXILIARY_BINDING_FEEDBACK.md) checks whether a feedback estimate uses an auxiliary variable already present in the intermediate rows. In its constructed three-constraint fixture, conditioning on both `answer` and `organization` lowers the next join from **10 to 5 rows** while preserving all five final bindings, answer multiplicity, four-query lineage, estimator visits, and adapter calls. Open `/web/cor-auxiliary-binding-feedback.html` for the digest-checked full traces; this is synthetic architecture evidence, not a CWQ score or endpoint-cost result.
+
+Reproduce the shared-variable summary and traces from `research/cwq50-relational-execution` with fresh output paths:
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=.:../.. \
+  python3 -m diagnostics.offline_cor_auxiliary_binding_feedback \
+  --output /private/tmp/cor-auxiliary-repro/summary.json \
+  --trace-output /private/tmp/cor-auxiliary-repro/traces.json
+cmp /private/tmp/cor-auxiliary-repro/summary.json \
+  web/cor-auxiliary-binding-feedback.v1.json
+gzip -dc web/cor-auxiliary-binding-feedback-traces.v1.json.gz \
+  > /private/tmp/cor-auxiliary-repro/committed-traces.json
+cmp /private/tmp/cor-auxiliary-repro/traces.json \
+  /private/tmp/cor-auxiliary-repro/committed-traces.json
+```
 
 Reproduce the seeded robustness summary and representative full traces from `research/cwq50-relational-execution` using fresh output paths:
 

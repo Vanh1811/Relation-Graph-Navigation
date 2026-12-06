@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>CoR shared-variable feedback</title>
+    <link rel="stylesheet" href="./relational-demo.css">
+    <style>
+      .table-wrap { overflow-x: auto; border: 1px solid #dce4ed; border-radius: 12px; background: #fff; }
+      table { width: 100%; border-collapse: collapse; min-width: 880px; }
+      th, td { padding: 12px 14px; border-bottom: 1px solid #e6ebf1; text-align: left; vertical-align: top; }
+      th { color: #40566b; background: #f1f5f9; font-size: .8rem; }
+      td { color: #263b50; font-variant-numeric: tabular-nums; }
+      tr:last-child td { border-bottom: 0; }
+      .callout { padding: 20px; border-left: 4px solid #29856b; border-radius: 10px; background: #effaf5; line-height: 1.6; }
+      .controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 18px 0; }
+      button, .download-link { padding: 10px 14px; border: 1px solid #315d7a; border-radius: 8px; color: #fff; background: #315d7a; font: inherit; font-weight: 700; text-decoration: none; cursor: pointer; }
+      .download-link { color: #315d7a; background: #fff; }
+      .note { color: #53667b; line-height: 1.55; }
+      code { overflow-wrap: anywhere; }
+    </style>
+  </head>
+  <body>
+    <header class="demo-header">
+      <a class="back-link" href="./cor-feedback-batch-budget.html">← Feedback batch budget</a>
+      <p class="eyebrow">Offline architecture experiment · shared typed bindings</p>
+      <h1>Do feedback estimates use the organization already joined?</h1>
+      <p class="lede">A three-constraint synthetic graph compares answer-only estimates with estimates conditioned on both `answer` and `organization`.</p>
+    </header>
+
+    <main class="demo-shell">
+      <section class="boundary" aria-labelledby="scope-title">
+        <div class="boundary-mark" aria-hidden="true">SYNTHETIC</div>
+        <div>
+          <h2 id="scope-title">171 triples · one answer · three constraints</h2>
+          <p>No CWQ, Fresh50, gold labels, holdouts, OpenAI, or live SPARQL are used.</p>
+        </div>
+      </section>
+
+      <p id="aux-status" class="status" role="status">Loading shared-binding evidence…</p>
+      <div id="aux-error" class="error" role="alert" hidden></div>
+
+      <section aria-labelledby="results-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Same final bindings and answer</p>
+            <h2 id="results-title">Condition estimates on the current join rows</h2>
+          </div>
+          <span class="scope-pill">Four adapter queries in both runs</span>
+        </div>
+        <div id="aux-callout" class="callout"></div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Estimator behavior</th>
+                <th>Effective feedback variables</th>
+                <th>Estimated rows B / C</th>
+                <th>Executed order</th>
+                <th>Rows after second join</th>
+                <th>Estimator triple visits</th>
+                <th>Final rows</th>
+              </tr>
+            </thead>
+            <tbody id="aux-results"></tbody>
+          </table>
+        </div>
+        <p class="note">The trace records variables passed to the estimator hook. The summary separately records the variables each synthetic adapter actually used. Local visit counts are not remote endpoint cost.</p>
+      </section>
+
+      <section aria-labelledby="trace-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Complete CoR constraint traces</p>
+            <h2 id="trace-title">Verify the execution evidence</h2>
+          </div>
+          <span class="scope-pill">Compressed trace archive</span>
+        </div>
+        <div class="controls">
+          <button id="verify-aux-traces" type="button">Verify both trace records</button>
+          <a class="download-link" href="./cor-auxiliary-binding-feedback-traces.v1.json.gz" download>Download compressed traces</a>
+          <span id="aux-trace-status" class="status" role="status">Full traces load only when requested.</span>
+        </div>
+      </section>
+
+      <p><a href="../reports/COR_AUXILIARY_BINDING_FEEDBACK.md">Read the method, result, reproduction steps, and limits.</a></p>
+    </main>
+
+    <footer class="demo-footer">
+      <span>Reproduce with diagnostics/offline_cor_auxiliary_binding_feedback.py</span>
+      <span>Synthetic behavior does not establish a CWQ or endpoint gain</span>
+    </footer>
+    <script type="module" src="./cor-auxiliary-binding-feedback.mjs"></script>
+  </body>
+</html>

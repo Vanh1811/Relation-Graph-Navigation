@@ -246,6 +246,94 @@ def _bound_statistics_for_atoms(
     return statistics_by_atom
 
 
+def _input_binding_variable_names(
+    binding_rows: Sequence[Mapping[str, BindingValue]],
+) -> set[str]:
+    if not binding_rows:
+        return {ANSWER_VARIABLE.name}
+    schemas = {frozenset(row) for row in binding_rows}
+    if len(schemas) != 1:
+        raise CoRIntegrationError("bound statistics require a consistent input binding schema")
+    return set(next(iter(schemas)))
+
+
+def _bound_statistics_for_candidates(
+    adapter: QueryAdapter,
+    atoms: Sequence[RelationAtom],
+    *,
+    binding_rows: Sequence[Mapping[str, BindingValue]],
+) -> tuple[dict[str, AtomStatistics], dict[str, tuple[str, ...]]]:
+    """Estimate each atom using every variable it shares with input bindings.
+
+    A batch hook accepts one binding-variable signature per call. Grouping by
+    each candidate's actual shared-variable signature keeps a single batch for
+    the common case while avoiding accidental fan-out on variables absent from
+    an atom.
+    """
+    if not binding_rows:
+        # A complete empty binding table has an exact zero match count for
+        # every candidate; no adapter scan or synthetic variable input is needed.
+        return (
+            {
+                relation_atom_key(atom): AtomStatistics(0, {})
+                for atom in atoms
+            },
+            {relation_atom_key(atom): () for atom in atoms},
+        )
+
+    available_variables = _input_binding_variable_names(binding_rows)
+
+    atoms_by_binding_signature: dict[tuple[str, ...], list[RelationAtom]] = {}
+    for atom in atoms:
+        shared_variables = tuple(sorted(set(variables_in(atom)) & available_variables))
+        if not shared_variables:
+            raise CoRIntegrationError(
+                "bound statistics require each candidate to share an input variable"
+            )
+        atoms_by_binding_signature.setdefault(shared_variables, []).append(atom)
+
+    statistics_by_atom: dict[str, AtomStatistics] = {}
+    binding_variables_by_atom: dict[str, tuple[str, ...]] = {}
+    candidate_batch_hook = getattr(adapter, "statistics_for_bound_candidates", None)
+    if callable(candidate_batch_hook):
+        atoms_by_key = {relation_atom_key(atom): atom for atom in atoms}
+        result = candidate_batch_hook(
+            tuple(atoms_by_key.values()),
+            binding_rows=binding_rows,
+            binding_variables_by_atom={
+                relation_atom_key(atom): signature
+                for signature, candidates in atoms_by_binding_signature.items()
+                for atom in candidates
+            },
+        )
+        if not isinstance(result, Mapping):
+            raise CoRIntegrationError("statistics_for_bound_candidates must return an atom-keyed mapping")
+        if set(result) != set(atoms_by_key):
+            raise CoRIntegrationError("statistics_for_bound_candidates returned an incomplete or unknown atom set")
+        statistics_by_atom = dict(result)
+        if any(not isinstance(stats, AtomStatistics) for stats in statistics_by_atom.values()):
+            raise CoRIntegrationError("statistics_for_bound_candidates values must be AtomStatistics")
+        for signature, candidates in atoms_by_binding_signature.items():
+            binding_variables_by_atom.update({
+                relation_atom_key(atom): signature
+                for atom in candidates
+            })
+        return statistics_by_atom, binding_variables_by_atom
+
+    for binding_variables, candidates in atoms_by_binding_signature.items():
+        statistics_by_atom.update(_bound_statistics_for_atoms(
+            adapter,
+            candidates,
+            binding_rows=binding_rows,
+            binding_variables=binding_variables,
+        ))
+        binding_variables_by_atom.update({
+            relation_atom_key(atom): binding_variables
+            for atom in candidates
+        })
+    return statistics_by_atom, binding_variables_by_atom
+
+
 def _execute_iterative_bound_constraints(
     adapter: QueryAdapter,
     constraints: Sequence[RelationAtom],
@@ -259,7 +347,7 @@ def _execute_iterative_bound_constraints(
 ) -> tuple[ExecutionResult, list[dict[str, object]], tuple[str, ...], tuple[int, ...]]:
     """Replan remaining atoms from each completed, observed intermediate join."""
     if not any(callable(getattr(adapter, name, None)) for name in (
-        "statistics_for_bound_many", "statistics_for_bound",
+        "statistics_for_bound_candidates", "statistics_for_bound_many", "statistics_for_bound",
     )):
         raise CoRIntegrationError("adapter does not provide statistics_for_bound")
     if initial_state != CompletenessState.COMPLETE:
@@ -310,18 +398,27 @@ def _execute_iterative_bound_constraints(
             and initial_bound_statistics is not None
             and (atom_key := relation_atom_key(atom)) in initial_bound_statistics
         }
+        available_binding_variables = _input_binding_variable_names(binding_rows)
+        bound_variables_by_atom = {
+            relation_atom_key(atom): tuple(sorted(
+                set(variables_in(atom)) & available_binding_variables
+            ))
+            for atom in remaining
+            if binding_rows and relation_atom_key(atom) in statistics_by_atom
+        }
         if selection_source != "cached_order":
             atoms_to_estimate = [
                 atom for atom in remaining
                 if relation_atom_key(atom) not in statistics_by_atom
             ]
             if atoms_to_estimate and len(remaining) > 1:
-                statistics_by_atom.update(_bound_statistics_for_atoms(
+                fresh_statistics, fresh_binding_variables = _bound_statistics_for_candidates(
                     adapter,
                     atoms_to_estimate,
                     binding_rows=binding_rows,
-                    binding_variables=(ANSWER_VARIABLE.name,),
-                ))
+                )
+                statistics_by_atom.update(fresh_statistics)
+                bound_variables_by_atom.update(fresh_binding_variables)
         for atom in remaining:
             atom_key = relation_atom_key(atom)
             statistics = statistics_by_atom.get(atom_key)
@@ -375,6 +472,9 @@ def _execute_iterative_bound_constraints(
                     estimates[relation_atom_key(atom)]
                     if relation_atom_key(atom) in statistics_by_atom
                     else None
+                ),
+                "bound_statistics_input_variables": list(
+                    bound_variables_by_atom.get(relation_atom_key(atom), ())
                 ),
                 "selected": relation_atom_key(atom) == selected_key,
             }
@@ -467,8 +567,11 @@ def execute_cor_constraints(
     the adapter to expose a stable SHA-256 snapshot token. The opt-in
     ``use_bound_statistics`` path asks a capable adapter to estimate each
     constraint against the already observed complete CoR path bindings. An
-    optional ``statistics_for_bound_many`` hook can estimate a whole candidate
-    set in one adapter pass; the per-atom hook remains the fallback.
+    optional ``statistics_for_bound_candidates`` hook receives a per-atom map
+    of shared binding variables in one batch. The older
+    ``statistics_for_bound_many`` hook handles candidates with a common
+    signature; heterogeneous signatures are grouped, with the per-atom hook
+    retained as fallback.
     ``use_iterative_bound_statistics`` replans remaining atoms from each
     completed join's actual typed rows. An explicit
     ``max_iterative_bound_statistics_batches`` caps post-join estimator passes;
@@ -496,7 +599,7 @@ def execute_cor_constraints(
     source_plan = compile_cor_path(topic_entity, relation_chain)
     if use_iterative_bound_statistics and checked_constraints:
         if not any(callable(getattr(adapter, name, None)) for name in (
-            "statistics_for_bound_many", "statistics_for_bound",
+            "statistics_for_bound_candidates", "statistics_for_bound_many", "statistics_for_bound",
         )):
             raise CoRIntegrationError("adapter does not provide statistics_for_bound")
         constraint_keys = tuple(relation_atom_key(atom) for atom in checked_constraints)
@@ -541,6 +644,7 @@ def execute_cor_constraints(
     hint_source = "none"
     statistics_for_bound = getattr(adapter, "statistics_for_bound", None)
     statistics_for_bound_many = getattr(adapter, "statistics_for_bound_many", None)
+    statistics_for_bound_candidates = getattr(adapter, "statistics_for_bound_candidates", None)
     bound_statistics_used = False
     bound_statistics_skipped = False
     if use_bound_statistics and checked_constraints:
@@ -548,21 +652,26 @@ def execute_cor_constraints(
         if observed_path_result is None or observed_path_result.state != CompletenessState.COMPLETE:
             bound_statistics_skipped = True
         else:
-            if not callable(statistics_for_bound) and not callable(statistics_for_bound_many):
+            if not any(callable(hook) for hook in (
+                statistics_for_bound,
+                statistics_for_bound_many,
+                statistics_for_bound_candidates,
+            )):
                 raise CoRIntegrationError("adapter does not provide statistics_for_bound")
             hint_method = (
-                "statistics_for_bound_many"
+                "statistics_for_bound_candidates"
+                if callable(statistics_for_bound_candidates)
+                else "statistics_for_bound_many"
                 if callable(statistics_for_bound_many)
                 else "statistics_for_bound"
             )
             hint_source = f"{type(adapter).__name__}.{hint_method}"
             binding_rows = tuple(row.bindings for row in observed_path_result.rows)
             candidate_atoms = _flatten_atoms(planning_plan.root)
-            bound_statistics_by_atom = _bound_statistics_for_atoms(
+            bound_statistics_by_atom, _ = _bound_statistics_for_candidates(
                 adapter,
                 candidate_atoms,
                 binding_rows=binding_rows,
-                binding_variables=(ANSWER_VARIABLE.name,),
             )
             for atom in candidate_atoms:
                 atom_key = relation_atom_key(atom)
@@ -786,8 +895,15 @@ def execute_cor_constraints(
         append_execution_events(path_result, trace)
     plan_event = _decision_event(decision, planning_plan, hint_source=hint_source)
     if iterative_replan_used:
+        adaptive_statistics_method = (
+            "statistics_for_bound_candidates"
+            if callable(statistics_for_bound_candidates)
+            else "statistics_for_bound_many"
+            if callable(statistics_for_bound_many)
+            else "statistics_for_bound"
+        )
         plan_event.update(
-            adaptive_replan_source=f"{type(adapter).__name__}.statistics_for_bound",
+            adaptive_replan_source=f"{type(adapter).__name__}.{adaptive_statistics_method}",
             adaptive_replan_by_step=adaptive_replan_steps,
             execution_relation_order=list(executed_relation_order),
             adaptive_execution_plan_sha256=constrained_result.plan_sha256,

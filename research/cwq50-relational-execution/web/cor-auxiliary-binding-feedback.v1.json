@@ -1,0 +1,310 @@
+{
+  "comparison": {
+    "adapter_query_calls_equal": true,
+    "answer_only_second_feedback_estimates": {
+      "rel.b": 100,
+      "rel.c": 50
+    },
+    "answer_only_second_join_rows": 10,
+    "second_join_rows_saved": 5,
+    "shared_variable_second_feedback_estimates": {
+      "rel.b": 5,
+      "rel.c": 10
+    },
+    "shared_variable_second_join_rows": 5,
+    "statistics_work_equal": true,
+    "terminal_answers_and_multiplicity_equal": true,
+    "terminal_bindings_equal": true,
+    "terminal_rows_equal": true
+  },
+  "dataset_scope": "synthetic_only; no CWQ, Fresh50, gold labels, or holdouts",
+  "fixture": {
+    "constraint_count": 3,
+    "external_requests": {
+      "graph": 0,
+      "openai": 0,
+      "sparql": 0
+    },
+    "path_candidates": 1,
+    "shared_auxiliary_variable": "organization",
+    "triples": 171
+  },
+  "limitations": [
+    "This is one deliberately constructed synthetic overlap fixture, not a sample of CWQ question behavior.",
+    "The graph and estimator are in-memory; visit counts are local loop counts, not endpoint cost or latency.",
+    "The answer-only strategy is an ablation that deliberately ignores a bound variable already present in typed rows.",
+    "No frozen-CWQ score, Fresh50 result, production endpoint behavior, or general benchmark gain is established."
+  ],
+  "schema": "cor-auxiliary-binding-feedback.v1",
+  "strategies": {
+    "answer_only_estimates": {
+      "adapter_query_calls": 4,
+      "complete_lineage_query_counts": [
+        4
+      ],
+      "complete_lineage_row_counts": [
+        4
+      ],
+      "emitted_answer_multiplicity": {
+        "m.answer": 1
+      },
+      "executed_relation_order": [
+        "rel.a",
+        "rel.c",
+        "rel.b"
+      ],
+      "feedback_estimates": {
+        "rel.b": 100,
+        "rel.c": 50
+      },
+      "feedback_input_variables_by_relation": {
+        "rel.b": [
+          "answer",
+          "organization"
+        ],
+        "rel.c": [
+          "answer",
+          "organization"
+        ]
+      },
+      "initial_estimates": {
+        "rel.a": 20,
+        "rel.b": 100,
+        "rel.c": 50
+      },
+      "input_rows_at_each_decision": [
+        1,
+        20,
+        10
+      ],
+      "intermediate_rows_after_each_join": [
+        20,
+        10,
+        5
+      ],
+      "planner_relation_order": [
+        "rel.a",
+        "rel.c",
+        "rel.b"
+      ],
+      "statistics_atom_predicate_checks": 855,
+      "statistics_batches": 2,
+      "statistics_inputs": [
+        {
+          "binding_variables": [
+            "answer"
+          ],
+          "binding_variables_by_relation": {
+            "rel.a": [
+              "answer"
+            ],
+            "rel.b": [
+              "answer"
+            ],
+            "rel.c": [
+              "answer"
+            ]
+          },
+          "candidate_relation_ids": [
+            "rel.a",
+            "rel.b",
+            "rel.c"
+          ],
+          "effective_binding_variables": [
+            "answer"
+          ],
+          "effective_binding_variables_by_relation": {
+            "rel.a": [
+              "answer"
+            ],
+            "rel.b": [
+              "answer"
+            ],
+            "rel.c": [
+              "answer"
+            ]
+          }
+        },
+        {
+          "binding_variables": [
+            "answer",
+            "organization"
+          ],
+          "binding_variables_by_relation": {
+            "rel.b": [
+              "answer",
+              "organization"
+            ],
+            "rel.c": [
+              "answer",
+              "organization"
+            ]
+          },
+          "candidate_relation_ids": [
+            "rel.b",
+            "rel.c"
+          ],
+          "effective_binding_variables": [
+            "answer"
+          ],
+          "effective_binding_variables_by_relation": {
+            "rel.b": [
+              "answer"
+            ],
+            "rel.c": [
+              "answer"
+            ]
+          }
+        }
+      ],
+      "statistics_triple_visits": 342,
+      "terminal_organization_ids": [
+        "m.a_org_00",
+        "m.a_org_01",
+        "m.a_org_02",
+        "m.a_org_03",
+        "m.a_org_04"
+      ],
+      "terminal_row_count": 5,
+      "trace_event_count": 12,
+      "trace_validation": "passed"
+    },
+    "shared_variable_estimates": {
+      "adapter_query_calls": 4,
+      "complete_lineage_query_counts": [
+        4
+      ],
+      "complete_lineage_row_counts": [
+        4
+      ],
+      "emitted_answer_multiplicity": {
+        "m.answer": 1
+      },
+      "executed_relation_order": [
+        "rel.a",
+        "rel.b",
+        "rel.c"
+      ],
+      "feedback_estimates": {
+        "rel.b": 5,
+        "rel.c": 10
+      },
+      "feedback_input_variables_by_relation": {
+        "rel.b": [
+          "answer",
+          "organization"
+        ],
+        "rel.c": [
+          "answer",
+          "organization"
+        ]
+      },
+      "initial_estimates": {
+        "rel.a": 20,
+        "rel.b": 100,
+        "rel.c": 50
+      },
+      "input_rows_at_each_decision": [
+        1,
+        20,
+        5
+      ],
+      "intermediate_rows_after_each_join": [
+        20,
+        5,
+        5
+      ],
+      "planner_relation_order": [
+        "rel.a",
+        "rel.c",
+        "rel.b"
+      ],
+      "statistics_atom_predicate_checks": 855,
+      "statistics_batches": 2,
+      "statistics_inputs": [
+        {
+          "binding_variables": [
+            "answer"
+          ],
+          "binding_variables_by_relation": {
+            "rel.a": [
+              "answer"
+            ],
+            "rel.b": [
+              "answer"
+            ],
+            "rel.c": [
+              "answer"
+            ]
+          },
+          "candidate_relation_ids": [
+            "rel.a",
+            "rel.b",
+            "rel.c"
+          ],
+          "effective_binding_variables": [
+            "answer"
+          ],
+          "effective_binding_variables_by_relation": {
+            "rel.a": [
+              "answer"
+            ],
+            "rel.b": [
+              "answer"
+            ],
+            "rel.c": [
+              "answer"
+            ]
+          }
+        },
+        {
+          "binding_variables": [
+            "answer",
+            "organization"
+          ],
+          "binding_variables_by_relation": {
+            "rel.b": [
+              "answer",
+              "organization"
+            ],
+            "rel.c": [
+              "answer",
+              "organization"
+            ]
+          },
+          "candidate_relation_ids": [
+            "rel.b",
+            "rel.c"
+          ],
+          "effective_binding_variables": [
+            "answer",
+            "organization"
+          ],
+          "effective_binding_variables_by_relation": {
+            "rel.b": [
+              "answer",
+              "organization"
+            ],
+            "rel.c": [
+              "answer",
+              "organization"
+            ]
+          }
+        }
+      ],
+      "statistics_triple_visits": 342,
+      "terminal_organization_ids": [
+        "m.a_org_00",
+        "m.a_org_01",
+        "m.a_org_02",
+        "m.a_org_03",
+        "m.a_org_04"
+      ],
+      "terminal_row_count": 5,
+      "trace_event_count": 12,
+      "trace_validation": "passed"
+    }
+  },
+  "trace_record_bytes": 1177720,
+  "trace_record_sha256": "f48709bd7fdc835669461ffcd10d05cd54ec6ed89d09b5c2c6b749db9b4204eb"
+}
