@@ -322,3 +322,10 @@
 - **Evidence:** 351 Python tests and 85 browser tests passed; offline CLI init/status resumed from its pinned checkpoint; preflight stayed blocked with zero network use. No live query or model call was made.
 - **Next:** Verify the current NSCC job/host and snapshot, provide trust/quota/spend/evidence-store inputs, then prepare separate discovery and paired-execution approvals. Keep the frozen CWQ-50 cohort unchanged.
 - **Synchronization:** One push attempt failed with `Could not resolve host: github.com`; no retry was made. Manual command when DNS/network is restored: `git push origin research/cwq50-relational-execution-2026-12-02`.
+
+## 2026-12-07 — Scope the first request to discovery only
+
+- **Observed:** Owner reports PBS job `26423883.pbs101` is running on `x1002c1s4b0n0` (16 CPUs, 256 GB), matching the configured endpoint and loopback SSH route. The prior smoke query used `GRAPH <http://freebase.com>`.
+- **Decision:** Pin the scheduler/endpoint/tunnel/graph fields and reject mismatches; scope discovery queries to the named graph; require discovery approvals to cap at four attempts. Keep endpoint cost unknown until quota/pricing evidence is supplied.
+- **Evidence:** 69 focused Python tests passed; offline preflight validated the route while remaining blocked with zero network use. No new query was sent.
+- **Next / limits:** Revalidate PBS state before dispatch. Supply known-host/auth/forwarding policy, snapshot and completeness provenance, quota and numeric spend, trust roots, and a live CLI adapter. Prepare a separate discovery-only approval; no paired execution is authorized.
