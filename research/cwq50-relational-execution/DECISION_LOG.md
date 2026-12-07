@@ -332,6 +332,7 @@
 
 ## 2026-12-07 — Treat Freebase as a PBS-job-hosted service
 
+- **Evidence commit:** `24a8ed3` (`Prepare PBS-hosted Q03 discovery`), local on the dedicated research branch.
 - **Decision:** Bind Q03 discovery to one exact job/compute host/graph/tunnel and a generated file manifest; reject a changed allocation before every physical request. Treat running database hashes as non-atomic unless a consistent copy is supplied. Stop after the first row-cap or transport-truncated response.
 - **Cost decision:** Record the reported allocation as up to 1,920 SU for 16 CPUs × 120 hours under the reported 1 SU/CPU-hour rule. The conditional 300-second slice is up to 1.333 SU if all 16 CPUs are charged. Neither value is a per-query price or proof of zero cost. Current currency category/balance are UNKNOWN, and the runner's USD-only accounting mismatch blocks dispatch.
 - **Status:** Offline discovery CLI, manifest builder, PBS verifier and strict limits are implemented and tested; `DISCOVERY_BLOCKED` until the owner supplies actual launcher/config/checksum evidence, forwarding permission, host-key/auth pin, snapshot/completeness provenance, applicable budget, trust provider/root, durable evidence paths, and separate run-bound authorization.
