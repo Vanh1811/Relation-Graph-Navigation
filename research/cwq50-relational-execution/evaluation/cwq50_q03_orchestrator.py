@@ -45,7 +45,7 @@ from evaluation.gated_sparql_transport import (
     transport_capture_manifest_verifier,
 )
 from evaluation.ssh_tunnel import OpenSshTunnelSession, SshTunnelBinding
-from evaluation.nscc_pbs import NsccPbsEvidenceError, validate_dataset_manifest
+from evaluation.nscc_pbs import NsccPbsEvidenceError, PbsAllocationBudget, validate_dataset_manifest
 from evaluation.grounded_selection import ReviewedSelectionDecision, select_and_build_grounded_plan
 from evaluation.plan_generation import GoldFreePlanInput
 from evaluation.relation_grounding import (
@@ -1853,21 +1853,48 @@ def evaluate_q03_discovery_preflight(
         if not isinstance(value, str) or not Path(value).is_absolute():
             blockers.append(f"TRUSTED_VERIFICATION_{field.upper()}_MISSING")
     stage_limits = config.get("discovery_only_limits_not_authorized", {})
-    total_cost = stage_limits.get("max_total_spend_usd")
-    attempt_cost = stage_limits.get("max_cost_per_attempt_usd")
-    if (
-        not isinstance(total_cost, (int, float)) or isinstance(total_cost, bool)
-        or not math.isfinite(total_cost) or total_cost < 0
-        or not isinstance(attempt_cost, (int, float)) or isinstance(attempt_cost, bool)
-        or not math.isfinite(attempt_cost) or attempt_cost < 0
-        or total_cost < 4 * attempt_cost
-        or (total_cost == 0 and (
-            attempt_cost != 0
-            or stage_limits.get("zero_cost_quota_evidence", stage_limits.get("quota_evidence_ref"))
-            in {None, "UNKNOWN", "MISSING", ""}
-        ))
-    ):
-        blockers.append("NSCC_CURRENCY_SPEND_LIMIT_NOT_FINITE_OR_VERIFIED")
+    accounting_mode = stage_limits.get("budget_accounting_mode", "usd_per_attempt")
+    if accounting_mode == "pbs_job_allocation_su":
+        try:
+            pbs_budget = PbsAllocationBudget.from_dict(stage_limits.get("pbs_allocation_budget"))
+            expected_mem = int(scheduler.get("allocated_memory_gb", 0)) * 1024**3
+            if (
+                pbs_budget.job_id != scheduler.get("job_id")
+                or pbs_budget.allocated_cpus != scheduler.get("allocated_cpus")
+                or pbs_budget.allocated_memory_bytes != expected_mem
+                or pbs_budget.requested_walltime_seconds != 120 * 3600
+                or pbs_budget.evidence_ref != freebase.get("quota_evidence_ref")
+                or pbs_budget.in_doubt_su + 0.001 < pbs_budget.allocation_cap_su
+            ):
+                blockers.append("NSCC_PBS_ALLOCATION_BUDGET_BINDING_MISMATCH")
+            if pbs_budget.balance_su <= 0:
+                blockers.append("NSCC_PBS_ALLOCATION_BALANCE_UNAVAILABLE")
+            try:
+                pbs_budget.verify_evidence_file()
+            except NsccPbsEvidenceError as exc:
+                blockers.append(str(exc))
+        except NsccPbsEvidenceError:
+            blockers.append("NSCC_PBS_ALLOCATION_EVIDENCE_MISSING_OR_INVALID")
+        if stage_limits.get("max_total_spend_usd") != "UNKNOWN" or stage_limits.get("max_cost_per_attempt_usd") != "UNKNOWN":
+            blockers.append("PBS_ALLOCATION_MODE_MUST_NOT_INVENT_USD_PER_REQUEST_COST")
+    elif accounting_mode == "usd_per_attempt":
+        total_cost = stage_limits.get("max_total_spend_usd")
+        attempt_cost = stage_limits.get("max_cost_per_attempt_usd")
+        if (
+            not isinstance(total_cost, (int, float)) or isinstance(total_cost, bool)
+            or not math.isfinite(total_cost) or total_cost < 0
+            or not isinstance(attempt_cost, (int, float)) or isinstance(attempt_cost, bool)
+            or not math.isfinite(attempt_cost) or attempt_cost < 0
+            or total_cost < 4 * attempt_cost
+            or (total_cost == 0 and (
+                attempt_cost != 0
+                or stage_limits.get("zero_cost_quota_evidence", stage_limits.get("quota_evidence_ref"))
+                in {None, "UNKNOWN", "MISSING", ""}
+            ))
+        ):
+            blockers.append("NSCC_CURRENCY_SPEND_LIMIT_NOT_FINITE_OR_VERIFIED")
+    else:
+        blockers.append("NSCC_BUDGET_ACCOUNTING_MODE_UNSUPPORTED")
     if not isinstance(config.get("evidence_store"), Mapping) or any(
         not isinstance(config["evidence_store"].get(name), str)
         or not Path(config["evidence_store"][name]).is_absolute()
@@ -2050,10 +2077,26 @@ def _discovery_policy_from_config(
     binding = SshTunnelBinding(**freebase["ssh_tunnel_binding"])
     if not ledger_path.is_absolute() or not capture_directory.is_absolute():
         raise Q03OrchestrationError("DISCOVERY_EVIDENCE_PATHS_MUST_BE_ABSOLUTE")
-    total_cost = limits.get("max_total_spend_usd")
-    per_attempt_cost = limits.get("max_cost_per_attempt_usd")
-    if not isinstance(total_cost, (int, float)) or not isinstance(per_attempt_cost, (int, float)):
-        raise Q03OrchestrationError("NSCC_ALLOCATION_COST_ENVELOPE_NOT_PINNED")
+    accounting_mode = limits.get("budget_accounting_mode", "usd_per_attempt")
+    pbs_budget = None
+    total_cost: float | None
+    per_attempt_cost: float | None
+    if accounting_mode == "pbs_job_allocation_su":
+        try:
+            pbs_budget = PbsAllocationBudget.from_dict(limits.get("pbs_allocation_budget"))
+        except NsccPbsEvidenceError as exc:
+            raise Q03OrchestrationError(f"NSCC_PBS_ALLOCATION_EVIDENCE_INVALID:{exc}") from exc
+        total_cost = None
+        per_attempt_cost = None
+    elif accounting_mode == "usd_per_attempt":
+        total_raw = limits.get("max_total_spend_usd")
+        attempt_raw = limits.get("max_cost_per_attempt_usd")
+        if not isinstance(total_raw, (int, float)) or not isinstance(attempt_raw, (int, float)):
+            raise Q03OrchestrationError("NSCC_ALLOCATION_COST_ENVELOPE_NOT_PINNED")
+        total_cost = float(total_raw)
+        per_attempt_cost = float(attempt_raw)
+    else:
+        raise Q03OrchestrationError("NSCC_BUDGET_ACCOUNTING_MODE_UNSUPPORTED")
     return SparqlTransportPolicy(
         endpoint=freebase["endpoint"],
         endpoint_allowlist=tuple(freebase["exact_endpoint_allowlist"]),
@@ -2062,8 +2105,8 @@ def _discovery_policy_from_config(
         max_retries_per_query=0,
         request_timeout_seconds=limits["max_request_timeout_seconds"],
         max_total_wall_seconds=limits["max_total_wall_seconds"],
-        max_total_spend_usd=float(total_cost),
-        max_cost_per_attempt_usd=float(per_attempt_cost),
+        max_total_spend_usd=total_cost,
+        max_cost_per_attempt_usd=per_attempt_cost,
         attempt_caps_by_method=(("discovery", 4), ("control", 1), ("treatment", 1)),
         max_query_bytes=limits["max_query_bytes"],
         max_response_bytes=limits["max_response_bytes"],
@@ -2086,6 +2129,8 @@ def _discovery_policy_from_config(
         scheduler_compute_host=config["scheduler_observation"]["compute_host"],
         dataset_manifest_sha256=freebase["dataset_manifest_sha256"],
         named_graph_iri=freebase["named_graph_iri"],
+        budget_accounting_mode=accounting_mode,
+        pbs_allocation_budget=pbs_budget,
     )
 
 
@@ -2188,6 +2233,11 @@ def run_q03_discovery_cli(args: argparse.Namespace) -> dict[str, Any]:
         transport_security_mode="ssh_local_tunnel",
         ssh_tunnel_binding=binding,
         ssh_tunnel_session=session,
+        pbs_allocation_budget=policy.pbs_allocation_budget,
+        pbs_minimum_remaining_seconds=(
+            int(policy.max_total_wall_seconds)
+            if policy.budget_accounting_mode == "pbs_job_allocation_su" else 0
+        ),
     )
     try:
         result = run_q03_discovery_stage(

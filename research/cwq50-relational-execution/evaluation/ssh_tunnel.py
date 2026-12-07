@@ -273,6 +273,10 @@ class OpenSshTunnelSession:
         *,
         expected_job_id: str,
         expected_compute_host: str,
+        expected_cpus: int | None = None,
+        expected_memory_bytes: int | None = None,
+        expected_walltime_seconds: int | None = None,
+        minimum_remaining_seconds: int = 0,
         timeout_seconds: float = 15.0,
     ) -> PbsJobEvidence:
         """Recheck the PBS allocation over the already authenticated login SSH master.
@@ -329,6 +333,10 @@ class OpenSshTunnelSession:
             evidence.require_active_route(
                 job_id=expected_job_id,
                 compute_host=expected_compute_host,
+                expected_cpus=expected_cpus,
+                expected_memory_bytes=expected_memory_bytes,
+                expected_walltime_seconds=expected_walltime_seconds,
+                minimum_remaining_seconds=minimum_remaining_seconds,
             )
         except ValueError as exc:
             raise SshTunnelError(str(exc)) from exc

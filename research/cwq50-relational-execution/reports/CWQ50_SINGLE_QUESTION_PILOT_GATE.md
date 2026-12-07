@@ -64,26 +64,28 @@ For a genuine result, the selection decision needs an authenticated review recor
 
 ## 4. Endpoint and snapshot audit
 
-The owner now reports a current PBS scheduler record for job `26423883.pbs101`: state `R`, compute node `x1002c1s4b0n0`, 16 CPUs, and 256 GB RAM. The corresponding logical endpoint is `http://x1002c1s4b0n0:8890/sparql`; the Mac-side forwarded endpoint is `http://127.0.0.1:18890/sparql`; the requested named graph is `http://freebase.com`. The earlier separately approved smoke query returned HTTP 200 and one valid graph row on that route. This remains owner-reported scheduler/connectivity evidence only. Recheck the PBS job immediately before a future dispatch. Neither the scheduler record nor smoke triple identifies a graph snapshot, endpoint consistency, quota/pricing, or endpoint completeness guarantee. The SSH encryption/authentication terminates at the NSCC login node; the forwarded HTTP leg to the compute node relies on NSCC internal network controls and is not end-to-end TLS, so the forwarding policy still needs confirmation. The task environment cannot reach the Mac's loopback tunnel and did not use it.
+The owner reports job `26423883.pbs101` as `R` on `x1002c1s4b0n0`, with 16 CPUs, 256 GB, `120:00:00` requested walltime, and `05:06:43` used. The logical endpoint is `http://x1002c1s4b0n0:8890/sparql`; the Mac-side endpoint is `http://127.0.0.1:18890/sparql`; the graph is `http://freebase.com`. The owner also reports `ss` showing `0.0.0.0:8890` listening. The one earlier approved smoke query returned HTTP 200 and one row, connectivity evidence only. These scheduler and listener observations remain owner-transcript evidence and must be refreshed before dispatch. The compute-node ECDSA key was automatically accepted by SSH (trust-on-first-use), so it is not an independently verified host-key pin. The SSH-encrypted leg ends at the NSCC login node; the HTTP forwarding leg depends on NSCC internal controls and needs policy confirmation. Neither the scheduler nor smoke triple identifies a dataset snapshot, endpoint completeness, or project cost. This task environment did not use the Mac loopback tunnel.
+
+The owner `myprojects` output as of 2026-12-07 20:07:40 +08:00 reports Grant 100,000 SU, Used 7,947.764, Balance 90,132.236 and In Doubt 1,920.000. A separate Overall CPU usage figure is 7,948.640 (0.876 SU higher). The requested PBS job computes to 1,920 SU at the reported 1 SU/CPU-hour rate. It matches the reported In Doubt value, but the report does not attribute project-wide In Doubt to a specific job. The transcript is not yet captured as a hashed local evidence file.
 
 | Prerequisite | Current value | Gate |
 |---|---|---|
-| Current scheduler route | Owner reports job `26423883.pbs101` is `R` on `x1002c1s4b0n0` (16 CPUs, 256 GB); endpoint and tunnel target match that host | Recorded; recheck before dispatch |
-| Exact allowlist and SSH route | One HTTP origin `http://x1002c1s4b0n0:8890/sparql`; login `anh010@aspire2antu.nscc.sg`; strict known-host store path/hash and HTTP forwarding policy remain unknown | Route pinned; security approval blocked |
+| Current scheduler route | Owner reports job `26423883.pbs101` is `R` on `x1002c1s4b0n0` (16 CPUs, 256 GB, 120h requested; 05:06:43 used) | Transcript recorded; capture/hash and recheck before dispatch |
+| Exact allowlist and SSH route | One HTTP origin `http://x1002c1s4b0n0:8890/sparql`; login `anh010@aspire2antu.nscc.sg`; host key was accepted by TOFU; strict known-host pin and HTTP forwarding policy remain unknown | Route value pinned; trust and security approval blocked |
 | Graph snapshot ID and verifiable hash/reference | `UNKNOWN` | Blocked |
 | Capture source provenance / endpoint authentication | Endpoint was reached through the reported SSH route; SSH authentication source and host-key-store hash are not in a trusted capture | Blocked for grounding |
 | Semantic selection reviewer or approved provider | Missing; model requests proposed at 0 | Blocked |
-| Endpoint quota and approved finite spend ceiling or documented zero-cost quota | `UNKNOWN`; proposed cap `$0` only with written zero-cost quota evidence | Blocked |
+| PBS resource envelope | Existing job reservation is at most 1,920 SU; new runner mode records this job-level cap and leaves USD fields unknown | Owner transcript not locally hash-pinned; owner approval for reuse-only scope still required |
 | Enforceable bounded transport | Verified HTTPS and explicit managed OpenSSH local-forward modes are implemented; live dispatch remains disabled | Implemented, not authorized |
 | Authenticated capture-manifest and selection trust roots | Missing | Blocked |
-| Staged Q03 orchestration | Python stage APIs and hash-bound journal implemented; no live-stage CLI/provider | Partially prepared |
+| Staged Q03 orchestration | Discovery CLI, managed tunnel, PBS recheck, write-ahead ledger and capture are implemented; trusted provider/root and owner authorization remain absent | Implemented, blocked |
 | Frozen inputs and Q03 structural eligibility | Hashes recorded; Q03 structurally supported | Available, not evidence of a correct plan |
 
 The stored query/response and tunnel-binding hashes protect against accidental changes; they do not authenticate the endpoint or make a snapshot claim true. For tunnel mode, the capture manifest distinguishes the logical internal endpoint from the local `127.0.0.1` connection and records the pinned OpenSSH route. The task runner cannot attach to a tunnel open in another Mac session. A separately provisioned trust-root verifier must authenticate the capture manifest, known-host pin, and backing files before any result can be labeled real.
 
 ## 5. Proposed one-question limits (not approved)
 
-`reports/CWQ50_Q03_PILOT_CONFIG.template.json` records the smoke-test endpoint and SSH route but leaves the known-hosts pin, authentication-source reference, snapshot, quota/cost, semantic selection, and approval unknown. Proposed ceilings are deliberately small:
+`reports/CWQ50_Q03_PILOT_CONFIG.template.json` records the owner-reported endpoint, SSH route and PBS allocation, but leaves the known-hosts pin, authentication-source reference, snapshot, quota-evidence file/hash, semantic selection, and approval unknown. Proposed ceilings are deliberately small:
 
 | Limit | Proposed value |
 |---|---:|
@@ -100,7 +102,8 @@ The stored query/response and tunnel-binding hashes protect against accidental c
 | Concurrency | 1 |
 | SSH tunnel | One authenticated OpenSSH session; 10-second connect timeout; one connection attempt; no reconnect; bind local loopback only |
 | Model requests / tokens / model spend | 0 / 0 / `$0` |
-| Maximum endpoint spend | Proposed `$0` only with verified zero-cost quota evidence and zero cost/attempt; otherwise `UNKNOWN` and blocked |
+| PBS allocation budget | Existing 16-CPU × 120-hour job cap: 1,920 SU; request is restricted to this active job with no new/extended/requeued allocation |
+| Per-query monetary cost | `UNKNOWN` / not apportioned; no per-SPARQL price and no zero-cost claim |
 
 If four discovery calls or the execution caps are insufficient, stop with an incomplete pilot record; do not silently expand limits. The production transport writes and fsyncs a reservation before each attempt, then records the response/failure and stores bounded raw response bytes. Failed, timed-out, rejected, and retried attempts consume the cap and must reconcile with the ledger and trace. A model-assisted selector is outside this pilot and would require separate explicit approval and finite request, token, and spend ceilings.
 
@@ -166,14 +169,14 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=.:../.. \
   --run-dir "$RUN_DIR"
 ```
 
-`preflight` reports blockers and returns status 2 until required inputs are supplied; `init` creates a new hash-pinned local run directory and refuses to overwrite an existing one; `status` verifies its journal and artifacts. These commands do not connect to NSCC or any endpoint. **First executable live pilot command: unavailable.** The staged Python APIs cannot be safely activated from this checkout because trusted capture/selection/authorization verifiers and their trust roots are missing; no dispatch subcommand is exposed. The Mac smoke-test tunnel is not visible inside this task environment.
+`preflight` reports blockers and returns status 2 until required inputs are supplied; `init` creates a new hash-pinned local run directory and refuses to overwrite an existing one; `status` verifies its journal and artifacts. These commands do not connect to NSCC or any endpoint. The live discovery subcommand exists, but the first executable live command remains **unavailable** until trusted capture/authorization verifiers and their trust roots, complete endpoint/snapshot evidence, approved route and budget evidence are provisioned. The Mac smoke-test tunnel is not visible inside this task environment; the CLI opens its own managed tunnel only after all gates pass.
 
 Before a separate approval request can be submitted, the owner must provide or restore:
 
 1. Recheck PBS job `26423883.pbs101` and compute host `x1002c1s4b0n0` immediately before dispatch, plus the exact approved SSH login-host identity and dedicated/pinned `known_hosts` file path and hash. Confirm NSCC permits HTTP forwarding from that login node to the compute host. Recompute the policy after any job, host, port, local-forward, or host-key change.
 2. Snapshot ID/hash and independently verifiable snapshot provenance; document endpoint consistency behavior. If no immutable snapshot is available, explicitly approve and report the consistency limitation.
 3. The SSH authentication source (agent/key or interactive account authentication) as a secret-free reference. Store no password/private-key material in config, source, ledger, or capture; the tunneled Virtuoso request itself uses no HTTP bearer secret.
-4. Endpoint quota/pricing evidence, maximum cost per attempt, total spend ceiling, and the response-row/byte caps accepted by NSCC. `$0` is valid only with verified zero-cost quota evidence.
+4. Fresh hashed PBS/project allocation evidence and explicit approval to reuse only the existing 1,920 SU job allocation. The accounting adapter binds this job-level resource cap; it does not assign per-query SU cost or imply zero cost. Confirm whether NSCC imposes any separate monetary charge; if a new, extended, or requeued job is needed, obtain separate budget approval.
 5. A trusted capture verifier and semantic-selection reviewer/key; Q03's complete gold-free relation-discovery artifact, reviewed selection record, and pinned typed plan. The smoke-test triple is not semantic relation-selection evidence.
 6. Durable absolute ledger/capture paths, reviewed and installed trust-verifier implementations, and an operator-facing approval provider for the staged APIs. A discovery-only request is limited to four attempts. Any later paired execution must reuse one pinned plan for both arms and obtain separate approval for its own 6-attempt stage budget.
 7. An independently verifiable owner approval bound to Q03, current endpoint, route/tunnel-binding hash, run ID, policy SHA-256, discovery stage cap of 4, and the exact zero-model and spend limits.
@@ -191,13 +194,14 @@ Before a separate approval request can be submitted, the owner must provide or r
 | Total / retry ceiling | Maximum 10 physical attempts; 0 retries; failed attempts count |
 | Response / time limits | 100 rows, 1,000,000 bytes, 30 seconds/request including tunnel startup, 300 seconds total, concurrency 1 |
 | Model | 0 requests, 0 tokens, $0 model spend |
-| Endpoint spend | `UNKNOWN`; no approval request until finite spend cap or verified zero-cost quota evidence exists |
+| PBS allocation | Existing job only, up to 1,920 SU; no new, extended, or requeued PBS job |
+| Per-query monetary cost | `UNKNOWN`; no per-SPARQL tariff or zero-cost claim |
 | Stop rules | Any missing/mismatched pin, incomplete response, cap, redirect, SSH host-key failure, ledger/trace mismatch, unverified relation selection, or missing authorization stops the run |
 | Owner authorization | Separate approval bound to the final endpoint, tunnel hash, plan hash, run ID, policy hash, and total attempt/spend caps |
 
 This is a request specification, not authorization. Host, snapshot, quota, spend, semantic selection, evidence paths, policy hash, and owner approval remain unresolved.
 
-The smallest discovery approval is specified in [CWQ50_Q03_DISCOVERY_ONLY_APPROVAL_REQUEST.md](CWQ50_Q03_DISCOVERY_ONLY_APPROVAL_REQUEST.md): four discovery attempts, zero retries, and no plan execution. The live discovery CLI now exists, but dispatch remains blocked by dataset provenance, completeness, SSH host-key/authentication, NSCC forwarding policy, trusted verification, current allocation/cost evidence, and separate approval. The self-hosted job's reported 16 CPUs × 120 hours reserves up to 1,920 SU; this is a job allocation, not per-query billing. See [PBS-hosted readiness](CWQ50_Q03_PBS_JOB_HOSTED_READINESS.md) for the owner checks. Later paired execution requires its own approval; no network dispatch is authorized here.
+The smallest discovery approval is specified in [CWQ50_Q03_DISCOVERY_ONLY_APPROVAL_REQUEST.md](CWQ50_Q03_DISCOVERY_ONLY_APPROVAL_REQUEST.md): four discovery attempts, zero retries, and no plan execution. The live discovery CLI now exists, but dispatch remains blocked by dataset provenance, completeness, SSH host-key/authentication, NSCC forwarding policy, trusted verification, a saved/hash-pinned allocation evidence file, and separate approval. The reported 16 CPUs × 120 hours reserve up to 1,920 SU in the existing job; that is a job allocation, not per-query billing. See [PBS-hosted readiness](CWQ50_Q03_PBS_JOB_HOSTED_READINESS.md) for the owner checks. Later paired execution requires its own approval; no network dispatch is authorized here.
 
 Do not run a live command until those items are independently verified and separately approved. The current preflight template returns blockers, and no dispatch permit is present.
 

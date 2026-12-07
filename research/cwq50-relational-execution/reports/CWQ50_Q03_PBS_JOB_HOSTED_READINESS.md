@@ -53,17 +53,17 @@ The current config must ultimately distinguish either:
 
 ## NSCC allocation and cost boundary
 
-The owner-reported request is 16 CPUs for 120 hours. NSCC's ASPIRE 2A FAQ describes CPU-only usage as 1 SU per requested CPU-hour and says requested resources are reserved/prepaid while a job runs. On that basis, the job's maximum CPU reservation is **16 × 120 = 1,920 SU**. The owner-provided `myprojects` output independently showed a CPU-hour SU rate of 1, but its balance timestamp predates the current job and is not a current balance.
+The owner-provided `qstat` transcript reports 16 CPUs, 256 GB, 120 hours requested, and 05:06:43 used for job `26423883.pbs101`. The `myprojects` output as of 2026-12-07 20:07:40 +08:00 reports a CPU-hour rate of 1 SU, project grant 100,000 SU, `Used=7,947.764`, `Balance=90,132.236`, and `In Doubt=1,920.000`. The requested job allocation therefore has a maximum CPU reservation of **16 × 120 × 1 = 1,920 SU**, numerically matching the project `In Doubt` value. The report does not itself attribute that project-wide `In Doubt` amount to a particular job. A separate “Overall CPU usage” line reports 7,948.640 SU, **0.876 SU higher** than the summary `Used`; preserve that discrepancy and ask NSCC if it affects accounting.
 
-The proposed 300-second discovery window is at most **16 × 300 / 3,600 = 1.333 allocated CPU-hours/SU** if all 16 allocated CPUs are charged for that interval. That window is part of the existing job allocation, not four per-query charges. It does not terminate the 120-hour job or cap its full allocation exposure. Current project balance, `In Doubt` reservation, the personal project's applicable monetary rate/category, and any incremental monetary cost are **UNKNOWN**. Do not label this run zero-cost. NSCC's published SRAP pricing varies by RIE/institutional versus non-RIE category; the category for this personal project has not been established.
+The 1,920 SU is the whole existing job reservation, not a per-query tariff or a zero-cost claim. The pilot proposes to reuse that running job and submit no new PBS allocation. The 300-second client window corresponds to at most **16 × 300 / 3,600 = 1.333 allocated CPU-hours/SU** if all 16 CPUs are counted for that slice; this is only a conditional allocation-time comparison, not an incremental bill or a value that can be apportioned across four requests. No USD/SGD conversion or per-SPARQL charge is established. The exact PBS and quota transcript was supplied in chat but is not yet saved as an owner-controlled evidence file with a verified hash, so the template remains blocked.
 
-The runner's existing transport policy records USD spend per attempt; it does not yet have a PBS/SU accounting mode. Do not translate the 1.333 SU window into four per-query prices or pretend that `0` USD means zero cost. Before live readiness, either supply an applicable signed monetary budget for the existing job or add and review a PBS allocation-budget adapter that records a finite SU/wall-time cap. The current template remains blocked. A 300-second app timeout alone is not an allocation billing cap.
+The production transport now supports `pbs_job_allocation_su` accounting. It pins the PBS job allocation evidence and records the same SU ceiling and quota-evidence hash in each write-ahead ledger reservation and capture manifest; USD cost fields remain `null`/unknown, never zero. It does not submit or extend jobs, debit SU per query, or prove a financial charge. At dispatch it rechecks the exact job/host/CPU/memory/walltime and requires at least the 300-second policy window to remain. Owner approval must explicitly limit this run to the already allocated job and its existing 1,920 SU ceiling. If the service must be requeued, extended, or moved to a new job, stop and obtain a new resource approval.
 
 Sources: [ASPIRE 2A FAQ: compute-node access and SU accounting](https://help.nscc.sg/aspire2a/faqs/), [NSCC SRAP pricing](https://www.nscc.sg/srapolicy/). The owner's `qsub` output is the evidence for this job's 16 CPU / 120-hour request; the official FAQ supplies the general SU accounting rule.
 
 ## SSH route policy
 
-NSCC's FAQ documents SSH to a running compute node only through a login node, after exporting the relevant `PBS_JOBID`; that SSH session is tied to the job and ends with it. The previous Mac tunnel successfully reached the reported endpoint, but the published instructions reviewed here do **not** confirm that the login-node TCP `-L` forwarding route to compute-node port 8890 is permitted. Obtain confirmation from NSCC for that specific forwarding use before dispatch. Do not replace strict host-key checks or use an unverified `ssh-keyscan` result as a trust pin.
+NSCC's FAQ documents SSH to a running compute node only through a login node, after exporting the relevant `PBS_JOBID`; that SSH session is tied to the job and ends with it. The owner reports that the compute-node listener is `0.0.0.0:8890`, and the earlier Mac tunnel reached the endpoint. These observations do **not** establish NSCC permission for login-node TCP forwarding or exposure of that listener on the compute network. Obtain confirmation for the exact route and listener before dispatch. The compute-node ECDSA key was automatically accepted into `known_hosts` by SSH (trust-on-first-use); it is not an independently verified pin. Do not replace strict host-key checks or use an unverified `ssh-keyscan` result as a trust pin.
 
 NSCC announced on 25 June 2026 that SSH key authentication was disabled and password authentication is required. The implementation explicitly disables public-key authentication and prompts interactively.
 
@@ -80,7 +80,50 @@ qstat -f "$JOB_ID" | awk -F ' = ' '
 '
 ```
 
-Require `job_state = R`, one compute host `x1002c1s4b0n0`, 16 CPUs, 256 GB, and the expected walltime. Preserve this output with a UTC observation time in the owner record. Run `myprojects` to refresh the project SU `Balance` and `In Doubt`; the earlier balance is historical. Do not use the failed `myquota -p personal-anh010` result as a verified project quota.
+Require `job_state = R`, one compute host `x1002c1s4b0n0`, 16 CPUs, 256 GB, and `120:00:00` walltime. The owner transcript reports `resources_used.walltime = 05:06:43`; recheck immediately before any approved dispatch. The qstat output in the transcript has no captured observation timestamp/hash. The separate `myprojects` output is timestamped 2026-12-07 20:07:40 +08:00 and reports the figures above; save a fresh sanitized extract and hash it. Do not use the failed `myquota -p personal-anh010` result as project quota evidence.
+
+To create a private, sanitized owner evidence bundle (no SPARQL; the `myprojects` filter excludes the registration email), run on the NSCC login node:
+
+```sh
+umask 077
+JOB_ID=26423883.pbs101
+EVIDENCE_DIR="$HOME/q03-owner-evidence-$(date -u +%Y%m%dT%H%M%SZ)"
+mkdir -m 700 "$EVIDENCE_DIR"
+date -u +'%Y-%m-%dT%H:%M:%SZ' > "$EVIDENCE_DIR/observed_at_utc.txt"
+qstat -f "$JOB_ID" | awk -F ' = ' '
+/^Job Id:/ || /job_state =/ || /exec_host =/ || /Resource_List.select =/ || /Resource_List.walltime =/ || /resources_used.walltime =/ { print }
+' > "$EVIDENCE_DIR/qstat-route.txt"
+myprojects | awk '
+/^\| Past 30 days/ || /^\| Overall/ || /^Summary of Project personal-anh010 as of/ || /^\| SU[[:space:]]*\|/ || /^In doubt - SU/ || /^\| CPU Hour/ { print }
+' > "$EVIDENCE_DIR/project-resource-summary.txt"
+chmod 600 "$EVIDENCE_DIR"/*.txt
+sha256sum "$EVIDENCE_DIR"/*.txt
+printf 'Evidence directory: %s\n' "$EVIDENCE_DIR"
+```
+
+Review the sanitized contents and hashes locally. `myprojects` still reports project totals, not a per-SPARQL cost; preserve the `Used`/`Overall CPU usage` discrepancy rather than choosing one. The live runner must receive a reviewed evidence file and matching SHA-256 before dispatch.
+
+After independently pinning the login host key (do not trust the compute-node key that SSH auto-added), copy the two small text files to the Mac through the verified login host. Set `EVIDENCE_DIR` to the path printed by the NSCC command, and use the known-hosts file reviewed for the login host:
+
+```sh
+# Run on the Mac after the NSCC command has completed.
+KNOWN_HOSTS="$HOME/.ssh/known_hosts_nscc_q03"
+LOCAL_EVIDENCE_DIR="$HOME/q03-owner-evidence-$(date -u +%Y%m%dT%H%M%SZ)"
+printf 'Paste the exact EVIDENCE_DIR path printed by NSCC: '
+IFS= read -r EVIDENCE_DIR
+mkdir -m 700 "$LOCAL_EVIDENCE_DIR"
+scp -F /dev/null \
+  -o StrictHostKeyChecking=yes \
+  -o UserKnownHostsFile="$KNOWN_HOSTS" \
+  -o GlobalKnownHostsFile=/dev/null \
+  -o UpdateHostKeys=no \
+  "anh010@aspire2antu.nscc.sg:$EVIDENCE_DIR/qstat-route.txt" \
+  "anh010@aspire2antu.nscc.sg:$EVIDENCE_DIR/project-resource-summary.txt" \
+  "$LOCAL_EVIDENCE_DIR/"
+shasum -a 256 "$LOCAL_EVIDENCE_DIR"/*.txt
+```
+
+Use the local absolute path and matching hash of `project-resource-summary.txt` for `pbs_allocation_budget.evidence_ref` / `evidence_sha256` and `freebase.quota_evidence_ref`. Record the qstat file's local path/hash in the owner evidence package and `scheduler_observation.qstat_evidence_sha256`. These hashes provide integrity checks; the independent approval verifier must still review the source and bind the resource values to the run.
 
 ### 2. Confirm the job-to-host route through NSCC's documented login-node path
 
@@ -244,8 +287,8 @@ The live command opens its own strict pinned tunnel and prompts for SSH authenti
 3. An upstream snapshot reference/checksum, or explicit acceptance of the local-manifest/non-atomic limitation; verify the endpoint was loaded from that source.
 4. Evidence that the named graph is complete enough for candidate discovery; the one-row smoke test is insufficient.
 5. Dedicated login-host known-hosts pin/authentication source and NSCC confirmation that local TCP forwarding to the compute-node HTTP port is allowed.
-6. Current SU balance and the project's applicable cost category. The 120-hour service job reserves up to 1,920 SU; do not call the endpoint free or price four SPARQL calls separately. Approve a finite resource/cost envelope consistent with the existing job.
-7. Resolve the runner accounting mismatch: the current live transport requires numeric USD per-attempt/total spend caps and does not represent PBS SU allocation. Do not fill those fields by dividing job SU across SPARQL requests. Add an approved PBS budget adapter or provide an applicable signed financial cap before dispatch.
+6. Save and hash current `qstat`/`myprojects` evidence; obtain explicit owner approval to use only the already running 16-CPU/120-hour job (maximum 1,920 SU allocation), with no requeue, extension, or replacement job. The 300-second request window is not a per-query cost. Keep the 0.876 SU usage discrepancy visible.
+7. The runner now has a PBS/SU accounting mode. It stores the job-level cap and quota evidence hash in the policy, durable request ledger, and response manifest; USD fields remain unknown. This is an accounting bound, not a zero-cost assertion or a per-query SU debit. Obtain NSCC clarification if any monetary charge applies outside the SU allocation.
 8. Owner-controlled durable ledger/capture directories with reviewed permissions and retention.
 9. Independently trusted verifier provider and trust-root fingerprint. The adapter must validate the signed approval bundle against the exact run/config/policy/endpoint/previous-checkpoint/4-attempt scope and verify the captured evidence; JSON booleans or hashes alone are not authorization.
 10. An owner-selected approval reference, final policy hash, final run ID, and separate explicit approval for exactly Q03 discovery. It must not authorize semantic selection or relational execution.

@@ -28,7 +28,7 @@ from typing import Any, Callable, Mapping, Protocol
 from urllib.parse import urlsplit
 
 from evaluation.ssh_tunnel import OpenSshTunnelSession, SshTunnelBinding, SshTunnelError
-from evaluation.nscc_pbs import PbsJobEvidence, runtime_binding_sha256
+from evaluation.nscc_pbs import NsccPbsEvidenceError, PbsAllocationBudget, PbsJobEvidence, runtime_binding_sha256
 from relational.sparql_adapter import SparqlDispatchDenied
 
 
@@ -45,8 +45,8 @@ class SparqlTransportPolicy:
     max_retries_per_query: int
     request_timeout_seconds: float
     max_total_wall_seconds: float
-    max_total_spend_usd: float
-    max_cost_per_attempt_usd: float
+    max_total_spend_usd: float | None
+    max_cost_per_attempt_usd: float | None
     attempt_caps_by_method: tuple[tuple[str, int], ...] = ()
     max_query_bytes: int = 262_144
     max_response_bytes: int = 10_000_000
@@ -69,6 +69,8 @@ class SparqlTransportPolicy:
     scheduler_compute_host: str | None = None
     dataset_manifest_sha256: str | None = None
     named_graph_iri: str | None = None
+    budget_accounting_mode: str = "usd_per_attempt"
+    pbs_allocation_budget: PbsAllocationBudget | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.endpoint, str) or not self.endpoint:
@@ -155,15 +157,33 @@ class SparqlTransportPolicy:
             value = getattr(self, name)
             if not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(value) or value <= 0:
                 raise ValueError(f"{name} must be finite and positive; UNKNOWN is not executable")
-        for name in ("max_total_spend_usd", "max_cost_per_attempt_usd"):
-            value = getattr(self, name)
-            if not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(value) or value < 0:
-                raise ValueError(f"{name} must be a finite non-negative spend limit")
-        if self.max_total_spend_usd == 0:
-            if self.max_cost_per_attempt_usd != 0 or not self._known_reference(self.quota_evidence_ref):
-                raise ValueError("zero-cost dispatch requires zero per-attempt cost and verified quota evidence")
-        elif self.max_cost_per_attempt_usd <= 0 or self.max_cost_per_attempt_usd > self.max_total_spend_usd:
-            raise ValueError("spend cap must cover at least one positive maximum-cost attempt")
+        if self.budget_accounting_mode == "usd_per_attempt":
+            if self.pbs_allocation_budget is not None:
+                raise ValueError("USD accounting cannot also claim a PBS allocation budget")
+            for name in ("max_total_spend_usd", "max_cost_per_attempt_usd"):
+                value = getattr(self, name)
+                if not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(value) or value < 0:
+                    raise ValueError(f"{name} must be a finite non-negative spend limit")
+            if self.max_total_spend_usd == 0:
+                if self.max_cost_per_attempt_usd != 0 or not self._known_reference(self.quota_evidence_ref):
+                    raise ValueError("zero-cost dispatch requires zero per-attempt cost and verified quota evidence")
+            elif self.max_cost_per_attempt_usd <= 0 or self.max_cost_per_attempt_usd > self.max_total_spend_usd:
+                raise ValueError("spend cap must cover at least one positive maximum-cost attempt")
+        elif self.budget_accounting_mode == "pbs_job_allocation_su":
+            budget = self.pbs_allocation_budget
+            if not isinstance(budget, PbsAllocationBudget):
+                raise ValueError("PBS/SU accounting requires validated job-allocation evidence")
+            if self.max_total_spend_usd is not None or self.max_cost_per_attempt_usd is not None:
+                raise ValueError("PBS/SU accounting must leave USD per-attempt cost unknown, not zero")
+            if (
+                budget.job_id != self.scheduler_job_id
+                or budget.evidence_ref != self.quota_evidence_ref
+                or budget.allocated_cpus < 1
+                or budget.requested_walltime_seconds < self.max_total_wall_seconds
+            ):
+                raise ValueError("PBS/SU allocation evidence does not cover the pinned job and discovery window")
+        else:
+            raise ValueError("budget_accounting_mode must be usd_per_attempt or pbs_job_allocation_su")
         if type(self.live_dispatch_enabled) is not bool:
             raise ValueError("live_dispatch_enabled must be a boolean")
         if self.live_dispatch_enabled:
@@ -624,13 +644,42 @@ class JsonlAttemptLedger:
             raise SparqlDispatchDenied("ATTEMPT_LEDGER_RETRY_CAP_MISSING")
         if attempt_no != len(logical_attempts) + 1 or attempt_no > retries_cap + 1:
             raise SparqlDispatchDenied("QUERY_RETRY_CAP")
-        spend_cap = record.get("max_total_spend_usd")
-        reserved_cost = record.get("reserved_cost_usd")
-        if not isinstance(spend_cap, (int, float)) or not isinstance(reserved_cost, (int, float)):
-            raise SparqlDispatchDenied("ATTEMPT_LEDGER_SPEND_CAP_MISSING")
-        spend_used = sum(float(event.get("reserved_cost_usd", 0.0)) for event in matching)
-        if spend_used + float(reserved_cost) > float(spend_cap) + 1e-12:
-            raise SparqlDispatchDenied("TOTAL_SPEND_CAP")
+        accounting_mode = record.get("budget_accounting_mode", "usd_per_attempt")
+        if accounting_mode == "usd_per_attempt":
+            spend_cap = record.get("max_total_spend_usd")
+            reserved_cost = record.get("reserved_cost_usd")
+            if not isinstance(spend_cap, (int, float)) or not isinstance(reserved_cost, (int, float)):
+                raise SparqlDispatchDenied("ATTEMPT_LEDGER_SPEND_CAP_MISSING")
+            spend_used = sum(float(event.get("reserved_cost_usd", 0.0)) for event in matching)
+            if spend_used + float(reserved_cost) > float(spend_cap) + 1e-12:
+                raise SparqlDispatchDenied("TOTAL_SPEND_CAP")
+        elif accounting_mode == "pbs_job_allocation_su":
+            allocation_cap = record.get("pbs_job_allocation_cap_su")
+            quota_ref = record.get("pbs_quota_evidence_ref")
+            quota_sha256 = record.get("pbs_quota_evidence_sha256")
+            if (
+                not isinstance(allocation_cap, (int, float))
+                or isinstance(allocation_cap, bool)
+                or not math.isfinite(float(allocation_cap))
+                or allocation_cap <= 0
+                or not isinstance(quota_ref, str)
+                or not quota_ref.strip()
+                or quota_ref.strip().casefold() in {"unknown", "missing", "none", "null"}
+                or not isinstance(quota_sha256, str)
+                or not re.fullmatch(r"[0-9a-f]{64}", quota_sha256)
+                or record.get("reserved_cost_usd") is not None
+                or record.get("max_total_spend_usd") is not None
+                or any(
+                    event.get("budget_accounting_mode") != accounting_mode
+                    or event.get("pbs_job_allocation_cap_su") != allocation_cap
+                    or event.get("pbs_quota_evidence_ref") != quota_ref
+                    or event.get("pbs_quota_evidence_sha256") != quota_sha256
+                    for event in matching
+                )
+            ):
+                raise SparqlDispatchDenied("PBS_ALLOCATION_LEDGER_BUDGET_MISMATCH")
+        else:
+            raise SparqlDispatchDenied("ATTEMPT_LEDGER_BUDGET_MODE_INVALID")
         wall_cap = record.get("max_total_wall_seconds")
         if not isinstance(wall_cap, (int, float)) or wall_cap <= 0:
             raise SparqlDispatchDenied("ATTEMPT_LEDGER_WALL_CAP_MISSING")
@@ -777,6 +826,8 @@ class ProductionSparqlHttpClient:
         transport_security_mode: str = "https_tls",
         ssh_tunnel_binding: SshTunnelBinding | None = None,
         ssh_tunnel_session: OpenSshTunnelSession | None = None,
+        pbs_allocation_budget: PbsAllocationBudget | None = None,
+        pbs_minimum_remaining_seconds: int = 0,
     ) -> None:
         parts = urlsplit(endpoint)
         try:
@@ -822,6 +873,16 @@ class ProductionSparqlHttpClient:
         self.transport_security_mode = transport_security_mode
         self.ssh_tunnel_binding = ssh_tunnel_binding
         self.ssh_tunnel_session = ssh_tunnel_session
+        if pbs_allocation_budget is not None and not isinstance(pbs_allocation_budget, PbsAllocationBudget):
+            raise ValueError("PBS allocation budget must be validated evidence")
+        if type(pbs_minimum_remaining_seconds) is not int or pbs_minimum_remaining_seconds < 0:
+            raise ValueError("PBS minimum remaining walltime must be a non-negative integer")
+        if pbs_allocation_budget is not None and (
+            ssh_tunnel_binding is None or pbs_allocation_budget.job_id != ssh_tunnel_binding.pbs_job_id
+        ):
+            raise ValueError("PBS allocation budget must bind the SSH tunnel job ID")
+        self.pbs_allocation_budget = pbs_allocation_budget
+        self.pbs_minimum_remaining_seconds = pbs_minimum_remaining_seconds
         self.trusted_tls_transport = connection_factory is None and transport_security_mode == "https_tls"
         self.trusted_channel_transport = connection_factory is None and (
             transport_security_mode == "https_tls"
@@ -916,6 +977,19 @@ class ProductionSparqlHttpClient:
                         self.last_pbs_evidence = self.ssh_tunnel_session.check_bound_pbs_job(
                             expected_job_id=self.ssh_tunnel_binding.pbs_job_id,
                             expected_compute_host=self.ssh_tunnel_binding.remote_host,
+                            expected_cpus=(
+                                self.pbs_allocation_budget.allocated_cpus
+                                if self.pbs_allocation_budget is not None else None
+                            ),
+                            expected_memory_bytes=(
+                                self.pbs_allocation_budget.allocated_memory_bytes
+                                if self.pbs_allocation_budget is not None else None
+                            ),
+                            expected_walltime_seconds=(
+                                self.pbs_allocation_budget.requested_walltime_seconds
+                                if self.pbs_allocation_budget is not None else None
+                            ),
+                            minimum_remaining_seconds=self.pbs_minimum_remaining_seconds,
                             timeout_seconds=max(1.0, min(15.0, deadline - time.monotonic())),
                         )
                     except SshTunnelError as exc:
@@ -1052,9 +1126,11 @@ class SharedSparqlBudget:
                 raise SparqlDispatchDenied("TOTAL_PHYSICAL_ATTEMPT_CAP")
             if case_count >= self.policy.attempt_cap(method):
                 raise SparqlDispatchDenied("QUESTION_METHOD_ATTEMPT_CAP")
-            next_spend = self.reserved_spend_usd + self.policy.max_cost_per_attempt_usd
-            if next_spend > self.policy.max_total_spend_usd + 1e-12:
-                raise SparqlDispatchDenied("TOTAL_SPEND_CAP")
+            next_spend = self.reserved_spend_usd
+            if self.policy.budget_accounting_mode == "usd_per_attempt":
+                next_spend += float(self.policy.max_cost_per_attempt_usd)
+                if next_spend > float(self.policy.max_total_spend_usd) + 1e-12:
+                    raise SparqlDispatchDenied("TOTAL_SPEND_CAP")
             self.reserved_attempts += 1
             self.attempts_by_case[case_key] = case_count + 1
             self.reserved_spend_usd = next_spend
@@ -1088,15 +1164,21 @@ class SharedSparqlBudget:
                 method = event.get("method")
                 cost = event.get("reserved_cost_usd")
                 timestamp = event.get("reserved_at_utc")
-                if (
-                    not isinstance(method, str)
-                    or method not in dict(self.policy.attempt_caps_by_method)
-                    or not isinstance(cost, (int, float))
-                    or isinstance(cost, bool)
-                    or not math.isfinite(float(cost))
-                    or float(cost) < 0
-                    or not isinstance(timestamp, str)
-                ):
+                common_invalid = not isinstance(method, str) or method not in dict(self.policy.attempt_caps_by_method) or not isinstance(timestamp, str)
+                if self.policy.budget_accounting_mode == "usd_per_attempt":
+                    cost_invalid = (
+                        not isinstance(cost, (int, float)) or isinstance(cost, bool)
+                        or not math.isfinite(float(cost)) or float(cost) < 0
+                    )
+                else:
+                    cost_invalid = (
+                        cost is not None
+                        or event.get("budget_accounting_mode") != "pbs_job_allocation_su"
+                        or event.get("pbs_job_allocation_cap_su") != self.policy.pbs_allocation_budget.allocation_cap_su
+                        or event.get("pbs_quota_evidence_ref") != self.policy.pbs_allocation_budget.evidence_ref
+                        or event.get("pbs_quota_evidence_sha256") != self.policy.pbs_allocation_budget.evidence_sha256
+                    )
+                if common_invalid or cost_invalid:
                     raise SparqlDispatchDenied("ATTEMPT_LEDGER_RESERVATION_INVALID")
                 try:
                     parsed = datetime.fromisoformat(timestamp)
@@ -1105,10 +1187,15 @@ class SharedSparqlBudget:
                 if parsed.tzinfo is None:
                     raise SparqlDispatchDenied("ATTEMPT_LEDGER_TIMESTAMP_INVALID")
                 timestamps.append(parsed.astimezone(timezone.utc))
-                spend += float(cost)
+                if self.policy.budget_accounting_mode == "usd_per_attempt":
+                    spend += float(cost)
                 case_key = f"{question_id}:{method}"
                 attempts_by_case[case_key] = attempts_by_case.get(case_key, 0) + 1
-            if len(reservations) > self.policy.max_total_attempts or spend > self.policy.max_total_spend_usd + 1e-12:
+            spend_cap = self.policy.max_total_spend_usd
+            if len(reservations) > self.policy.max_total_attempts or (
+                self.policy.budget_accounting_mode == "usd_per_attempt"
+                and spend_cap is not None and spend > spend_cap + 1e-12
+            ):
                 raise SparqlDispatchDenied("ATTEMPT_LEDGER_EXCEEDS_POLICY_CAP")
             if any(count > self.policy.attempt_cap(key.rsplit(":", 1)[-1]) for key, count in attempts_by_case.items()):
                 raise SparqlDispatchDenied("ATTEMPT_LEDGER_EXCEEDS_METHOD_CAP")
@@ -1184,6 +1271,11 @@ class GatedSparqlTransport:
                 raise GatedTransportError("non-test clients must use ProductionSparqlHttpClient")
             if not policy.live_dispatch_enabled:
                 raise GatedTransportError("production dispatch is disabled by policy")
+            if policy.pbs_allocation_budget is not None:
+                try:
+                    policy.pbs_allocation_budget.verify_evidence_file()
+                except NsccPbsEvidenceError as exc:
+                    raise GatedTransportError(str(exc)) from exc
             if method not in dict(policy.attempt_caps_by_method):
                 raise GatedTransportError("production method has no explicit per-phase attempt cap")
             q03_phase_caps = dict(policy.attempt_caps_by_method)
@@ -1208,6 +1300,11 @@ class GatedSparqlTransport:
                 or client.credential_source_ref != policy.credential_source_ref
                 or client.transport_security_mode != policy.transport_security_mode
                 or client.ssh_tunnel_binding != policy.ssh_tunnel_binding
+                or client.pbs_allocation_budget != policy.pbs_allocation_budget
+                or (
+                    policy.budget_accounting_mode == "pbs_job_allocation_su"
+                    and client.pbs_minimum_remaining_seconds != int(policy.max_total_wall_seconds)
+                )
             ):
                 raise GatedTransportError("production client endpoint, transport, hostname, or credential source mismatch")
             if not isinstance(dispatch_approval, LiveDispatchApproval):
@@ -1340,6 +1437,11 @@ class GatedSparqlTransport:
             "max_total_wall_seconds": self.policy.max_total_wall_seconds,
             "max_total_spend_usd": self.policy.max_total_spend_usd,
             "max_cost_per_attempt_usd": self.policy.max_cost_per_attempt_usd,
+            "budget_accounting_mode": self.policy.budget_accounting_mode,
+            "pbs_allocation_budget": (
+                self.policy.pbs_allocation_budget.to_dict()
+                if self.policy.pbs_allocation_budget is not None else None
+            ),
             "approval_reference": self.policy.approval_reference,
             "attempts": [dict(attempt) for attempt in self.attempts],
         }
@@ -1390,7 +1492,7 @@ class GatedSparqlTransport:
         started: float,
         outcome: str,
         dispatched: bool,
-        cost_usd: float,
+        cost_usd: float | None,
         status_code: int | None = None,
         response: SparqlHttpResponse | None = None,
         failure_code: str | None = None,
@@ -1429,7 +1531,20 @@ class GatedSparqlTransport:
                 "response_capture_ref": capture_ref,
                 "response_rows": response_rows,
                 "response_body_truncated": response.body_truncated if response is not None else None,
-                "cost_usd": cost_usd,
+                "cost_usd": cost_usd if self.policy.budget_accounting_mode == "usd_per_attempt" else None,
+                "budget_accounting_mode": self.policy.budget_accounting_mode,
+                "pbs_job_allocation_cap_su": (
+                    self.policy.pbs_allocation_budget.allocation_cap_su
+                    if self.policy.pbs_allocation_budget is not None else None
+                ),
+                "pbs_quota_evidence_ref": (
+                    self.policy.pbs_allocation_budget.evidence_ref
+                    if self.policy.pbs_allocation_budget is not None else None
+                ),
+                "pbs_quota_evidence_sha256": (
+                    self.policy.pbs_allocation_budget.evidence_sha256
+                    if self.policy.pbs_allocation_budget is not None else None
+                ),
                 "latency_ms": max(0.0, (self.budget.clock() - started) * 1000),
                 "http_status": status_code,
                 "redirect_count": response.redirect_count if response is not None else 0,
@@ -1644,6 +1759,19 @@ class GatedSparqlTransport:
                 "request_sha256": query_hash,
                 "query_bytes": len(encoded),
                 "reserved_cost_usd": self.policy.max_cost_per_attempt_usd,
+                "budget_accounting_mode": self.policy.budget_accounting_mode,
+                "pbs_job_allocation_cap_su": (
+                    self.policy.pbs_allocation_budget.allocation_cap_su
+                    if self.policy.pbs_allocation_budget is not None else None
+                ),
+                "pbs_quota_evidence_ref": (
+                    self.policy.pbs_allocation_budget.evidence_ref
+                    if self.policy.pbs_allocation_budget is not None else None
+                ),
+                "pbs_quota_evidence_sha256": (
+                    self.policy.pbs_allocation_budget.evidence_sha256
+                    if self.policy.pbs_allocation_budget is not None else None
+                ),
                 "policy_sha256": self.policy.policy_sha256,
                 "phase_name": self.phase_name,
                 "phase_scope_sha256": self.phase_scope_sha256,

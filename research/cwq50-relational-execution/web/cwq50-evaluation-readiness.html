@@ -34,8 +34,8 @@
       <p class="eyebrow">Frozen CWQ train development cohort · 50 questions</p>
       <h1>Evaluation readiness</h1>
       <p class="blocked">CWQ50_BLOCKED</p>
-      <p>The ordered cohort inputs are recovered. An exact-ID scorer and mock-only paired runner pass synthetic harness checks. Typed comparisons now make 17 additional question shapes expressible, and relation-discovery evidence can be captured and replayed offline. Actual grounded CWQ plans, eligible baseline runs, and enforceable live request budgets are still missing.</p>
-      <p>No live model, Freebase, or SPARQL requests have been made.</p>
+      <p>The ordered cohort inputs are recovered. An exact-ID scorer and mock-only paired runner pass synthetic harness checks. Typed comparisons now make 17 additional question shapes expressible. A bounded Q03 discovery CLI and PBS/SU allocation accounting are implemented, but actual grounded CWQ plans, eligible baseline runs, dataset provenance, and trusted live authorization are still missing.</p>
+      <p>One separately approved read-only smoke query confirmed connectivity. No Q03 discovery, model request, or benchmark run has been made.</p>
     </header>
 
     <main>
@@ -68,8 +68,8 @@
         <div class="grid">
           <article class="status-card">
             <p class="label">Discovery evidence interface</p>
-            <p class="status ready">Implemented · mock fixtures only</p>
-            <p>Artifacts retain exact query text, normalized response bytes, hashes, direction, completeness, candidate IDs, snapshot identity, and selection evidence.</p>
+            <p class="status ready">Interface and gated CLI implemented · mock tests only</p>
+            <p>Artifacts retain exact query text, normalized response bytes, hashes, direction, completeness, candidate IDs, snapshot identity, and selection evidence. No real Q03 candidates exist.</p>
             <p>All 50 real questions remain ungrounded; hashes do not authenticate a live endpoint.</p>
           </article>
           <article class="status-card">
@@ -117,8 +117,8 @@
           <li><span class="status ready">Validated:</span> exact manifest fingerprint, gold-free 50-row input, exact-ID scoring rules, and synthetic producer-to-harness artifacts including a forced retry.</li>
           <li><span class="status ready">Offline architecture:</span> comparison filters preserve typed row provenance; the same mock-grounded plan runs in both relational arms; candidate evidence is hash-checked and replayable.</li>
           <li><span class="status missing">Missing:</span> semantic plan provider and actual frozen-cohort plans; eligible CoR/TGAR outputs; actual paired records, traces, and request ledgers.</li>
-          <li><span class="status unknown">UNKNOWN:</span> NSCC runtime, Freebase endpoint/snapshot and cost. Proposed live attempt/timeout ceilings are not enforced by a live transport.</li>
-          <li><strong>Current external request allowance: 0.</strong> Any future live run requires separate explicit approval with enforceable numerical ceilings.</li>
+          <li><span class="status unknown">BLOCKED:</span> dataset/snapshot provenance, endpoint completeness, independently pinned host keys, NSCC forwarding permission, trusted verifier roots, saved PBS allocation evidence, and run-bound authorization.</li>
+          <li><strong>Current external request allowance: 0.</strong> The separately approved smoke test is complete. The proposed Q03 limits are enforced by the gated transport, including the existing 1,920 SU job cap; a separate discovery approval is still required.</li>
         </ul>
       </section>
 
@@ -127,6 +127,8 @@
         <ul>
           <li><a href="../reports/CWQ50_EVALUATION_READINESS.md">Readiness evidence and blockers</a></li>
           <li><a href="../reports/CWQ50_GROUNDING_PILOT_READINESS.md">Relation-grounding pilot readiness and limits</a></li>
+          <li><a href="../reports/CWQ50_Q03_PBS_JOB_HOSTED_READINESS.md">PBS-hosted Q03 readiness and owner checks</a></li>
+          <li><a href="../reports/CWQ50_Q03_DISCOVERY_ONLY_APPROVAL_REQUEST.md">Q03 discovery-only approval draft</a></li>
           <li><a href="../reports/NSCC_CWQ50_EXECUTION_RUNBOOK.md">NSCC execution runbook</a></li>
           <li><a href="../reports/CWQ50_LIVE_RUN_APPROVAL_REQUEST.md">Live-run approval request draft</a></li>
           <li><a href="../reports/FROZEN_CWQ50_HARNESS.md">Offline paired harness contract</a></li>

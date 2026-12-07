@@ -12,6 +12,8 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 import hashlib
 import json
+import math
+from pathlib import Path
 import re
 from typing import Any, Mapping
 
@@ -24,6 +26,93 @@ FREEBASE_GRAPH_IRI = "http://freebase.com"
 
 class NsccPbsEvidenceError(ValueError):
     """PBS or dataset evidence is absent, malformed, or inconsistent."""
+
+
+@dataclass(frozen=True, slots=True)
+class PbsAllocationBudget:
+    """Job-level SU reservation evidence; it assigns no price to SPARQL calls."""
+
+    project: str
+    job_id: str
+    allocated_cpus: int
+    allocated_memory_bytes: int
+    requested_walltime_seconds: int
+    su_rate_per_cpu_hour: float
+    grant_su: float
+    used_su: float
+    balance_su: float
+    in_doubt_su: float
+    observed_at: str
+    evidence_ref: str
+    evidence_sha256: str
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.project, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", self.project):
+            raise NsccPbsEvidenceError("PBS_BUDGET_PROJECT_INVALID")
+        if not isinstance(self.job_id, str) or not PBS_JOB_ID_RE.fullmatch(self.job_id):
+            raise NsccPbsEvidenceError("PBS_BUDGET_JOB_ID_INVALID")
+        for name in ("allocated_cpus", "allocated_memory_bytes", "requested_walltime_seconds"):
+            value = getattr(self, name)
+            if type(value) is not int or value <= 0:
+                raise NsccPbsEvidenceError("PBS_BUDGET_ALLOCATION_RESOURCE_INVALID")
+        for name in ("su_rate_per_cpu_hour", "grant_su", "used_su", "balance_su", "in_doubt_su"):
+            value = getattr(self, name)
+            if not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(value) or value < 0:
+                raise NsccPbsEvidenceError("PBS_BUDGET_AMOUNT_INVALID")
+        if self.su_rate_per_cpu_hour <= 0 or self.grant_su <= 0:
+            raise NsccPbsEvidenceError("PBS_BUDGET_RATE_OR_GRANT_INVALID")
+        if self.in_doubt_su > self.grant_su or self.used_su > self.grant_su:
+            raise NsccPbsEvidenceError("PBS_BUDGET_EXCEEDS_GRANT")
+        if not math.isclose(self.grant_su - self.used_su - self.in_doubt_su, self.balance_su, abs_tol=0.01):
+            raise NsccPbsEvidenceError("PBS_BUDGET_BALANCE_ARITHMETIC_MISMATCH")
+        if self.in_doubt_su + 0.001 < self.allocation_cap_su:
+            raise NsccPbsEvidenceError("PBS_BUDGET_IN_DOUBT_BELOW_JOB_RESERVATION")
+        if not isinstance(self.observed_at, str):
+            raise NsccPbsEvidenceError("PBS_BUDGET_OBSERVATION_TIME_INVALID")
+        try:
+            observed = datetime.fromisoformat(self.observed_at.replace("Z", "+00:00"))
+        except (TypeError, ValueError) as exc:
+            raise NsccPbsEvidenceError("PBS_BUDGET_OBSERVATION_TIME_INVALID") from exc
+        if observed.tzinfo is None:
+            raise NsccPbsEvidenceError("PBS_BUDGET_OBSERVATION_TIME_INVALID")
+        if not isinstance(self.evidence_ref, str) or not self.evidence_ref.strip():
+            raise NsccPbsEvidenceError("PBS_BUDGET_EVIDENCE_REFERENCE_MISSING")
+        if not isinstance(self.evidence_sha256, str) or not SHA256_RE.fullmatch(self.evidence_sha256):
+            raise NsccPbsEvidenceError("PBS_BUDGET_EVIDENCE_SHA256_INVALID")
+
+    @property
+    def allocation_cap_su(self) -> float:
+        return self.allocated_cpus * self.requested_walltime_seconds / 3600 * self.su_rate_per_cpu_hour
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+    def verify_evidence_file(self) -> None:
+        """Verify the saved owner allocation evidence before preflight or live use."""
+        path = Path(self.evidence_ref)
+        if not path.is_absolute() or not path.is_file():
+            raise NsccPbsEvidenceError("PBS_BUDGET_EVIDENCE_FILE_MISSING")
+        try:
+            actual_sha256 = hashlib.sha256(path.read_bytes()).hexdigest()
+        except OSError as exc:
+            raise NsccPbsEvidenceError("PBS_BUDGET_EVIDENCE_FILE_UNREADABLE") from exc
+        if actual_sha256 != self.evidence_sha256:
+            raise NsccPbsEvidenceError("PBS_BUDGET_EVIDENCE_FILE_HASH_MISMATCH")
+
+    @classmethod
+    def from_dict(cls, raw: object) -> "PbsAllocationBudget":
+        fields = {
+            "project", "job_id", "allocated_cpus", "allocated_memory_bytes", "requested_walltime_seconds",
+            "su_rate_per_cpu_hour", "grant_su", "used_su", "balance_su", "in_doubt_su", "observed_at",
+            "evidence_ref", "evidence_sha256",
+        }
+        if not isinstance(raw, Mapping) or set(raw) != fields:
+            raise NsccPbsEvidenceError("PBS_BUDGET_SCHEMA_MISMATCH")
+        try:
+            budget = cls(**dict(raw))
+        except TypeError as exc:
+            raise NsccPbsEvidenceError("PBS_BUDGET_SCHEMA_MISMATCH") from exc
+        return budget
 
 
 def _canonical_sha256(value: object) -> str:
@@ -39,6 +128,18 @@ def _memory_bytes(value: str) -> int:
     unit = match.group(2).casefold()
     powers = {"b": 0, "kb": 1, "kib": 1, "mb": 2, "mib": 2, "gb": 3, "gib": 3, "tb": 4, "tib": 4}
     return int(number * (1024 ** powers[unit]))
+
+
+def _walltime_seconds(value: str | None) -> int | None:
+    if not isinstance(value, str):
+        return None
+    match = re.fullmatch(r"(?:(\d+)-)?(\d+):(\d{2}):(\d{2})", value.strip())
+    if match is None:
+        return None
+    days, hours, minutes, seconds = (int(part or 0) for part in match.groups())
+    if minutes > 59 or seconds > 59:
+        return None
+    return days * 86400 + hours * 3600 + minutes * 60 + seconds
 
 
 def _parse_qstat_attributes(output: str) -> tuple[str | None, dict[str, str]]:
@@ -99,6 +200,14 @@ class PbsJobEvidence:
     def evidence_sha256(self) -> str:
         return _canonical_sha256(asdict(self))
 
+    @property
+    def remaining_walltime_seconds(self) -> int | None:
+        requested = _walltime_seconds(self.requested_walltime)
+        used = _walltime_seconds(self.used_walltime)
+        if requested is None or used is None or used > requested:
+            return None
+        return requested - used
+
     def require_active_route(
         self,
         *,
@@ -106,6 +215,10 @@ class PbsJobEvidence:
         compute_host: str,
         minimum_cpus: int = 1,
         minimum_memory_bytes: int = 1,
+        expected_cpus: int | None = None,
+        expected_memory_bytes: int | None = None,
+        expected_walltime_seconds: int | None = None,
+        minimum_remaining_seconds: int = 0,
     ) -> None:
         if (
             self.job_id != job_id
@@ -113,6 +226,16 @@ class PbsJobEvidence:
             or self.compute_host != compute_host
             or self.allocated_cpus < minimum_cpus
             or self.allocated_memory_bytes < minimum_memory_bytes
+            or (expected_cpus is not None and self.allocated_cpus != expected_cpus)
+            or (expected_memory_bytes is not None and self.allocated_memory_bytes != expected_memory_bytes)
+            or (
+                expected_walltime_seconds is not None
+                and _walltime_seconds(self.requested_walltime) != expected_walltime_seconds
+            )
+            or (minimum_remaining_seconds > 0 and (
+                self.remaining_walltime_seconds is None
+                or self.remaining_walltime_seconds < minimum_remaining_seconds
+            ))
         ):
             raise NsccPbsEvidenceError("PBS_JOB_NOT_RUNNING_ON_PINNED_ROUTE")
 

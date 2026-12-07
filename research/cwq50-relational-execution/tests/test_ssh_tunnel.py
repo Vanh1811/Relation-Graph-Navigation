@@ -164,6 +164,7 @@ class SshTunnelTests(unittest.TestCase):
     exec_host = x1002c1s4b0n0/0*16
     Resource_List.select = 1:ncpus=16:mem=256gb
     Resource_List.walltime = 120:00:00
+    resources_used.walltime = 00:03:11
 """
 
             def fake_run(argv, **kwargs):
@@ -180,6 +181,10 @@ class SshTunnelTests(unittest.TestCase):
             evidence = session.check_bound_pbs_job(
                 expected_job_id="26423883.pbs101",
                 expected_compute_host="x1002c1s4b0n0",
+                expected_cpus=16,
+                expected_memory_bytes=256 * 1024**3,
+                expected_walltime_seconds=120 * 3600,
+                minimum_remaining_seconds=300,
             )
             self.assertEqual(evidence.state, "R")
             self.assertEqual(evidence.compute_host, "x1002c1s4b0n0")
@@ -187,6 +192,40 @@ class SshTunnelTests(unittest.TestCase):
             self.assertEqual(qstat_call[0][-3:], ["qstat", "-f", "26423883.pbs101"])
             self.assertIs(qstat_call[1]["stdin"], subprocess.DEVNULL)
             self.assertEqual(qstat_call[1]["timeout"], 15.0)
+
+    def test_qstat_allocation_mismatch_is_rejected_before_transport(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            known_hosts = Path(temp_dir) / "known_hosts"
+            known_hosts.write_text("fixture host key\n")
+            binding = _binding(known_hosts)
+            process = _FakeProcess()
+            qstat = b"""Job Id: 26423883.pbs101
+    job_state = R
+    exec_host = x1002c1s4b0n0/0*16
+    Resource_List.select = 1:ncpus=8:mem=256gb
+    Resource_List.walltime = 120:00:00
+    resources_used.walltime = 00:03:11
+"""
+
+            def fake_run(argv, **kwargs):
+                if "qstat" in argv:
+                    return SimpleNamespace(returncode=0, stdout=qstat, stderr=b"")
+                return SimpleNamespace(returncode=0, stdout=b"", stderr=b"")
+
+            session = OpenSshTunnelSession(binding, run_factory=fake_run)
+            session._proc = process
+            session._control_path = str(Path(temp_dir) / "control")
+            session._known_hosts_copy = str(known_hosts)
+            session._started = True
+            with self.assertRaisesRegex(SshTunnelError, "PBS_JOB_NOT_RUNNING"):
+                session.check_bound_pbs_job(
+                    expected_job_id="26423883.pbs101",
+                    expected_compute_host="x1002c1s4b0n0",
+                    expected_cpus=16,
+                    expected_memory_bytes=256 * 1024**3,
+                    expected_walltime_seconds=120 * 3600,
+                    minimum_remaining_seconds=300,
+                )
 
     def test_qstat_node_change_blocks_before_any_service_request(self):
         with tempfile.TemporaryDirectory() as temp_dir:

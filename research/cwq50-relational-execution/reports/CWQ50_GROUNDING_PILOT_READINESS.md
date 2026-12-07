@@ -4,6 +4,8 @@
 
 **2026-12-07 connectivity addendum:** The owner reported a successful single-row, read-only smoke query from the Mac through an authenticated SSH tunnel to the then-active job endpoint. This establishes connectivity only; it does not add a Q03 relation candidate, snapshot identity, semantic selection, or accuracy evidence. See [`CWQ50_SINGLE_QUESTION_PILOT_GATE.md`](CWQ50_SINGLE_QUESTION_PILOT_GATE.md) for the exact route, transport safeguards, and remaining blockers. The one-query approval is complete; further SPARQL requests require separate approval.
 
+**2026-12-07 PBS allocation addendum:** The owner reports job `26423883.pbs101` running on `x1002c1s4b0n0` with 16 CPUs, 256 GB, 120 hours requested, and 05:06:43 used. `myprojects` reports 1,920 SU In Doubt and 90,132.236 SU Balance as of 20:07:40 +08:00; its Overall CPU usage differs from summary Used by 0.876 SU. The Q03 discovery transport now binds the existing job's 1,920 SU allocation without inventing a per-query price or zero-cost claim. The transcript still needs a saved, reviewed, hash-pinned evidence file. The discovery CLI remains blocked by dataset provenance, forwarding/host-key trust, verifier roots, and separate approval. See [`CWQ50_Q03_PBS_JOB_HOSTED_READINESS.md`](CWQ50_Q03_PBS_JOB_HOSTED_READINESS.md).
+
 This report records the earlier three-question proposal. The first pilot is now Q03 only; use [`CWQ50_SINGLE_QUESTION_PILOT_GATE.md`](CWQ50_SINGLE_QUESTION_PILOT_GATE.md) and [`CWQ50_Q03_PILOT_CONFIG.template.json`](CWQ50_Q03_PILOT_CONFIG.template.json). The previous 144-attempt proposal is superseded and is not authorization.
 
 ## Frozen inputs and evidence boundary
@@ -64,13 +66,13 @@ These are finite proposed ceilings, not active permissions:
 | Paid model requests / tokens | 0 / 0 | Proposed pilot uses pinned local plan-building code. If a model is required, stop and prepare a separate bounded model request; model/provider/token values are otherwise `UNKNOWN`. |
 | Maximum endpoint spend | `UNKNOWN` | Endpoint pricing/quota is not established; this blocks approval and execution. |
 
-**Still `UNKNOWN` or missing:** NSCC runtime/environment; exact HTTPS SPARQL endpoint; allowlisted hostname; Freebase snapshot identity/hash; endpoint quota, billing, and spend ceiling; authenticated capture, selection, and authorization trust roots; credential source; evidence paths; owner approval; and a reviewed deterministic semantic selector/builder. The Q03 production transport is implemented with exact endpoint/host, bounded DNS/socket deadlines, Q03 hard ceilings, TLS, no redirects/hidden retries, durable pre-dispatch ledgers, and bounded response capture. Dispatch remains disabled; no Q03 live CLI exists. The zero-model request ceiling applies only if the missing local selector/builder is implemented and reviewed; if a model is needed, stop and request separately bounded approval.
+**Still `UNKNOWN` or missing:** active dataset/source provenance and graph completeness; independently verified compute/login host-key evidence; NSCC permission for the SSH forwarding route; credential-source reference; saved/hash-pinned PBS quota evidence; authenticated capture, selection, and authorization trust roots; durable evidence paths; owner approval; and a reviewed semantic selector. The Q03 production transport supports the exact endpoint through a managed SSH tunnel, bounded timeouts, no redirects/hidden retries, durable pre-dispatch ledgers, response capture, and PBS/SU job-allocation accounting. The discovery CLI exists but remains blocked; it does not make calls without the trusted gates. Any semantic model request would require separate approval.
 
 ### Prepared approval request (not submitted)
 
 > Superseded historical wording; this is not an active approval request. The three-question/144-attempt proposal has been replaced by the Q03-only gate in `CWQ50_SINGLE_QUESTION_PILOT_GATE.md`.
 
-No live command is currently available because the Q03 orchestration CLI and real configuration are missing. The bounded production HTTP transport exists, but it has no endpoint/auth/snapshot/quota/trust inputs and cannot dispatch without independently verified, policy-bound owner approval. The active safe preflight command is documented in `CWQ50_SINGLE_QUESTION_PILOT_GATE.md`; it never contacts the network. Do not substitute the mock runner for a live run.
+The Q03 discovery command is implemented but cannot run with the current template: its dataset, route-trust, quota-evidence, verifier, and authorization inputs remain incomplete. The safe preflight command in `CWQ50_SINGLE_QUESTION_PILOT_GATE.md` never contacts the network. Do not substitute the mock runner for a live run.
 
 ## Reproducible offline commands
 

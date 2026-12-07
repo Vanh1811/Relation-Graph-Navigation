@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import tempfile
 import unittest
 from argparse import Namespace
@@ -89,6 +90,36 @@ class Q03OrchestratorTests(unittest.TestCase):
         }
         values.update(overrides)
         return SparqlTransportPolicy(**values)
+
+    def test_preflight_checks_saved_pbs_budget_evidence_hash_offline(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            evidence = root / "pbs-resource-evidence.txt"
+            evidence.write_bytes(b"synthetic sanitized PBS resource evidence\n")
+            config = json.loads((ROOT / "reports" / "CWQ50_Q03_PILOT_CONFIG.template.json").read_text())
+            config["freebase"]["quota_evidence_ref"] = str(evidence)
+            budget = config["discovery_only_limits_not_authorized"]["pbs_allocation_budget"]
+            budget["evidence_ref"] = str(evidence)
+            budget["evidence_sha256"] = hashlib.sha256(evidence.read_bytes()).hexdigest()
+            config_path = root / "pilot-config.json"
+            config_path.write_text(json.dumps(config))
+            result = evaluate_q03_discovery_preflight(
+                config_path,
+                ROOT / "data" / "cwq50_gold_free_plan_inputs.jsonl",
+                dataset_manifest_path=None,
+            )
+            self.assertIn("VIRTUOSO_DATASET_MANIFEST_FILE_REQUIRED", result["blockers"])
+            self.assertNotIn("PBS_BUDGET_EVIDENCE_FILE_MISSING", result["blockers"])
+            self.assertNotIn("PBS_BUDGET_EVIDENCE_FILE_HASH_MISMATCH", result["blockers"])
+
+            budget["evidence_sha256"] = "f" * 64
+            config_path.write_text(json.dumps(config))
+            mismatched = evaluate_q03_discovery_preflight(
+                config_path,
+                ROOT / "data" / "cwq50_gold_free_plan_inputs.jsonl",
+                dataset_manifest_path=None,
+            )
+            self.assertIn("PBS_BUDGET_EVIDENCE_FILE_HASH_MISMATCH", mismatched["blockers"])
 
     def test_discovery_orchestration_rechecks_every_requested_hard_limit(self):
         _validate_q03_discovery_policy(self.safe_discovery_policy())

@@ -22,6 +22,7 @@ from evaluation.gated_sparql_transport import (
     transport_capture_manifest_verifier,
 )
 from evaluation.ssh_tunnel import OpenSshTunnelSession, SshTunnelBinding
+from evaluation.nscc_pbs import PbsAllocationBudget
 from relational.bindings import BindingValue, CompletenessState, ValueKind
 from relational.plan import Direction, RelationAtom, Variable
 from relational.sparql_adapter import RelationalSparqlAdapter, SparqlDispatchDenied
@@ -184,6 +185,24 @@ def make_policy(**overrides):
     return SparqlTransportPolicy(**values)
 
 
+def make_pbs_budget(*, evidence_ref="fixture-quota-proof"):
+    return PbsAllocationBudget(
+        project="personal-anh010",
+        job_id="26423883.pbs101",
+        allocated_cpus=16,
+        allocated_memory_bytes=256 * 1024**3,
+        requested_walltime_seconds=120 * 3600,
+        su_rate_per_cpu_hour=1.0,
+        grant_su=100000.0,
+        used_su=7947.764,
+        balance_su=90132.236,
+        in_doubt_su=1920.0,
+        observed_at="2026-12-07T20:07:40+08:00",
+        evidence_ref=evidence_ref,
+        evidence_sha256="d" * 64,
+    )
+
+
 def http_response(status=200, *, rows=None, final_url=ENDPOINT, redirects=0, content_type="application/sparql-results+json"):
     body = json.dumps({
         "head": {"vars": ["answer"]},
@@ -224,6 +243,162 @@ class GatedSparqlTransportTests(unittest.TestCase):
                 endpoint="https://kg.example.invalid:notaport/sparql",
                 endpoint_allowlist=("https://kg.example.invalid:notaport/sparql",),
             )
+
+    def test_pbs_budget_records_one_job_reservation_without_per_attempt_usd_price(self):
+        policy = make_policy(
+            max_total_spend_usd=None,
+            max_cost_per_attempt_usd=None,
+            budget_accounting_mode="pbs_job_allocation_su",
+            pbs_allocation_budget=make_pbs_budget(),
+        )
+        ledger = MemoryAttemptLedger()
+        client = FakeSingleAttemptClient(http_response())
+        transport, budget = self.make_transport(client, policy=policy, ledger=ledger)
+        result = transport("SELECT * WHERE { ?s ?p ?o } LIMIT 1")
+        reservation = ledger.events[0]
+        record = transport.attempts[0]
+        self.assertTrue(result["rows"])
+        self.assertIsNone(reservation["reserved_cost_usd"])
+        self.assertIsNone(reservation["max_total_spend_usd"])
+        self.assertEqual(reservation["budget_accounting_mode"], "pbs_job_allocation_su")
+        self.assertEqual(reservation["pbs_job_allocation_cap_su"], 1920.0)
+        self.assertIsNone(record["cost_usd"])
+        self.assertEqual(record["pbs_job_allocation_cap_su"], 1920.0)
+        self.assertEqual(budget.reserved_spend_usd, 0.0)
+
+    def test_pbs_budget_refuses_usd_zero_cost_fallback(self):
+        with self.assertRaisesRegex(ValueError, "leave USD per-attempt cost unknown"):
+            make_policy(
+                max_total_spend_usd=0.0,
+                max_cost_per_attempt_usd=0.0,
+                budget_accounting_mode="pbs_job_allocation_su",
+                pbs_allocation_budget=make_pbs_budget(),
+            )
+
+    def test_production_pbs_transport_requires_saved_matching_allocation_evidence(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            budget = make_pbs_budget(evidence_ref=str(Path(temp_dir) / "missing-resource-evidence.txt"))
+            binding = make_tunnel_binding()
+            policy = make_policy(
+                endpoint=TUNNEL_ENDPOINT,
+                endpoint_allowlist=(TUNNEL_ENDPOINT,),
+                transport_security_mode="ssh_local_tunnel",
+                ssh_tunnel_binding=binding,
+                allowed_hostname=binding.remote_host,
+                scheduler_compute_host=binding.remote_host,
+                scheduler_job_id=binding.pbs_job_id,
+                quota_evidence_ref=budget.evidence_ref,
+                max_total_spend_usd=None,
+                max_cost_per_attempt_usd=None,
+                budget_accounting_mode="pbs_job_allocation_su",
+                pbs_allocation_budget=budget,
+            )
+            client = ProductionSparqlHttpClient(
+                endpoint=TUNNEL_ENDPOINT,
+                allowed_hostname=binding.remote_host,
+                credential_source_ref=binding.authentication_source_ref,
+                auth_header_provider=None,
+                transport_security_mode="ssh_local_tunnel",
+                ssh_tunnel_binding=binding,
+                ssh_tunnel_session=OpenSshTunnelSession(binding),
+                pbs_allocation_budget=budget,
+                pbs_minimum_remaining_seconds=300,
+            )
+            with self.assertRaisesRegex(GatedTransportError, "PBS_BUDGET_EVIDENCE_FILE_MISSING"):
+                GatedSparqlTransport(
+                    client,
+                    policy=policy,
+                    budget=SharedSparqlBudget(policy),
+                    question_id="q03",
+                    method="discovery",
+                    run_id="pbs-budget-run",
+                    phase_name="discovery",
+                    phase_scope_sha256="f" * 64,
+                    phase_attempt_cap=4,
+                )
+
+    def test_pbs_durable_resume_binds_the_same_allocation_evidence(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            policy = make_policy(
+                max_total_spend_usd=None,
+                max_cost_per_attempt_usd=None,
+                budget_accounting_mode="pbs_job_allocation_su",
+                pbs_allocation_budget=make_pbs_budget(),
+                attempt_ledger_path=str(root / "attempts.jsonl"),
+                response_capture_directory=str(root / "responses"),
+            )
+            ledger = JsonlAttemptLedger(root / "attempts.jsonl")
+            captures = FileResponseCaptureStore(root / "responses")
+            first_client = FakeSingleAttemptClient(http_response())
+            first = GatedSparqlTransport(
+                first_client,
+                policy=policy,
+                budget=SharedSparqlBudget(policy),
+                question_id="q03",
+                method="discovery",
+                run_id="pbs-budget-run",
+                ledger=ledger,
+                capture_store=captures,
+            )
+            query = "SELECT * WHERE { ?s ?p ?o } LIMIT 1"
+            first(query)
+            resumed = GatedSparqlTransport(
+                FakeSingleAttemptClient(),
+                policy=policy,
+                budget=SharedSparqlBudget(policy),
+                question_id="q03",
+                method="discovery",
+                run_id="pbs-budget-run",
+                ledger=ledger,
+                capture_store=captures,
+            )
+            resumed(query)
+            self.assertEqual(resumed.budget.reserved_attempts, 1)
+            self.assertEqual(resumed.attempts[0]["budget_accounting_mode"], "pbs_job_allocation_su")
+
+    def test_pbs_durable_ledger_rejects_changed_quota_evidence(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            ledger = JsonlAttemptLedger(Path(temp_dir) / "attempts.jsonl")
+            policy = make_policy(
+                max_total_spend_usd=None,
+                max_cost_per_attempt_usd=None,
+                budget_accounting_mode="pbs_job_allocation_su",
+                pbs_allocation_budget=make_pbs_budget(),
+            )
+            budget = policy.pbs_allocation_budget
+            base = {
+                "question_id": "q03",
+                "method": "discovery",
+                "run_id": "pbs-budget-run",
+                "policy_sha256": policy.policy_sha256,
+                "max_total_physical_attempts": 4,
+                "max_attempts_per_question_method": 4,
+                "max_retries_per_query": 0,
+                "max_total_spend_usd": None,
+                "max_total_wall_seconds": 300,
+                "reserved_cost_usd": None,
+                "budget_accounting_mode": "pbs_job_allocation_su",
+                "pbs_job_allocation_cap_su": budget.allocation_cap_su,
+                "pbs_quota_evidence_ref": budget.evidence_ref,
+                "pbs_quota_evidence_sha256": budget.evidence_sha256,
+                "reserved_at_utc": "2026-12-07T12:00:00+00:00",
+            }
+            ledger.reserve_before_dispatch({
+                **base,
+                "request_id": "pbs-budget-run:discovery:0001:01",
+                "logical_query_no": 1,
+                "attempt_no": 1,
+            })
+            with self.assertRaisesRegex(SparqlDispatchDenied, "PBS_ALLOCATION_LEDGER_BUDGET_MISMATCH"):
+                ledger.reserve_before_dispatch({
+                    **base,
+                    "request_id": "pbs-budget-run:discovery:0002:01",
+                    "logical_query_no": 2,
+                    "attempt_no": 1,
+                    "pbs_quota_evidence_sha256": "e" * 64,
+                    "reserved_at_utc": "2026-12-07T12:00:01+00:00",
+                })
 
     def test_internal_http_requires_exact_managed_ssh_tunnel_binding(self):
         with self.assertRaisesRegex(ValueError, "HTTPS"):

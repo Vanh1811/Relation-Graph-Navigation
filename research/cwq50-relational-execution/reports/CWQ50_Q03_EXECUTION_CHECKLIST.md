@@ -8,9 +8,11 @@
 - Gold-free 50-question projection SHA-256: `cf0ad6b62fe1a0839f6a42c4837b4b78c8fdfda94294482684294c5d364ef4ba`.
 - Q03 input SHA-256: `2fac423eb00d8a738bd4abefdfcd5f74fb6fbc9010dbeca0438d9234c378d6c2`.
 - The owner reports current PBS scheduler status `R` for job `26423883.pbs101`, on `x1002c1s4b0n0`, with 16 CPUs and 256 GB RAM. The endpoint route is `http://x1002c1s4b0n0:8890/sparql`; the reported Mac tunnel endpoint is `http://127.0.0.1:18890/sparql`; the requested named graph is `http://freebase.com`. These values are recorded as the current owner-provided scheduler observation, not as an independent task-environment query.
+- The latest owner transcript reports requested walltime `120:00:00`, used walltime `05:06:43`, and `0.0.0.0:8890` listening. SSH added the compute-node ECDSA host key by trust-on-first-use; the trusted pin is still missing. Recheck the job and listener before dispatch, and obtain NSCC confirmation for the forwarding route.
+- `myprojects` as of 2026-12-07 20:07:40 +08:00 reports 1 SU/CPU-hour, Grant 100,000 SU, Used 7,947.764, Balance 90,132.236, and In Doubt 1,920.000. The job's full 16 × 120h allocation equals 1,920 SU. Another summary says Overall CPU usage 7,948.640, a 0.876 SU discrepancy; keep both values visible. These values remain owner-transcript evidence until saved and hash-verified.
 - The earlier separately approved smoke query returned HTTP 200 and one valid row for the named graph through the Mac tunnel. This is connectivity evidence only. The task runner did not capture that response, so it is not trusted relation-discovery evidence, a snapshot identity, Q03 execution, or a benchmark result.
 - No genuine Q03 relation candidate artifact, reviewed semantic relation selection, or REAL_GROUNDED typed plan is present. Real grounded plans remain 0/50.
-- The route now binds the reported PBS job/compute host, tunnel, endpoint, graph, and a validated dataset-manifest digest. The known-host pin, SSH credential source, permission for the login-to-compute HTTP leg, actual DB/source file hashes, graph snapshot/completeness evidence, current SU balance, and applicable project pricing remain `UNKNOWN`.
+- The route binds the reported PBS job/compute host, tunnel, endpoint, graph, and a validated dataset-manifest digest. The known-host pin, SSH credential source, permission for the login-to-compute HTTP leg, actual DB/source file hashes, graph snapshot/completeness evidence, and a locally captured/hash-pinned copy of the reported SU evidence remain missing. Monetary per-query pricing is unknown and is not assigned.
 
 ## Implemented stage sequence
 
@@ -51,10 +53,10 @@ The local journal is hash-chained for accidental tamper detection, not a source 
 | Concurrency | 1 |
 | Model requests / input tokens / output tokens | 0 / 0 / 0 |
 | Model spend | $0 |
-| NSCC resource envelope | Owner reports 16 CPUs × 120h and 1 SU/CPU-hour: up to 1,920 SU reserved for the current job. A 300s discovery window is at most 1.333 CPU-hours/SU if all 16 CPUs are charged. This is the existing job allocation, not a per-query tariff. |
+| NSCC resource envelope | Reuse only the existing job allocation, capped at 1,920 SU; no new, extended, or requeued PBS job. The 300s discovery window is conditionally 1.333 CPU-hours/SU if all 16 CPUs are counted, not a per-query debit. The live ledger binds this job-level cap and the quota-evidence hash; it leaves per-query USD cost unknown and makes no zero-cost claim. |
 | Authentication values in artifacts | Never; record only a secret-free credential-source reference |
 
-The template leaves monetary cost unknown; it does not assert zero cost. The owner must refresh `myprojects` and confirm the project's applicable pricing category and finite resource/cost envelope. The current job's reservation is prepaid under NSCC's general ASPIRE2A accounting guidance; individual SPARQL calls do not have an established separate price.
+The template leaves per-query USD/SGD cost unknown; it does not assert zero cost. Before approval, save/hash fresh `myprojects` and `qstat` evidence and explicitly approve use of the existing job reservation only. No separate per-query price is inferred. If an additional monetary charge, new job, extension, or requeue is needed, stop and obtain a new budget approval.
 
 ## Discovery-only approval boundary
 
