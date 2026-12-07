@@ -2,8 +2,8 @@
 
 The paired helper is an offline architecture fixture. It refuses real
 transports and accepts only MOCK_GROUNDED plans. The live preflight function
-reports missing approval inputs; this repository contains no live dispatch
-implementation.
+reports missing approval inputs. A separately gated production SPARQL
+transport exists, but this module contains no live Q03 orchestration command.
 """
 
 from __future__ import annotations
@@ -32,6 +32,7 @@ from evaluation.relation_grounding import (
     RelationDiscoveryArtifact,
     RelationGroundingError,
 )
+from evaluation.ssh_tunnel import SshTunnelBinding
 
 
 Q03_QUESTION_ID = "WebQTrn-1659_920387fd69ba8ecf8b37f30c53a296c5"
@@ -71,6 +72,8 @@ class LivePilotConfig:
     endpoint: str | None = None
     allowed_host: str | None = None
     endpoint_allowlist: tuple[str, ...] | None = None
+    transport_security_mode: str | None = None
+    ssh_tunnel_binding: Mapping[str, Any] | None = None
     snapshot_id: str | None = None
     snapshot_sha256: str | None = None
     snapshot_provenance_ref: str | None = None
@@ -118,6 +121,7 @@ def live_pilot_blockers(
             "unknown", "missing", "none", "null",
         }
 
+    validated_tunnel_binding: SshTunnelBinding | None = None
     if question_id != Q03_QUESTION_ID:
         blockers.append("PILOT_QUESTION_MUST_BE_FROZEN_Q03")
     if config.gold_free_projection_sha256 is None:
@@ -141,9 +145,29 @@ def live_pilot_blockers(
         blockers.append("ENDPOINT_UNKNOWN")
     else:
         parsed = urlsplit(config.endpoint)
-        if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
-            blockers.append("ENDPOINT_MUST_BE_EXACT_CREDENTIAL_FREE_HTTPS_URL")
-        elif config.allowed_host is None or parsed.hostname.casefold() != config.allowed_host.casefold():
+        common_invalid = not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment
+        security_mode = config.transport_security_mode or "https_tls"
+        if security_mode == "https_tls":
+            if parsed.scheme != "https" or common_invalid:
+                blockers.append("ENDPOINT_MUST_BE_EXACT_CREDENTIAL_FREE_HTTPS_URL")
+        elif security_mode == "ssh_local_tunnel":
+            try:
+                if not isinstance(config.ssh_tunnel_binding, Mapping):
+                    raise ValueError("missing binding")
+                validated_tunnel_binding = SshTunnelBinding(**dict(config.ssh_tunnel_binding))
+            except (TypeError, ValueError):
+                blockers.append("SSH_TUNNEL_BINDING_UNKNOWN_OR_INVALID")
+            if parsed.scheme != "http" or common_invalid:
+                blockers.append("TUNNELED_ENDPOINT_MUST_BE_CREDENTIAL_FREE_INTERNAL_HTTP")
+            elif validated_tunnel_binding is not None and (
+                config.endpoint != validated_tunnel_binding.logical_endpoint
+                or config.allowed_host != validated_tunnel_binding.remote_host
+                or config.credential_source_ref != validated_tunnel_binding.authentication_source_ref
+            ):
+                blockers.append("SSH_TUNNEL_BINDING_ENDPOINT_OR_AUTH_SOURCE_MISMATCH")
+        else:
+            blockers.append("TRANSPORT_SECURITY_MODE_UNSUPPORTED")
+        if config.allowed_host is not None and parsed.hostname and parsed.hostname.casefold() != config.allowed_host.casefold():
             blockers.append("ENDPOINT_HOST_NOT_EXACTLY_ALLOWLISTED")
     if (
         config.endpoint is not None
@@ -194,6 +218,10 @@ def live_pilot_blockers(
                 blockers.append("CONFIG_DISCOVERY_QUESTION_INPUT_HASH_MISMATCH")
             if config.endpoint and config.endpoint != parsed_artifact.endpoint_url:
                 blockers.append("DISCOVERY_ENDPOINT_MISMATCH")
+            if config.transport_security_mode and parsed_artifact.transport_security_mode != config.transport_security_mode:
+                blockers.append("DISCOVERY_TRANSPORT_SECURITY_MODE_MISMATCH")
+            if validated_tunnel_binding is not None and parsed_artifact.tunnel_binding_sha256 != validated_tunnel_binding.binding_sha256:
+                blockers.append("DISCOVERY_SSH_TUNNEL_BINDING_MISMATCH")
             if config.source_provenance_ref and config.source_provenance_ref != parsed_artifact.source_provenance_ref:
                 blockers.append("SOURCE_PROVENANCE_REFERENCE_MISMATCH")
             if config.snapshot_id and parsed_artifact.kg_snapshot_id != config.snapshot_id:

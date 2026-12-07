@@ -34,6 +34,8 @@ def evaluate_config(raw: Any) -> dict[str, Any]:
         endpoint=freebase.get("endpoint"),
         allowed_host=freebase.get("allowed_host"),
         endpoint_allowlist=tuple(endpoint_allowlist) if isinstance(endpoint_allowlist, list) else None,
+        transport_security_mode=freebase.get("transport_security_mode"),
+        ssh_tunnel_binding=freebase.get("ssh_tunnel_binding") if isinstance(freebase.get("ssh_tunnel_binding"), dict) else None,
         snapshot_id=freebase.get("snapshot_id"),
         snapshot_sha256=freebase.get("snapshot_sha256"),
         snapshot_provenance_ref=freebase.get("snapshot_provenance_ref"),

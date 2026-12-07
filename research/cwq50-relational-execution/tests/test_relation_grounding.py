@@ -123,6 +123,35 @@ class RelationGroundingTests(unittest.TestCase):
         self.assertTrue(replayed.complete)
         self.assertEqual(replayed.kg_snapshot_id, "mock-freebase-snapshot-v1")
 
+    def test_runtime_http_artifact_requires_and_round_trips_ssh_tunnel_binding_hash(self):
+        fixture = make_artifact()
+        common = {
+            "question_input": make_input(),
+            "kg_snapshot_id": "mock-freebase-snapshot-v1",
+            "kg_snapshot_sha256": sha("mock-snapshot-content"),
+            "origin": "captured_runtime",
+            "capture_run_id": "tunnel-fixture-run",
+            "capture_code_sha256": sha("mock-capture-code-v1"),
+            "endpoint_url": "http://x1002c1s4b0n0:8890/sparql",
+            "source_provenance_ref": "fixture:ssh-tunnel-capture",
+            "queries": fixture.queries,
+            "selected": fixture.selection.selected,
+            "selector_id": "mock-selector-v1",
+            "selection_config_sha256": sha("mock-selector-config-v1"),
+            "selection_response_sha256": sha("mock-selection-response"),
+            "transport_security_mode": "ssh_local_tunnel",
+        }
+        with self.assertRaisesRegex(RelationGroundingError, "tunnel evidence"):
+            create_relation_discovery_artifact(**common)
+        artifact = create_relation_discovery_artifact(
+            **common,
+            tunnel_binding_sha256=sha("fixture-tunnel-binding"),
+        )
+        restored = RelationDiscoveryArtifact.from_dict(artifact.to_dict())
+        self.assertEqual(restored.transport_security_mode, "ssh_local_tunnel")
+        self.assertEqual(restored.tunnel_binding_sha256, sha("fixture-tunnel-binding"))
+        self.assertEqual(restored.artifact_sha256, artifact.artifact_sha256)
+
     def test_gold_free_builder_bridge_marks_fixture_plan_mock_grounded(self):
         question_input = make_input()
         record = {

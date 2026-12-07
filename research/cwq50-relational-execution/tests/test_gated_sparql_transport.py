@@ -21,12 +21,29 @@ from evaluation.gated_sparql_transport import (
     _resolve_host_with_timeout,
     transport_capture_manifest_verifier,
 )
+from evaluation.ssh_tunnel import OpenSshTunnelSession, SshTunnelBinding
 from relational.bindings import BindingValue, CompletenessState, ValueKind
 from relational.plan import Direction, RelationAtom, Variable
 from relational.sparql_adapter import RelationalSparqlAdapter, SparqlDispatchDenied
 
 
 ENDPOINT = "https://kg.example.invalid/sparql"
+TUNNEL_ENDPOINT = "http://x1002c1s4b0n0:8890/sparql"
+
+
+def make_tunnel_binding(**overrides):
+    values = {
+        "login_host": "aspire2antu.nscc.sg",
+        "login_user": "anh010",
+        "remote_host": "x1002c1s4b0n0",
+        "remote_port": 8890,
+        "local_port": 18890,
+        "known_hosts_path": "/private/tmp/q03-known-hosts",
+        "known_hosts_sha256": "b" * 64,
+        "authentication_source_ref": "fixture:ssh-agent",
+    }
+    values.update(overrides)
+    return SshTunnelBinding(**values)
 
 
 class FakeSingleAttemptClient:
@@ -68,6 +85,61 @@ class FakeBackend:
     @staticmethod
     def normalize_uri(value):
         return value.removeprefix("http://rdf.freebase.com/ns/")
+
+
+class _TunnelFixtureSession(OpenSshTunnelSession):
+    @property
+    def active(self):
+        return True
+
+    def start(self, *, timeout_seconds=None):
+        raise AssertionError("fixture session should already be active")
+
+    def ensure_active(self, *, timeout_seconds=2.0):
+        return None
+
+
+class _FixtureHttpResponse:
+    status = 200
+
+    def __init__(self):
+        self.body = json.dumps({"head": {"vars": []}, "results": {"bindings": []}}).encode()
+        self.offset = 0
+
+    def read(self, count):
+        chunk = self.body[self.offset:self.offset + count]
+        self.offset += len(chunk)
+        return chunk
+
+    def getheaders(self):
+        return [
+            ("Content-Type", "application/sparql-results+json"),
+            ("Content-Length", str(len(self.body))),
+        ]
+
+    def isclosed(self):
+        return self.offset >= len(self.body)
+
+
+class _FixtureHttpConnection:
+    def __init__(self, host, port, timeout):
+        self.host = host
+        self.port = port
+        self.timeout = timeout
+        self.sock = None
+        self.request_args = None
+
+    def connect(self):
+        return None
+
+    def request(self, method, target, *, body, headers):
+        self.request_args = (method, target, body, headers)
+
+    def getresponse(self):
+        return _FixtureHttpResponse()
+
+    def close(self):
+        return None
 
 
 def make_policy(**overrides):
@@ -139,11 +211,96 @@ class GatedSparqlTransportTests(unittest.TestCase):
             make_policy(endpoint="https://other.example.invalid/sparql")
         with self.assertRaisesRegex(ValueError, "HTTPS"):
             make_policy(endpoint="http://kg.example.invalid/sparql", endpoint_allowlist=("http://kg.example.invalid/sparql",))
-        with self.assertRaisesRegex(ValueError, "valid HTTPS port"):
+        with self.assertRaisesRegex(ValueError, "valid port"):
             make_policy(
                 endpoint="https://kg.example.invalid:notaport/sparql",
                 endpoint_allowlist=("https://kg.example.invalid:notaport/sparql",),
             )
+
+    def test_internal_http_requires_exact_managed_ssh_tunnel_binding(self):
+        with self.assertRaisesRegex(ValueError, "HTTPS"):
+            make_policy(
+                endpoint=TUNNEL_ENDPOINT,
+                endpoint_allowlist=(TUNNEL_ENDPOINT,),
+                allowed_hostname="x1002c1s4b0n0",
+            )
+        binding = make_tunnel_binding()
+        policy = make_policy(
+            endpoint=TUNNEL_ENDPOINT,
+            endpoint_allowlist=(TUNNEL_ENDPOINT,),
+            allowed_hostname="x1002c1s4b0n0",
+            credential_source_ref="fixture:ssh-agent",
+            transport_security_mode="ssh_local_tunnel",
+            ssh_tunnel_binding=binding,
+        )
+        self.assertEqual(policy.endpoint_allowlist, (binding.logical_endpoint,))
+        with self.assertRaisesRegex(ValueError, "one exact remote endpoint"):
+            make_policy(
+                endpoint=TUNNEL_ENDPOINT,
+                endpoint_allowlist=(TUNNEL_ENDPOINT, "http://other.internal:8890/sparql"),
+                allowed_hostname="x1002c1s4b0n0",
+                credential_source_ref="fixture:ssh-agent",
+                transport_security_mode="ssh_local_tunnel",
+                ssh_tunnel_binding=binding,
+            )
+
+    def test_tunnel_http_client_requires_matching_managed_session_and_no_http_secret(self):
+        binding = make_tunnel_binding()
+        session = OpenSshTunnelSession(binding)
+        client = ProductionSparqlHttpClient(
+            endpoint=TUNNEL_ENDPOINT,
+            allowed_hostname="x1002c1s4b0n0",
+            credential_source_ref="fixture:ssh-agent",
+            transport_security_mode="ssh_local_tunnel",
+            ssh_tunnel_binding=binding,
+            ssh_tunnel_session=session,
+        )
+        self.assertTrue(client.trusted_channel_transport)
+        self.assertFalse(client.trusted_tls_transport)
+        with self.assertRaisesRegex(ValueError, "managed SSH tunnel"):
+            ProductionSparqlHttpClient(
+                endpoint="http://other.internal:8890/sparql",
+                allowed_hostname="other.internal",
+                credential_source_ref="fixture:ssh-agent",
+                transport_security_mode="ssh_local_tunnel",
+                ssh_tunnel_binding=binding,
+                ssh_tunnel_session=session,
+            )
+
+    def test_mock_tunnel_client_connects_only_to_loopback_and_cannot_claim_real_security(self):
+        binding = make_tunnel_binding()
+        session = _TunnelFixtureSession(binding)
+        connections = []
+
+        def connection_factory(host, port, timeout):
+            connection = _FixtureHttpConnection(host, port, timeout)
+            connections.append(connection)
+            return connection
+
+        connection_factory.offline_test_only = True
+        client = ProductionSparqlHttpClient(
+            endpoint=TUNNEL_ENDPOINT,
+            allowed_hostname="x1002c1s4b0n0",
+            credential_source_ref="fixture:ssh-agent",
+            transport_security_mode="ssh_local_tunnel",
+            ssh_tunnel_binding=binding,
+            ssh_tunnel_session=session,
+            connection_factory=connection_factory,
+        )
+        response = client.request_once(
+            TUNNEL_ENDPOINT,
+            "SELECT * WHERE { ?s ?p ?o } LIMIT 1",
+            timeout_seconds=1.0,
+            allow_redirects=False,
+            automatic_retries=0,
+            max_response_bytes=4096,
+        )
+        self.assertEqual((connections[0].host, connections[0].port), ("127.0.0.1", 18890))
+        self.assertEqual(connections[0].request_args[0:2], ("POST", "/sparql"))
+        self.assertNotIn("Authorization", connections[0].request_args[3])
+        self.assertFalse(response.tls_verified)
+        self.assertFalse(response.secure_channel_verified)
+        self.assertEqual(response.transport_security_mode, "unverified")
         with self.assertRaisesRegex(ValueError, "finite non-negative spend limit"):
             make_policy(max_total_spend_usd=float("inf"))
 

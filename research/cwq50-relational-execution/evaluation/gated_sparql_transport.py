@@ -1,6 +1,6 @@
 """Separately gated, bounded SPARQL transport.
 
-Offline tests inject fake clients. The production urllib client is usable only
+Offline tests inject fake clients. The production HTTP client is usable only
 with an explicit question/endpoint-scoped approval capability, a durable
 write-ahead request ledger, a durable response capture directory, pinned
 endpoint/snapshot/provenance/quota metadata, and live dispatch enabled.
@@ -12,7 +12,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 import fcntl
 import hashlib
-from http.client import HTTPSConnection
+from http.client import HTTPConnection, HTTPSConnection
 import json
 import math
 import os
@@ -27,6 +27,7 @@ import time
 from typing import Any, Callable, Mapping, Protocol
 from urllib.parse import urlsplit
 
+from evaluation.ssh_tunnel import OpenSshTunnelSession, SshTunnelBinding, SshTunnelError
 from relational.sparql_adapter import SparqlDispatchDenied
 
 
@@ -60,38 +61,63 @@ class SparqlTransportPolicy:
     response_capture_directory: str | None = None
     live_dispatch_enabled: bool = False
     approval_reference: str | None = None
+    transport_security_mode: str = "https_tls"
+    ssh_tunnel_binding: SshTunnelBinding | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.endpoint, str) or not self.endpoint:
-            raise ValueError("endpoint must be an exact HTTPS URL")
+            raise ValueError("endpoint must be an exact allowlisted URL")
         if not isinstance(self.endpoint_allowlist, tuple) or not self.endpoint_allowlist:
             raise ValueError("endpoint_allowlist must be a non-empty tuple of exact URLs")
         if len(set(self.endpoint_allowlist)) != len(self.endpoint_allowlist):
             raise ValueError("endpoint_allowlist must not contain duplicates")
+        if self.transport_security_mode not in {"https_tls", "ssh_local_tunnel"}:
+            raise ValueError("transport_security_mode must be https_tls or ssh_local_tunnel")
         for endpoint in self.endpoint_allowlist:
             parts = urlsplit(endpoint)
             try:
-                _ = parts.port
+                port = parts.port
             except ValueError as exc:
-                raise ValueError("allowlisted endpoints must have a valid HTTPS port") from exc
+                raise ValueError("allowlisted endpoints must have a valid port") from exc
             if (
-                parts.scheme != "https"
-                or not parts.hostname
+                not parts.hostname
                 or parts.username is not None
                 or parts.password is not None
                 or parts.query
                 or parts.fragment
             ):
-                raise ValueError("allowlisted endpoints must be credential-free HTTPS URLs without query or fragment")
+                raise ValueError("allowlisted endpoints must be credential-free URLs without query or fragment")
+            if self.transport_security_mode == "https_tls" and parts.scheme != "https":
+                raise ValueError("HTTPS mode requires credential-free HTTPS endpoints")
+            if self.transport_security_mode == "ssh_local_tunnel" and parts.scheme != "http":
+                raise ValueError("SSH tunnel mode requires an internal HTTP origin carried only through SSH")
         if self.endpoint not in self.endpoint_allowlist:
             raise ValueError("selected endpoint is not an exact allowlist member")
-        endpoint_host = urlsplit(self.endpoint).hostname
+        endpoint_parts = urlsplit(self.endpoint)
+        endpoint_host = endpoint_parts.hostname
         if self.allowed_hostname is not None and (
             not isinstance(self.allowed_hostname, str)
             or endpoint_host is None
             or endpoint_host.casefold() != self.allowed_hostname.casefold()
         ):
             raise ValueError("allowed_hostname must exactly match the selected endpoint hostname")
+        if self.transport_security_mode == "https_tls":
+            if self.ssh_tunnel_binding is not None:
+                raise ValueError("HTTPS transport must not carry SSH tunnel binding metadata")
+        else:
+            binding = self.ssh_tunnel_binding
+            if not isinstance(binding, SshTunnelBinding):
+                raise ValueError("SSH tunnel mode requires a validated SshTunnelBinding")
+            if (
+                self.endpoint != binding.logical_endpoint
+                or endpoint_parts.hostname != binding.remote_host
+                or endpoint_parts.port != binding.remote_port
+                or endpoint_parts.path != "/sparql"
+                or self.allowed_hostname != binding.remote_host
+            ):
+                raise ValueError("SSH tunnel endpoint must match its exact remote host, port, and /sparql path")
+            if len(self.endpoint_allowlist) != 1 or self.endpoint_allowlist != (binding.logical_endpoint,):
+                raise ValueError("SSH tunnel mode requires one exact remote endpoint allowlist entry")
         for name in (
             "max_total_attempts",
             "max_attempts_per_question_method",
@@ -152,6 +178,8 @@ class SparqlTransportPolicy:
                 raise ValueError("enabled dispatch requires: " + ",".join(missing))
             if not re.fullmatch(r"[0-9a-f]{64}", self.kg_snapshot_sha256 or ""):
                 raise ValueError("enabled dispatch requires a lowercase KG snapshot SHA-256")
+            if self.transport_security_mode == "ssh_local_tunnel" and self.ssh_tunnel_binding is None:
+                raise ValueError("enabled SSH dispatch requires a pinned SSH tunnel binding")
             if len(self.endpoint_allowlist) != 1:
                 raise ValueError("production dispatch requires a single exact endpoint allowlist entry")
             if set(method_names) != {"discovery", "control", "treatment"}:
@@ -183,6 +211,9 @@ class SparqlHttpResponse:
     transport_name: str = "offline_fake"
     tls_peer_certificate_sha256: str | None = None
     body_truncated: bool = False
+    transport_security_mode: str = "unverified"
+    secure_channel_verified: bool = False
+    tunnel_binding_sha256: str | None = None
 
     def __post_init__(self) -> None:
         if type(self.status_code) is not int or not 100 <= self.status_code <= 599:
@@ -208,6 +239,18 @@ class SparqlHttpResponse:
             r"[0-9a-f]{64}", self.tls_peer_certificate_sha256
         ):
             raise ValueError("tls_peer_certificate_sha256 must be a lowercase SHA-256 or null")
+        if self.transport_security_mode not in {"unverified", "https_tls", "ssh_local_tunnel"}:
+            raise ValueError("transport_security_mode is unsupported")
+        if type(self.secure_channel_verified) is not bool:
+            raise ValueError("secure_channel_verified must be a boolean")
+        if self.tunnel_binding_sha256 is not None and not re.fullmatch(r"[0-9a-f]{64}", self.tunnel_binding_sha256):
+            raise ValueError("tunnel_binding_sha256 must be a lowercase SHA-256 or null")
+        if self.transport_security_mode == "https_tls" and self.secure_channel_verified and not self.tls_verified:
+            raise ValueError("verified HTTPS channel requires tls_verified")
+        if self.transport_security_mode == "ssh_local_tunnel" and (
+            self.tls_verified or not self.secure_channel_verified or self.tunnel_binding_sha256 is None
+        ):
+            raise ValueError("SSH channel evidence requires a verified tunnel binding and no TLS claim")
 
 
 class SingleAttemptSparqlClient(Protocol):
@@ -538,10 +581,12 @@ class FileResponseCaptureStore:
 
 
 class ProductionSparqlHttpClient:
-    """Single HTTPS POST; no proxy, redirect, or hidden retry.
+    """Single bounded HTTPS request or HTTP request over a managed SSH tunnel.
 
-    Authentication is supplied by an owner-configured callback. The callback
-    returns a header name/value pair; values are never written to logs.
+    Direct HTTPS authentication is supplied by an owner-configured callback.
+    Tunnel mode has no HTTP credential; OpenSSH authenticates the login host
+    with strict known-host checking and forwards only to the pinned Freebase
+    host/port. Neither mode follows redirects or retries internally.
     """
 
     offline_test_only = False
@@ -554,32 +599,71 @@ class ProductionSparqlHttpClient:
         endpoint: str,
         allowed_hostname: str,
         credential_source_ref: str,
-        auth_header_provider: Callable[[], tuple[str, str] | None],
+        auth_header_provider: Callable[[], tuple[str, str] | None] | None = None,
         connection_factory: Callable[..., Any] | None = None,
+        transport_security_mode: str = "https_tls",
+        ssh_tunnel_binding: SshTunnelBinding | None = None,
+        ssh_tunnel_session: OpenSshTunnelSession | None = None,
     ) -> None:
         parts = urlsplit(endpoint)
         try:
-            _ = parts.port
+            endpoint_port = parts.port
         except ValueError as exc:
-            raise ValueError("production client requires a valid HTTPS port") from exc
-        if (
+            raise ValueError("production client requires a valid endpoint port") from exc
+        common_invalid = (
             not isinstance(allowed_hostname, str) or not allowed_hostname.strip()
-            or parts.scheme != "https" or not parts.hostname
+            or parts.hostname is None
             or parts.username is not None or parts.password is not None
             or parts.query or parts.fragment
             or parts.hostname.casefold() != allowed_hostname.casefold()
-        ):
-            raise ValueError("production client requires an exact credential-free HTTPS endpoint and hostname")
-        if not credential_source_ref.strip() or not callable(auth_header_provider):
-            raise ValueError("production client requires an explicit credential source and provider")
+        )
+        if transport_security_mode == "https_tls":
+            if common_invalid or parts.scheme != "https" or ssh_tunnel_binding is not None or ssh_tunnel_session is not None:
+                raise ValueError("HTTPS client requires an exact credential-free HTTPS endpoint and hostname")
+            if not callable(auth_header_provider):
+                raise ValueError("direct HTTPS client requires an explicit HTTP credential provider")
+        elif transport_security_mode == "ssh_local_tunnel":
+            if (
+                common_invalid or parts.scheme != "http"
+                or not isinstance(ssh_tunnel_binding, SshTunnelBinding)
+                or not isinstance(ssh_tunnel_session, OpenSshTunnelSession)
+                or ssh_tunnel_session.binding != ssh_tunnel_binding
+                or endpoint != ssh_tunnel_binding.logical_endpoint
+                or allowed_hostname != ssh_tunnel_binding.remote_host
+                or endpoint_port != ssh_tunnel_binding.remote_port
+                or parts.path != "/sparql"
+                or auth_header_provider is not None
+                or credential_source_ref != ssh_tunnel_binding.authentication_source_ref
+            ):
+                raise ValueError("HTTP is permitted only for the exact remote endpoint through its managed SSH tunnel")
+        else:
+            raise ValueError("transport_security_mode must be https_tls or ssh_local_tunnel")
+        if not isinstance(credential_source_ref, str) or not credential_source_ref.strip():
+            raise ValueError("production client requires an explicit credential-source reference")
         if connection_factory is not None and getattr(connection_factory, "offline_test_only", False) is not True:
             raise ValueError("injected connection factories must declare offline_test_only=True")
         self.endpoint = endpoint
         self.allowed_hostname = allowed_hostname
         self.credential_source_ref = credential_source_ref
         self.auth_header_provider = auth_header_provider
-        self.trusted_tls_transport = connection_factory is None
-        self.transport_name = "python_https_verified_tls" if connection_factory is None else "injected_test_connection"
+        self.transport_security_mode = transport_security_mode
+        self.ssh_tunnel_binding = ssh_tunnel_binding
+        self.ssh_tunnel_session = ssh_tunnel_session
+        self.trusted_tls_transport = connection_factory is None and transport_security_mode == "https_tls"
+        self.trusted_channel_transport = connection_factory is None and (
+            transport_security_mode == "https_tls"
+            or (
+                transport_security_mode == "ssh_local_tunnel"
+                and isinstance(ssh_tunnel_session, OpenSshTunnelSession)
+                and ssh_tunnel_session.offline_test_only is False
+            )
+        )
+        if connection_factory is not None:
+            self.transport_name = "injected_test_connection"
+        elif transport_security_mode == "https_tls":
+            self.transport_name = "python_https_verified_tls"
+        else:
+            self.transport_name = "python_http_over_managed_openssh_tunnel"
         self._gate_binding: tuple[str, str, str, str] | None = None
         self.connection_factory = connection_factory
 
@@ -594,24 +678,26 @@ class ProductionSparqlHttpClient:
         max_response_bytes: int,
         gate_binding: tuple[str, str, str, str] | None = None,
     ) -> SparqlHttpResponse:
-        if self.trusted_tls_transport and (self._gate_binding is None or gate_binding != self._gate_binding):
+        if self.trusted_channel_transport and (self._gate_binding is None or gate_binding != self._gate_binding):
             raise SparqlDispatchDenied("PRODUCTION_CLIENT_REQUIRES_GATED_TRANSPORT")
         if endpoint != self.endpoint or urlsplit(endpoint).hostname.casefold() != self.allowed_hostname.casefold():
             raise GatedTransportError("ENDPOINT_OR_HOST_MISMATCH")
         if allow_redirects is not False or automatic_retries != 0:
             raise GatedTransportError("REDIRECTS_AND_HIDDEN_RETRIES_FORBIDDEN")
-        try:
-            auth = self.auth_header_provider()
-        except Exception:
-            raise SparqlDispatchDenied("AUTHENTICATION_SOURCE_UNAVAILABLE_OR_INVALID") from None
-        if (
-            not isinstance(auth, tuple) or len(auth) != 2
-            or not isinstance(auth[0], str) or not re.fullmatch(r"[A-Za-z0-9-]+", auth[0])
-            or auth[0].casefold() in {"host", "content-length", "content-type", "accept", "transfer-encoding"}
-            or not isinstance(auth[1], str) or not auth[1].strip()
-            or any((ord(char) < 0x20 and char != "\t") or ord(char) == 0x7F for char in auth[1])
-        ):
-            raise SparqlDispatchDenied("AUTHENTICATION_SOURCE_UNAVAILABLE_OR_INVALID")
+        auth: tuple[str, str] | None = None
+        if self.transport_security_mode == "https_tls":
+            try:
+                auth = self.auth_header_provider() if self.auth_header_provider is not None else None
+            except Exception:
+                raise SparqlDispatchDenied("AUTHENTICATION_SOURCE_UNAVAILABLE_OR_INVALID") from None
+            if (
+                not isinstance(auth, tuple) or len(auth) != 2
+                or not isinstance(auth[0], str) or not re.fullmatch(r"[A-Za-z0-9-]+", auth[0])
+                or auth[0].casefold() in {"host", "content-length", "content-type", "accept", "transfer-encoding"}
+                or not isinstance(auth[1], str) or not auth[1].strip()
+                or any((ord(char) < 0x20 and char != "\t") or ord(char) == 0x7F for char in auth[1])
+            ):
+                raise SparqlDispatchDenied("AUTHENTICATION_SOURCE_UNAVAILABLE_OR_INVALID")
         parts = urlsplit(endpoint)
         port = parts.port or 443
         target = parts.path or "/"
@@ -619,24 +705,52 @@ class ProductionSparqlHttpClient:
             "Content-Type": "application/sparql-query; charset=utf-8",
             "Accept": "application/sparql-results+json",
             "Accept-Encoding": "identity",
-            auth[0]: auth[1],
         }
+        if auth is not None:
+            headers[auth[0]] = auth[1]
         deadline = time.monotonic() + timeout_seconds
         if self.connection_factory is None:
-            addresses = _resolve_host_with_timeout(
-                parts.hostname,
-                port,
-                max(0.0, deadline - time.monotonic()),
-            )
-            connection = _ResolvedAddressHTTPSConnection(
-                parts.hostname,
-                port,
-                timeout=max(0.0, deadline - time.monotonic()),
-                context=ssl.create_default_context(),
-                addresses=addresses,
-            )
+            if self.transport_security_mode == "https_tls":
+                addresses = _resolve_host_with_timeout(
+                    parts.hostname,
+                    port,
+                    max(0.0, deadline - time.monotonic()),
+                )
+                connection = _ResolvedAddressHTTPSConnection(
+                    parts.hostname,
+                    port,
+                    timeout=max(0.0, deadline - time.monotonic()),
+                    context=ssl.create_default_context(),
+                    addresses=addresses,
+                )
+            else:
+                if self.ssh_tunnel_session is None or self.ssh_tunnel_binding is None:
+                    raise SparqlDispatchDenied("SSH_TUNNEL_BINDING_MISSING")
+                try:
+                    if not self.ssh_tunnel_session.active:
+                        self.ssh_tunnel_session.start(timeout_seconds=max(0.0, deadline - time.monotonic()))
+                    self.ssh_tunnel_session.ensure_active(
+                        timeout_seconds=max(0.05, min(2.0, deadline - time.monotonic()))
+                    )
+                except SshTunnelError as exc:
+                    raise SparqlDispatchDenied(str(exc)) from None
+                if self.ssh_tunnel_session.binding.binding_sha256 != self.ssh_tunnel_binding.binding_sha256:
+                    raise SparqlDispatchDenied("SSH_TUNNEL_BINDING_MISMATCH")
+                connection = HTTPConnection(
+                    self.ssh_tunnel_binding.local_host,
+                    self.ssh_tunnel_binding.local_port,
+                    timeout=max(0.0, deadline - time.monotonic()),
+                )
         else:
-            connection = self.connection_factory(parts.hostname, port, timeout_seconds)
+            if self.transport_security_mode == "ssh_local_tunnel" and self.ssh_tunnel_session is not None:
+                self.ssh_tunnel_session.ensure_active(
+                    timeout_seconds=max(0.05, min(2.0, deadline - time.monotonic()))
+                )
+                connect_host = self.ssh_tunnel_binding.local_host
+                connect_port = self.ssh_tunnel_binding.local_port
+            else:
+                connect_host, connect_port = parts.hostname, port
+            connection = self.connection_factory(connect_host, connect_port, timeout_seconds)
         try:
             def apply_deadline() -> None:
                 remaining_time = deadline - time.monotonic()
@@ -658,7 +772,11 @@ class ProductionSparqlHttpClient:
             response_obj = connection.getresponse()
             apply_deadline()
             socket_obj = getattr(connection, "sock", None)
-            certificate = socket_obj.getpeercert(binary_form=True) if socket_obj is not None else None
+            certificate = (
+                socket_obj.getpeercert(binary_form=True)
+                if socket_obj is not None and self.transport_security_mode == "https_tls"
+                else None
+            )
             certificate_hash = hashlib.sha256(certificate).hexdigest() if certificate else None
             chunks: list[bytes] = []
             remaining_bytes = max_response_bytes
@@ -701,6 +819,13 @@ class ProductionSparqlHttpClient:
             transport_name=self.transport_name,
             tls_peer_certificate_sha256=certificate_hash,
             body_truncated=body_truncated,
+            transport_security_mode=self.transport_security_mode if self.trusted_channel_transport else "unverified",
+            secure_channel_verified=self.trusted_channel_transport,
+            tunnel_binding_sha256=(
+                self.ssh_tunnel_binding.binding_sha256
+                if self.transport_security_mode == "ssh_local_tunnel" and self.trusted_channel_transport
+                and self.ssh_tunnel_binding is not None else None
+            ),
         )
 
     def _bind_live_gate(
@@ -712,8 +837,8 @@ class ProductionSparqlHttpClient:
         approval_reference: str,
     ) -> None:
         """Bind this client to the already validated one-question policy gate."""
-        if not self.trusted_tls_transport:
-            raise GatedTransportError("injected test connections cannot be live-bound")
+        if not self.trusted_channel_transport:
+            raise GatedTransportError("unverified or injected connections cannot be live-bound")
         if not question_id or not run_id or not policy_sha256 or not approval_reference:
             raise GatedTransportError("live gate binding is incomplete")
         self._gate_binding = (question_id, run_id, policy_sha256, approval_reference)
@@ -809,14 +934,16 @@ class GatedSparqlTransport:
                 and policy.max_query_bytes <= 262_144
             ):
                 raise GatedTransportError("production policy exceeds the fixed Q03 pilot safety ceilings")
-            if not client.trusted_tls_transport:
-                raise GatedTransportError("production dispatch requires the built-in verified TLS opener")
+            if not client.trusted_channel_transport:
+                raise GatedTransportError("production dispatch requires built-in verified TLS or managed SSH-tunnel transport")
             if (
                 client.endpoint != policy.endpoint
                 or client.allowed_hostname != policy.allowed_hostname
                 or client.credential_source_ref != policy.credential_source_ref
+                or client.transport_security_mode != policy.transport_security_mode
+                or client.ssh_tunnel_binding != policy.ssh_tunnel_binding
             ):
-                raise GatedTransportError("production client endpoint, hostname, or credential source mismatch")
+                raise GatedTransportError("production client endpoint, transport, hostname, or credential source mismatch")
             if not isinstance(dispatch_approval, LiveDispatchApproval):
                 raise GatedTransportError("production dispatch requires explicit scoped owner authorization")
             if (
@@ -884,7 +1011,7 @@ class GatedSparqlTransport:
             "schema": "cwq50.sparql-transport-capture.v1",
             "capture_origin": (
                 "captured_runtime"
-                if isinstance(self.client, ProductionSparqlHttpClient) and self.client.trusted_tls_transport
+                if isinstance(self.client, ProductionSparqlHttpClient) and self.client.trusted_channel_transport
                 else "mock_fixture"
             ),
             "question_id": self.question_id,
@@ -893,6 +1020,18 @@ class GatedSparqlTransport:
             "method": self.method,
             "endpoint_url": self.policy.endpoint,
             "allowed_hostname": self.policy.allowed_hostname or urlsplit(self.policy.endpoint).hostname,
+            "transport_security_mode": self.policy.transport_security_mode,
+            "ssh_tunnel_binding": (
+                asdict(self.policy.ssh_tunnel_binding) if self.policy.ssh_tunnel_binding is not None else None
+            ),
+            "ssh_tunnel_binding_sha256": (
+                self.policy.ssh_tunnel_binding.binding_sha256
+                if self.policy.ssh_tunnel_binding is not None else None
+            ),
+            "local_connection_endpoint": (
+                self.policy.ssh_tunnel_binding.local_endpoint
+                if self.policy.ssh_tunnel_binding is not None else None
+            ),
             "kg_snapshot_id": self.policy.kg_snapshot_id,
             "kg_snapshot_sha256": self.policy.kg_snapshot_sha256,
             "snapshot_provenance_ref": self.policy.snapshot_provenance_ref,
@@ -981,6 +1120,15 @@ class GatedSparqlTransport:
                 "request_sha256": query_hash,
                 "endpoint_url": self.policy.endpoint,
                 "allowed_hostname": self.policy.allowed_hostname or urlsplit(self.policy.endpoint).hostname,
+                "transport_security_mode": self.policy.transport_security_mode,
+                "tunnel_binding_sha256": (
+                    self.policy.ssh_tunnel_binding.binding_sha256
+                    if self.policy.ssh_tunnel_binding is not None else None
+                ),
+                "local_connection_endpoint": (
+                    self.policy.ssh_tunnel_binding.local_endpoint
+                    if self.policy.ssh_tunnel_binding is not None else None
+                ),
                 "dispatched": dispatched,
                 "retry": attempt_no > 1,
                 "input_tokens": 0,
@@ -1000,6 +1148,13 @@ class GatedSparqlTransport:
                 "tls_verified": response.tls_verified if response is not None else None,
                 "tls_peer_certificate_sha256": response.tls_peer_certificate_sha256 if response is not None else None,
                 "transport_name": response.transport_name if response is not None else None,
+                "transport_security_mode": response.transport_security_mode if response is not None else None,
+                "secure_channel_verified": response.secure_channel_verified if response is not None else None,
+                "tunnel_binding_sha256": response.tunnel_binding_sha256 if response is not None else None,
+                "local_connection_endpoint": (
+                    self.policy.ssh_tunnel_binding.local_endpoint
+                    if self.policy.ssh_tunnel_binding is not None else None
+                ),
                 "safe_response_headers_json": json.dumps(
                     self._safe_response_headers(response.headers),
                     sort_keys=True,
@@ -1252,11 +1407,27 @@ class GatedSparqlTransport:
                 )
                 raise GatedTransportError("REDIRECT_REJECTED")
 
-            if isinstance(self.client, ProductionSparqlHttpClient) and (
-                response.tls_verified is not True
-                or response.transport_name != "python_https_verified_tls"
-                or response.tls_peer_certificate_sha256 is None
-            ):
+            secure_response = False
+            if isinstance(self.client, ProductionSparqlHttpClient):
+                if self.policy.transport_security_mode == "https_tls":
+                    secure_response = (
+                        response.tls_verified is True
+                        and response.secure_channel_verified is True
+                        and response.transport_security_mode == "https_tls"
+                        and response.transport_name == "python_https_verified_tls"
+                        and response.tls_peer_certificate_sha256 is not None
+                    )
+                elif self.policy.transport_security_mode == "ssh_local_tunnel":
+                    binding = self.policy.ssh_tunnel_binding
+                    secure_response = (
+                        binding is not None
+                        and response.tls_verified is False
+                        and response.secure_channel_verified is True
+                        and response.transport_security_mode == "ssh_local_tunnel"
+                        and response.transport_name == "python_http_over_managed_openssh_tunnel"
+                        and response.tunnel_binding_sha256 == binding.binding_sha256
+                    )
+            if isinstance(self.client, ProductionSparqlHttpClient) and not secure_response:
                 self._record(
                     request_id=request_id,
                     attempt_no=attempt_no,
@@ -1268,10 +1439,10 @@ class GatedSparqlTransport:
                     cost_usd=self.policy.max_cost_per_attempt_usd,
                     status_code=response.status_code,
                     response=response,
-                    failure_code="UNVERIFIED_TLS_TRANSPORT",
+                    failure_code="UNVERIFIED_TRANSPORT_SECURITY",
                     capture_ref=capture_ref,
                 )
-                raise GatedTransportError("UNVERIFIED_TLS_TRANSPORT")
+                raise GatedTransportError("UNVERIFIED_TRANSPORT_SECURITY")
 
             response_content_encoding = self._header(response.headers, "content-encoding") or "identity"
             if response.body_truncated or len(response.body) > self.policy.max_response_bytes:
@@ -1436,6 +1607,8 @@ def transport_capture_manifest_verifier(
                 or parsed.question_input_sha256 != manifest_data.get("question_input_sha256")
                 or parsed.capture_run_id != manifest_data.get("run_id")
                 or parsed.endpoint_url != manifest_data.get("endpoint_url")
+                or parsed.transport_security_mode not in {None, manifest_data.get("transport_security_mode")}
+                or parsed.tunnel_binding_sha256 != manifest_data.get("ssh_tunnel_binding_sha256")
                 or parsed.source_provenance_ref != manifest_data.get("source_provenance_ref")
                 or parsed.kg_snapshot_id != manifest_data.get("kg_snapshot_id")
                 or parsed.kg_snapshot_sha256 != manifest_data.get("kg_snapshot_sha256")
@@ -1446,7 +1619,35 @@ def transport_capture_manifest_verifier(
             endpoint = manifest_data.get("endpoint_url")
             host = manifest_data.get("allowed_hostname")
             parts = urlsplit(endpoint) if isinstance(endpoint, str) else None
-            if parts is None or parts.scheme != "https" or parts.hostname is None or parts.hostname.casefold() != str(host).casefold():
+            security_mode = manifest_data.get("transport_security_mode")
+            if (
+                parts is None or parts.hostname is None
+                or parts.hostname.casefold() != str(host).casefold()
+            ):
+                return False
+            tunnel_binding_data = manifest_data.get("ssh_tunnel_binding")
+            if security_mode == "https_tls":
+                if parts.scheme != "https" or tunnel_binding_data is not None:
+                    return False
+                tunnel_binding_hash = None
+                local_endpoint = None
+            elif security_mode == "ssh_local_tunnel":
+                if parts.scheme != "http" or not isinstance(tunnel_binding_data, Mapping):
+                    return False
+                try:
+                    binding = SshTunnelBinding(**dict(tunnel_binding_data))
+                except (TypeError, ValueError):
+                    return False
+                tunnel_binding_hash = binding.binding_sha256
+                local_endpoint = binding.local_endpoint
+                if (
+                    endpoint != binding.logical_endpoint
+                    or host != binding.remote_host
+                    or manifest_data.get("ssh_tunnel_binding_sha256") != tunnel_binding_hash
+                    or manifest_data.get("local_connection_endpoint") != local_endpoint
+                ):
+                    return False
+            else:
                 return False
             attempts = manifest_data.get("attempts")
             if not isinstance(attempts, list):
@@ -1461,21 +1662,41 @@ def transport_capture_manifest_verifier(
                     or not isinstance(attempt.get("allowed_hostname"), str)
                     or attempt["allowed_hostname"].casefold() != host.casefold()
                     or attempt.get("redirect_count") != 0
+                    or attempt.get("transport_security_mode") != security_mode
+                    or attempt.get("tunnel_binding_sha256") != tunnel_binding_hash
+                    or attempt.get("local_connection_endpoint") != local_endpoint
                 ):
                     return False
                 if attempt.get("http_status") is None:
                     if attempt.get("outcome") not in {"timeout", "failed"} or attempt.get("response_sha256") is not None:
                         return False
-                elif (
-                    attempt.get("final_url") != endpoint
-                    or attempt.get("final_url_matches_allowlist") is not True
-                    or attempt.get("tls_verified") is not True
-                    or attempt.get("transport_name") != "python_https_verified_tls"
-                    or not isinstance(attempt.get("tls_peer_certificate_sha256"), str)
-                    or not re.fullmatch(r"[0-9a-f]{64}", attempt.get("tls_peer_certificate_sha256", ""))
-                    or not isinstance(attempt.get("response_capture_ref"), str)
-                ):
-                    return False
+                else:
+                    common_response_valid = (
+                        attempt.get("final_url") == endpoint
+                        and attempt.get("final_url_matches_allowlist") is True
+                        and isinstance(attempt.get("response_capture_ref"), str)
+                    )
+                    if security_mode == "https_tls":
+                        secure_transport_valid = (
+                            attempt.get("tls_verified") is True
+                            and attempt.get("secure_channel_verified") is True
+                            and attempt.get("transport_security_mode") == "https_tls"
+                            and attempt.get("transport_name") == "python_https_verified_tls"
+                            and isinstance(attempt.get("tls_peer_certificate_sha256"), str)
+                            and re.fullmatch(r"[0-9a-f]{64}", attempt.get("tls_peer_certificate_sha256", "")) is not None
+                        )
+                    else:
+                        secure_transport_valid = (
+                            attempt.get("tls_verified") is False
+                            and attempt.get("secure_channel_verified") is True
+                            and attempt.get("transport_security_mode") == "ssh_local_tunnel"
+                            and attempt.get("transport_name") == "python_http_over_managed_openssh_tunnel"
+                            and attempt.get("tunnel_binding_sha256") == tunnel_binding_hash
+                            and attempt.get("local_connection_endpoint") == local_endpoint
+                            and attempt.get("tls_peer_certificate_sha256") is None
+                        )
+                    if not common_response_valid or not secure_transport_valid:
+                        return False
             actual_by_query: dict[str, list[Mapping[str, Any]]] = {}
             for attempt in dispatched:
                 query_hash = attempt.get("request_sha256")

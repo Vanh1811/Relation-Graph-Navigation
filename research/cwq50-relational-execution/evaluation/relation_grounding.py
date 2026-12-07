@@ -25,7 +25,8 @@ if TYPE_CHECKING:
     from evaluation.plan_generation import GoldFreePlanInput
 
 
-DISCOVERY_ARTIFACT_SCHEMA = "cwq50.relation-discovery.v2"
+DISCOVERY_ARTIFACT_SCHEMA = "cwq50.relation-discovery.v3"
+LEGACY_DISCOVERY_ARTIFACT_SCHEMA = "cwq50.relation-discovery.v2"
 GROUNDED_PLAN_RECORD_SCHEMA = "cwq50.grounded-plan-record.v2"
 
 
@@ -340,28 +341,40 @@ class RelationDiscoveryArtifact:
     artifact_sha256: str
     endpoint_url: str | None = None
     source_provenance_ref: str | None = None
+    transport_security_mode: str | None = None
+    tunnel_binding_sha256: str | None = None
+    artifact_schema: str = DISCOVERY_ARTIFACT_SCHEMA
 
     def __post_init__(self) -> None:
         for name in ("question_id", "kg_snapshot_id", "capture_run_id"):
             _nonempty(getattr(self, name), name)
         for name in ("question_input_sha256", "kg_snapshot_sha256", "capture_code_sha256", "artifact_sha256"):
             _check_sha(getattr(self, name), name)
+        if self.artifact_schema not in {DISCOVERY_ARTIFACT_SCHEMA, LEGACY_DISCOVERY_ARTIFACT_SCHEMA}:
+            raise RelationGroundingError("unsupported relation discovery artifact schema")
         if self.origin not in {"captured_runtime", "mock_fixture"}:
             raise RelationGroundingError("origin must be captured_runtime or mock_fixture")
         if self.origin == "captured_runtime":
             _nonempty(self.endpoint_url, "endpoint_url")
             _nonempty(self.source_provenance_ref, "source_provenance_ref")
             endpoint = urlsplit(self.endpoint_url)
-            if (
-                endpoint.scheme != "https"
-                or not endpoint.hostname
-                or endpoint.username is not None
-                or endpoint.password is not None
-                or endpoint.query
-                or endpoint.fragment
+            common_invalid = (
+                not endpoint.hostname or endpoint.username is not None or endpoint.password is not None
+                or endpoint.query or endpoint.fragment
+            )
+            if endpoint.scheme == "https":
+                if common_invalid or self.transport_security_mode not in {None, "https_tls"} or self.tunnel_binding_sha256 is not None:
+                    raise RelationGroundingError("captured HTTPS endpoint transport metadata is invalid")
+            elif (
+                endpoint.scheme != "http"
+                or common_invalid
+                or self.artifact_schema != DISCOVERY_ARTIFACT_SCHEMA
+                or self.transport_security_mode != "ssh_local_tunnel"
+                or not isinstance(self.tunnel_binding_sha256, str)
+                or not re.fullmatch(r"[0-9a-f]{64}", self.tunnel_binding_sha256)
             ):
                 raise RelationGroundingError(
-                    "captured runtime endpoint must be credential-free HTTPS without query or fragment"
+                    "captured HTTP endpoint requires v3 SSH-tunnel evidence and no URL credentials"
                 )
         elif (
             (self.endpoint_url is not None and not isinstance(self.endpoint_url, str))
@@ -419,8 +432,8 @@ class RelationDiscoveryArtifact:
         return [item.to_dict() for item in self.selection.selected]
 
     def _artifact_payload(self) -> dict[str, object]:
-        return {
-            "schema": DISCOVERY_ARTIFACT_SCHEMA,
+        payload: dict[str, object] = {
+            "schema": self.artifact_schema,
             "question_id": self.question_id,
             "question_input_sha256": self.question_input_sha256,
             "topic_entity_ids": list(self.topic_entity_ids),
@@ -434,6 +447,10 @@ class RelationDiscoveryArtifact:
             "queries": [item.to_dict() for item in self.queries],
             "selection": self.selection.to_dict(),
         }
+        if self.artifact_schema == DISCOVERY_ARTIFACT_SCHEMA:
+            payload["transport_security_mode"] = self.transport_security_mode
+            payload["tunnel_binding_sha256"] = self.tunnel_binding_sha256
+        return payload
 
     def _validate_evidence_hashes(self) -> None:
         if self.selection.input_sha256 != _sha256(self._selection_input_payload()):
@@ -468,10 +485,13 @@ class RelationDiscoveryArtifact:
             "capture_code_sha256", "endpoint_url", "source_provenance_ref",
             "queries", "selection", "artifact_sha256",
         }
+        schema = raw.get("schema")
+        if schema == DISCOVERY_ARTIFACT_SCHEMA:
+            expected.update({"transport_security_mode", "tunnel_binding_sha256"})
+        elif schema != LEGACY_DISCOVERY_ARTIFACT_SCHEMA:
+            raise RelationGroundingError("unsupported relation discovery artifact schema")
         if set(raw) != expected:
             raise RelationGroundingError("relation discovery artifact fields do not match schema")
-        if raw["schema"] != DISCOVERY_ARTIFACT_SCHEMA:
-            raise RelationGroundingError("unsupported relation discovery artifact schema")
         if not isinstance(raw["topic_entity_ids"], list) or not isinstance(raw["queries"], list):
             raise RelationGroundingError("topic_entity_ids and queries must be arrays")
         query_fields = {
@@ -554,6 +574,9 @@ class RelationDiscoveryArtifact:
                 capture_code_sha256=raw["capture_code_sha256"],
                 endpoint_url=raw["endpoint_url"],
                 source_provenance_ref=raw["source_provenance_ref"],
+                transport_security_mode=raw.get("transport_security_mode"),
+                tunnel_binding_sha256=raw.get("tunnel_binding_sha256"),
+                artifact_schema=schema,
                 queries=tuple(queries),
                 selection=selection,
                 artifact_sha256=raw["artifact_sha256"],
@@ -574,6 +597,8 @@ def create_relation_discovery_artifact(
     capture_code_sha256: str,
     endpoint_url: str | None = None,
     source_provenance_ref: str | None = None,
+    transport_security_mode: str | None = None,
+    tunnel_binding_sha256: str | None = None,
     queries: Sequence[DiscoveryQueryEvidence],
     selected: Sequence[SelectedRelationEvidence],
     selector_id: str,
@@ -582,10 +607,13 @@ def create_relation_discovery_artifact(
 ) -> RelationDiscoveryArtifact:
     """Build a deterministic artifact from CoR head/tail candidate results.
 
-    Runtime captures must include their exact HTTPS endpoint and an external
-    source-provenance reference. Mock fixtures may leave both fields null.
+    Runtime captures must include their exact endpoint and source provenance.
+    Plain HTTP is accepted only as v3 evidence bound to a managed SSH tunnel.
     """
     input_hash = gold_free_input_sha256(question_input)
+    if origin == "captured_runtime" and endpoint_url is not None and transport_security_mode is None:
+        if urlsplit(endpoint_url).scheme == "https":
+            transport_security_mode = "https_tls"
     query_tuple = tuple(queries)
     selected_tuple = tuple(selected)
     query_payload = {
@@ -601,7 +629,7 @@ def create_relation_discovery_artifact(
         response_sha256=selection_response_sha256,
         selected=selected_tuple,
     )
-    payload = {
+    payload: dict[str, object] = {
         "schema": DISCOVERY_ARTIFACT_SCHEMA,
         "question_id": question_input.question_id,
         "question_input_sha256": input_hash,
@@ -616,6 +644,8 @@ def create_relation_discovery_artifact(
         "queries": [query.to_dict() for query in query_tuple],
         "selection": selection.to_dict(),
     }
+    payload["transport_security_mode"] = transport_security_mode
+    payload["tunnel_binding_sha256"] = tunnel_binding_sha256
     return RelationDiscoveryArtifact(
         question_id=question_input.question_id,
         question_input_sha256=input_hash,
@@ -627,6 +657,9 @@ def create_relation_discovery_artifact(
         capture_code_sha256=capture_code_sha256,
         endpoint_url=endpoint_url,
         source_provenance_ref=source_provenance_ref,
+        transport_security_mode=transport_security_mode,
+        tunnel_binding_sha256=tunnel_binding_sha256,
+        artifact_schema=DISCOVERY_ARTIFACT_SCHEMA,
         queries=query_tuple,
         selection=selection,
         artifact_sha256=_sha256(payload),

@@ -2,6 +2,8 @@
 
 **Status: `PARTIALLY_READY`.** The offline relation-evidence interface and typed comparison executor are implemented and mock-tested. The real frozen cohort still has **0 grounded plans**, so this report does not authorize or claim a live pilot.
 
+**2026-12-07 connectivity addendum:** The owner reported a successful single-row, read-only smoke query from the Mac through an authenticated SSH tunnel to the then-active job endpoint. This establishes connectivity only; it does not add a Q03 relation candidate, snapshot identity, semantic selection, or accuracy evidence. See [`CWQ50_SINGLE_QUESTION_PILOT_GATE.md`](CWQ50_SINGLE_QUESTION_PILOT_GATE.md) for the exact route, transport safeguards, and remaining blockers. The one-query approval is complete; further SPARQL requests require separate approval.
+
 This report records the earlier three-question proposal. The first pilot is now Q03 only; use [`CWQ50_SINGLE_QUESTION_PILOT_GATE.md`](CWQ50_SINGLE_QUESTION_PILOT_GATE.md) and [`CWQ50_Q03_PILOT_CONFIG.template.json`](CWQ50_Q03_PILOT_CONFIG.template.json). The previous 144-attempt proposal is superseded and is not authorization.
 
 ## Frozen inputs and evidence boundary

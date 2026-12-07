@@ -20,7 +20,7 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=.:../.. \
 - Actual typed plan set and semantic planner: **MISSING**.
 - Eligible exact-cohort CoR/TGAR predictions with execution evidence: **MISSING**, 0/50 each. Fresh50 and mixed CWQ/GrailQA/I41 artifacts are excluded.
 - Exact-ID scoring contract: `evaluation/cwq50_id_scorer.py` and `evaluation/cwq50_id_scorer_config.json`. It is a new contract, not a historical-scorer compatibility claim.
-- NSCC Python/runtime versions, Freebase endpoint/snapshot, service credentials, endpoint cost, and live transport behavior: **UNKNOWN**.
+- NSCC Python/runtime versions, Freebase snapshot/provenance, SSH authentication source, endpoint quota/cost, and live transport behavior beyond one smoke query: **UNKNOWN**. Owner-reported connectivity was verified for job `26423883.pbs101` at internal endpoint `http://x1002c1s4b0n0:8890/sparql` through a Mac SSH tunnel at `127.0.0.1:18890`; it is job-scoped and is not snapshot or Q03 evidence.
 
 The pinned plan-set file must be generated once from only the gold-free projection. The same file and plan hashes go to both per-atom control and conjunction treatment. CoR and TGAR remain separate reference baselines; they are not represented by these two arms.
 
@@ -75,7 +75,7 @@ Both commands are offline artifact readers/writers. The scorer normalizes only e
 
 `reports/NSCC_CWQ50_EXECUTION_CONFIG.template.json` and `reports/CWQ50_LIVE_RUN_APPROVAL_REQUEST.md` contain the draft. Proposed study scope is exactly two relational execution arms over the one frozen 50-ID cohort with pre-pinned plans, so model requests and model tokens are **0**. A provisional protective ceiling is **10,000 physical SPARQL attempts total**, **100 attempts per question/method**, **1 retry maximum per logical query**, **30 seconds per request**, and **6 hours total wall time**. Retries count toward both attempt ceilings. These are proposed limits only; no live wrapper currently enforces them.
 
-The NSCC host, Freebase endpoint and snapshot, authentication source, endpoint quota/price, and maximum spend remain **UNKNOWN**. The Q03 transport enforces exact endpoint and hostname matching, verified HTTPS, bounded DNS/socket deadlines, no redirects/proxies/hidden retries, Q03 attempt/retry/row/byte/time ceilings, a pre-dispatch fsynced ledger reservation, response capture, and explicit spend limits. It requires an owner approval capability bound to the complete policy hash, an independent trusted authorization verifier, and durable evidence stores. Because no Q03 real plan or request schedule exists, the expected request count and spend ceiling cannot yet be confirmed. No live approval request is ready to submit. Do not fill these unknowns by assumption.
+The Q03 logical Freebase endpoint is observed for one PBS job, but the snapshot and authentication/host-key provenance, endpoint quota/price, and maximum spend remain **UNKNOWN**. Its transport enforces exact endpoint and hostname matching over verified HTTPS or through the explicit managed OpenSSH local-forward mode. Tunnel mode binds only to local loopback, verifies a pinned known-hosts store, and records the remote endpoint and tunnel binding. Both modes retain no redirects/proxies/hidden retries, Q03 attempt/retry/row/byte/time ceilings, pre-dispatch fsynced accounting, response capture, and spend gates. The high-level Q03 orchestrator is missing, so no live approval request or execution command is ready. Do not fill unknowns by assumption.
 
 ## Approval gate and stop conditions
 

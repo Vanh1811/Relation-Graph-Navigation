@@ -1,0 +1,50 @@
+{
+  "schema": "cwq50.q03-connectivity-smoke-evidence.v1",
+  "status": "OWNER_REPORTED_CONNECTIVITY_VERIFIED",
+  "recorded_date": "2026-12-07",
+  "evidence_source": "User-provided NSCC terminal transcript",
+  "capture_origin": "owner_reported_not_runner_captured",
+  "scope": "Connectivity smoke test only; not Q03 execution, relation grounding, answer scoring, or benchmark evidence.",
+  "pbs_job": {
+    "job_id": "26423883.pbs101",
+    "state_at_report": "R",
+    "compute_host": "x1002c1s4b0n0"
+  },
+  "route": {
+    "ssh_login": "anh010@aspire2antu.nscc.sg",
+    "transport": "Authenticated OpenSSH local port forward",
+    "local_endpoint": "http://127.0.0.1:18890/sparql",
+    "logical_internal_endpoint": "http://x1002c1s4b0n0:8890/sparql"
+  },
+  "request": {
+    "method": "GET",
+    "query": "SELECT ?s ?p ?o WHERE { GRAPH <http://freebase.com> { ?s ?p ?o } } LIMIT 1",
+    "physical_sparql_request_count": 1,
+    "retries": 0,
+    "model_requests": 0,
+    "holdout_access": false,
+    "gold_answer_access": false
+  },
+  "response": {
+    "http_status": 200,
+    "content_type": "application/sparql-results+json",
+    "valid_sparql_json": true,
+    "binding_count": 1,
+    "binding": {
+      "s": "http://rdf.freebase.com/ns/american_football.football_player.footballdb_id",
+      "p": "http://www.w3.org/1999/02/22-rdf-syntax-ns#type",
+      "o": "http://www.w3.org/2002/07/owl#FunctionalProperty"
+    }
+  },
+  "limitations": [
+    "The raw response bytes and HTTP headers were not captured by the research runner.",
+    "The result verifies that the named graph was queryable through the tunnel at test time; it does not identify an immutable graph snapshot.",
+    "No Q03 relation-discovery candidates, semantic selection, typed plan, execution arms, or score were produced.",
+    "The compute hostname is tied to the PBS job and must be revalidated before any later run."
+  ],
+  "authorization": {
+    "scope": "Exactly one read-only smoke request",
+    "state": "COMPLETED",
+    "additional_live_requests_authorized": false
+  }
+}

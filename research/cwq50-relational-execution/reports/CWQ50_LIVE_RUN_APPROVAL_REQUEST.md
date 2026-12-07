@@ -1,6 +1,6 @@
 # CWQ-50 Live Run Approval Request — Draft
 
-**Not ready to submit or execute.** This is an older full-cohort draft: actual plans, endpoint identity, endpoint cost, and a 50-question live runner are unavailable. A separate production transport has since been implemented for Q03 only; it remains disabled and is not authorization. Current live request allowance remains zero.
+**Not ready to submit or execute.** This is an older full-cohort draft: actual plans, snapshot identity, endpoint cost, and a 50-question live runner are unavailable. A Q03-only transport now supports verified HTTPS or an exact internal HTTP endpoint through a managed, host-key-pinned SSH tunnel; it remains disabled and is not authorization. Owner-reported smoke connectivity for one PBS job does not change the 50-question scope or authorize further requests. Current live request allowance remains zero.
 
 ## Proposed experiment
 
