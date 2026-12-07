@@ -9,6 +9,16 @@
     "topic_entity_ids": ["m.07c1_2", "m.052tn3j"],
     "gold_answers_or_labels_in_generation": false
   },
+  "scheduler_observation": {
+    "job_id": "26423883.pbs101",
+    "state": "R",
+    "compute_host": "x1002c1s4b0n0",
+    "allocated_cpus": 16,
+    "allocated_memory_gb": 256,
+    "reported_date": "2026-12-07",
+    "evidence_source": "Owner-provided current PBS scheduler confirmation; recheck immediately before any approved dispatch",
+    "evidence_scope": "Job routing and allocated resources only; not graph snapshot, quota, forwarding policy, or dispatch authorization"
+  },
   "methods": ["per_atom_control", "conjunction_pushdown_treatment"],
   "shared_pinned_plan_required": true,
   "evidence_store": {
@@ -27,6 +37,7 @@
   "freebase": {
     "transport_security_mode": "ssh_local_tunnel",
     "endpoint": "http://x1002c1s4b0n0:8890/sparql",
+    "named_graph_iri": "http://freebase.com",
     "allowed_host": "x1002c1s4b0n0",
     "exact_endpoint_allowlist": ["http://x1002c1s4b0n0:8890/sparql"],
     "ssh_tunnel_binding": {
@@ -42,7 +53,7 @@
     },
     "local_connection_endpoint": "http://127.0.0.1:18890/sparql",
     "transport_security_note": "SSH protects Mac-to-NSCC-login traffic; login-to-compute HTTP relies on NSCC internal network controls and requires policy confirmation.",
-    "endpoint_observation_scope": "job-26423883.pbs101 only; revalidate current PBS compute host before any later run",
+    "endpoint_observation_scope": "Current owner-reported scheduler status for job 26423883.pbs101 on x1002c1s4b0n0; revalidate immediately before dispatch",
     "connectivity_evidence_status": "VERIFIED_CONNECTIVITY_ONLY",
     "connectivity_evidence_source": "owner-reported one-row smoke test from Mac through SSH tunnel; no runner capture manifest",
     "snapshot_id": "UNKNOWN",
@@ -74,6 +85,24 @@
     "max_cost_per_attempt_usd": 0,
     "max_total_spend_usd": 0,
     "zero_cost_quota_evidence": "UNKNOWN"
+  },
+  "discovery_only_limits_not_authorized": {
+    "stage": "discovery",
+    "max_physical_attempts": 4,
+    "max_retries_per_query": 0,
+    "max_response_rows": 100,
+    "max_response_bytes": 1000000,
+    "max_query_bytes": 262144,
+    "max_request_timeout_seconds": 30,
+    "max_total_wall_seconds": 300,
+    "max_concurrency": 1,
+    "max_model_requests": 0,
+    "max_model_input_tokens": 0,
+    "max_model_output_tokens": 0,
+    "max_model_spend_usd": 0,
+    "max_cost_per_attempt_usd": "UNKNOWN",
+    "max_total_spend_usd": "UNKNOWN",
+    "quota_evidence_ref": "UNKNOWN"
   },
   "request_accounting": {
     "count_failures_timeouts_and_retries_as_physical_attempts": true,

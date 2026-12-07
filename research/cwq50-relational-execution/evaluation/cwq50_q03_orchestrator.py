@@ -20,6 +20,7 @@ import re
 import stat
 import sys
 from typing import Any, Callable, Mapping
+from urllib.parse import urlsplit
 
 from evaluation import cwq50_harness as harness
 from evaluation.cwq50_q03_preflight import evaluate_config
@@ -40,6 +41,7 @@ from evaluation.gated_sparql_transport import (
     SparqlTransportPolicy,
     transport_capture_manifest_verifier,
 )
+from evaluation.ssh_tunnel import SshTunnelBinding
 from evaluation.grounded_selection import ReviewedSelectionDecision, select_and_build_grounded_plan
 from evaluation.plan_generation import GoldFreePlanInput
 from evaluation.relation_grounding import (
@@ -66,6 +68,7 @@ from evaluation.cwq50_harness import FROZEN_CWQ50_MANIFEST_SHA256
 
 
 JOURNAL_SCHEMA = "cwq50.q03-stage-journal.v1"
+FREEBASE_GRAPH_IRI = "http://freebase.com"
 STAGES = (
     "initialized",
     "discovery_captured",
@@ -83,6 +86,52 @@ SHA256_RE = re.compile(r"[0-9a-f]{64}\Z")
 
 class Q03OrchestrationError(RuntimeError):
     """The local workflow is invalid, incomplete, or cannot safely resume."""
+
+
+def _validate_scheduler_endpoint_binding(config: Mapping[str, Any]) -> None:
+    """Require endpoint, named graph, and SSH route to match the recorded PBS job."""
+    scheduler = config.get("scheduler_observation")
+    freebase = config.get("freebase")
+    if not isinstance(scheduler, Mapping) or not isinstance(freebase, Mapping):
+        raise Q03OrchestrationError("SCHEDULER_ROUTE_EVIDENCE_MISSING")
+    job_id = scheduler.get("job_id")
+    state = scheduler.get("state")
+    compute_host = scheduler.get("compute_host")
+    endpoint = freebase.get("endpoint")
+    binding = freebase.get("ssh_tunnel_binding")
+    try:
+        parts = urlsplit(endpoint)
+        endpoint_port = parts.port
+    except (TypeError, ValueError):
+        raise Q03OrchestrationError("SCHEDULER_ENDPOINT_GRAPH_BINDING_MISMATCH") from None
+    if (
+        not isinstance(job_id, str)
+        or not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", job_id)
+        or state != "R"
+        or not isinstance(compute_host, str)
+        or not re.fullmatch(r"[A-Za-z0-9.-]{1,253}", compute_host)
+        or not isinstance(binding, Mapping)
+        or parts.scheme != "http"
+        or parts.username is not None
+        or parts.password is not None
+        or parts.query
+        or parts.fragment
+        or endpoint != f"http://{compute_host}:8890/sparql"
+        or parts.hostname != compute_host
+        or endpoint_port != 8890
+        or parts.path != "/sparql"
+        or freebase.get("allowed_host") != compute_host
+        or freebase.get("exact_endpoint_allowlist") != [endpoint]
+        or freebase.get("named_graph_iri") != FREEBASE_GRAPH_IRI
+        or binding.get("remote_host") != compute_host
+        or binding.get("remote_port") != 8890
+        or binding.get("login_host") != "aspire2antu.nscc.sg"
+        or binding.get("login_user") != "anh010"
+        or binding.get("local_host") != "127.0.0.1"
+        or binding.get("local_port") != 18890
+        or freebase.get("local_connection_endpoint") != "http://127.0.0.1:18890/sparql"
+    ):
+        raise Q03OrchestrationError("SCHEDULER_ENDPOINT_GRAPH_BINDING_MISMATCH")
 
 
 def _canonical(value: object) -> bytes:
@@ -271,6 +320,7 @@ class Q03RunJournal:
         except OSError as exc:
             raise Q03OrchestrationError("pilot config is unavailable") from exc
         config = _load_json(config_raw, "pilot config")
+        _validate_scheduler_endpoint_binding(config)
         preflight = evaluate_config(config)
         if config.get("question", {}).get("question_id") != Q03_QUESTION_ID:
             raise Q03OrchestrationError("pilot config is not bound to frozen Q03")
@@ -573,7 +623,9 @@ def build_relation_discovery_queries(question_input: GoldFreePlanInput, *, limit
             triple = f"ns:{topic} ?relation ?x ." if direction == "forward" else f"?x ?relation ns:{topic} ."
             query = (
                 "PREFIX ns: <http://rdf.freebase.com/ns/>\n"
-                "SELECT DISTINCT ?relation WHERE {\n  " + triple + "\n}\n"
+                "SELECT DISTINCT ?relation WHERE {\n"
+                f"  GRAPH <{FREEBASE_GRAPH_IRI}> {{ {triple} }}\n"
+                "}\n"
                 f"LIMIT {limit}"
             )
             queries.append({
@@ -678,11 +730,19 @@ def run_q03_discovery_stage(
     if question_input.question_id != latest.get("question_id") or gold_free_input_sha256(question_input) != latest.get("question_input_sha256"):
         raise Q03OrchestrationError("discovery question differs from the pinned gold-free Q03 input")
     config_value = _current_config(journal)
+    _validate_scheduler_endpoint_binding(config_value)
     expected_policy = latest.get("policy_sha256")
+    freebase_config = config_value.get("freebase", {})
+    try:
+        configured_tunnel = SshTunnelBinding(**freebase_config["ssh_tunnel_binding"])
+    except (KeyError, TypeError, ValueError):
+        raise Q03OrchestrationError("DISCOVERY_SCHEDULER_TUNNEL_BINDING_INVALID") from None
     if (
         not policy.live_dispatch_enabled
         or policy.policy_sha256 != expected_policy
-        or policy.endpoint != config_value.get("freebase", {}).get("endpoint")
+        or policy.endpoint != freebase_config.get("endpoint")
+        or policy.ssh_tunnel_binding != configured_tunnel
+        or policy.transport_security_mode != "ssh_local_tunnel"
         or policy.max_total_attempts > 10
         or policy.attempt_cap("discovery") > 4
         or policy.max_retries_per_query != 0
@@ -1524,6 +1584,7 @@ def evaluate_q03_stage_config(config_path: str | Path, inputs_path: str | Path) 
     """Combine current field preflight with frozen gold-free input validation."""
     config_raw = Path(config_path).read_bytes()
     config = _load_json(config_raw, "pilot config")
+    _validate_scheduler_endpoint_binding(config)
     visible, projection_sha, input_sha = load_q03_gold_free_input(inputs_path)
     result = evaluate_config(config)
     return {

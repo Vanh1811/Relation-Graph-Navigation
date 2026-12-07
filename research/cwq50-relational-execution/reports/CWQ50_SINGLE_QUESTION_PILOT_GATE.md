@@ -64,14 +64,14 @@ For a genuine result, the selection decision needs an authenticated review recor
 
 ## 4. Endpoint and snapshot audit
 
-The owner-provided smoke-test transcript identifies the internal service for the then-active job `26423883.pbs101` as `http://x1002c1s4b0n0:8890/sparql`, reached from the Mac as `http://127.0.0.1:18890/sparql` through SSH login `anh010@aspire2antu.nscc.sg`. This is job-scoped connectivity evidence, not a durable endpoint or graph-snapshot identity; the compute host must be re-read from the approved PBS job before a later run. The SSH encryption/authentication terminates at the NSCC login node; the forwarded HTTP leg from that node to the compute node relies on NSCC's internal network controls and is not end-to-end TLS. NSCC's policy for that internal leg must be confirmed before the live pilot. No source document or transcript identifies the KG snapshot ID/hash, endpoint consistency guarantee, quota/pricing, or stable completeness guarantee. The task environment cannot reach the Mac's loopback tunnel and did not use it.
+The owner now reports a current PBS scheduler record for job `26423883.pbs101`: state `R`, compute node `x1002c1s4b0n0`, 16 CPUs, and 256 GB RAM. The corresponding logical endpoint is `http://x1002c1s4b0n0:8890/sparql`; the Mac-side forwarded endpoint is `http://127.0.0.1:18890/sparql`; the requested named graph is `http://freebase.com`. The earlier separately approved smoke query returned HTTP 200 and one valid graph row on that route. This remains owner-reported scheduler/connectivity evidence only. Recheck the PBS job immediately before a future dispatch. Neither the scheduler record nor smoke triple identifies a graph snapshot, endpoint consistency, quota/pricing, or endpoint completeness guarantee. The SSH encryption/authentication terminates at the NSCC login node; the forwarded HTTP leg to the compute node relies on NSCC internal network controls and is not end-to-end TLS, so the forwarding policy still needs confirmation. The task environment cannot reach the Mac's loopback tunnel and did not use it.
 
 | Prerequisite | Current value | Gate |
 |---|---|---|
-| Internal Freebase endpoint | Observed as `http://x1002c1s4b0n0:8890/sparql` for job `26423883.pbs101`; current host must be revalidated | Known for smoke-test job only |
-| Exact allowlist and SSH route | One HTTP origin plus direct SSH login `aspire2antu.nscc.sg`; strict known-host store path/hash and current job host pin remain unknown | Partially prepared |
+| Current scheduler route | Owner reports job `26423883.pbs101` is `R` on `x1002c1s4b0n0` (16 CPUs, 256 GB); endpoint and tunnel target match that host | Recorded; recheck before dispatch |
+| Exact allowlist and SSH route | One HTTP origin `http://x1002c1s4b0n0:8890/sparql`; login `anh010@aspire2antu.nscc.sg`; strict known-host store path/hash and HTTP forwarding policy remain unknown | Route pinned; security approval blocked |
 | Graph snapshot ID and verifiable hash/reference | `UNKNOWN` | Blocked |
-| Capture source provenance / endpoint authentication | Endpoint was reached through an authenticated SSH session per owner report; SSH authentication source and host-key-store hash are not in a trusted capture | Blocked for grounding |
+| Capture source provenance / endpoint authentication | Endpoint was reached through the reported SSH route; SSH authentication source and host-key-store hash are not in a trusted capture | Blocked for grounding |
 | Semantic selection reviewer or approved provider | Missing; model requests proposed at 0 | Blocked |
 | Endpoint quota and approved finite spend ceiling or documented zero-cost quota | `UNKNOWN`; proposed cap `$0` only with written zero-cost quota evidence | Blocked |
 | Enforceable bounded transport | Verified HTTPS and explicit managed OpenSSH local-forward modes are implemented; live dispatch remains disabled | Implemented, not authorized |
@@ -108,17 +108,17 @@ These proposed caps are a request shape for later owner review, not authority to
 
 ## 6. Mac route, offline preflight, and approval gate
 
-The following is the Mac-side tunnel command shape for a future approved run. First, on the NSCC login node, verify the approved PBS job and obtain its current compute hostname; do not reuse the smoke-test host unless it is still the host for that job:
+The following is the Mac-side tunnel command shape for a future approved run. The owner currently reports job `26423883.pbs101` on `x1002c1s4b0n0`; recheck immediately before dispatch and stop if the job is not running on that node:
 
 ```sh
-JOB_ID='<approved-pbs-job-id>'
+JOB_ID=26423883.pbs101
 qstat -f "$JOB_ID" | awk -F ' = ' '/job_state|exec_host/ { print }'
 ```
 
-Then fill `COMPUTE_HOST` with that job's `exec_host` value and `KNOWN_HOSTS` with the owner-reviewed dedicated known-hosts file whose SHA-256 will be pinned in the run policy. Do not generate trust by accepting an unverified host key. This command refuses unknown or changed login-host keys, disables SSH config files and global known-hosts, permits only the explicit loopback forward, and sends no SPARQL query:
+Confirm the output still reports `job_state = R` and `exec_host = x1002c1s4b0n0/…`. `KNOWN_HOSTS` still needs to be provided and its hash independently reviewed; do not generate trust by accepting an unverified host key. This command disables SSH config files and global known-hosts, permits only the explicit loopback forward, and sends no SPARQL query:
 
 ```sh
-COMPUTE_HOST='<current-approved-compute-host>'
+COMPUTE_HOST=x1002c1s4b0n0
 KNOWN_HOSTS="$HOME/.ssh/known_hosts_nscc_q03"
 ssh -F /dev/null \
   -o StrictHostKeyChecking=yes \
@@ -170,13 +170,13 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=.:../.. \
 
 Before a separate approval request can be submitted, the owner must provide or restore:
 
-1. The current PBS job ID and compute host, plus the exact approved SSH login-host identity and a dedicated/pinned `known_hosts` file path and hash. Confirm NSCC permits HTTP forwarding from that login node to the compute host. Recompute the policy after any job, host, port, local-forward, or host-key change.
+1. Recheck PBS job `26423883.pbs101` and compute host `x1002c1s4b0n0` immediately before dispatch, plus the exact approved SSH login-host identity and dedicated/pinned `known_hosts` file path and hash. Confirm NSCC permits HTTP forwarding from that login node to the compute host. Recompute the policy after any job, host, port, local-forward, or host-key change.
 2. Snapshot ID/hash and independently verifiable snapshot provenance; document endpoint consistency behavior. If no immutable snapshot is available, explicitly approve and report the consistency limitation.
 3. The SSH authentication source (agent/key or interactive account authentication) as a secret-free reference. Store no password/private-key material in config, source, ledger, or capture; the tunneled Virtuoso request itself uses no HTTP bearer secret.
 4. Endpoint quota/pricing evidence, maximum cost per attempt, total spend ceiling, and the response-row/byte caps accepted by NSCC. `$0` is valid only with verified zero-cost quota evidence.
 5. A trusted capture verifier and semantic-selection reviewer/key; Q03's complete gold-free relation-discovery artifact, reviewed selection record, and pinned typed plan. The smoke-test triple is not semantic relation-selection evidence.
-6. Durable absolute ledger/capture paths, reviewed and installed trust-verifier implementations, and an operator-facing approval provider for the staged discovery/execution APIs. Any future dispatch interface must reuse one pinned plan for both arms and enforce the shared 10-attempt budget across process restarts.
-7. An independently verifiable owner approval bound to Q03, current endpoint, route/tunnel-binding hash, run ID, policy SHA-256, 10-attempt maximum, and the exact zero-model and spend limits.
+6. Durable absolute ledger/capture paths, reviewed and installed trust-verifier implementations, and an operator-facing approval provider for the staged APIs. A discovery-only request is limited to four attempts. Any later paired execution must reuse one pinned plan for both arms and obtain separate approval for its own 6-attempt stage budget.
+7. An independently verifiable owner approval bound to Q03, current endpoint, route/tunnel-binding hash, run ID, policy SHA-256, discovery stage cap of 4, and the exact zero-model and spend limits.
 
 ### Approval request to prepare after blockers clear (not submitted)
 
@@ -197,7 +197,7 @@ Before a separate approval request can be submitted, the owner must provide or r
 
 This is a request specification, not authorization. Host, snapshot, quota, spend, semantic selection, evidence paths, policy hash, and owner approval remain unresolved.
 
-Only the Mac tunnel route is observed in the owner's connectivity transcript. The managed transport can create its own pinned tunnel only after the current job route and known-host key are independently verified. After all trust, endpoint, snapshot, provenance, quota, and spend prerequisites pass offline review, prepare a separate approval package for the exact runtime invocation, SSH/login and internal service allowlists, 10-attempt maximum, zero retries, 100 rows / 1 MB per response, 30-second request / 300-second total timeout, 0 model requests/tokens, and verified zero-cost quota or a finite spend ceiling. No network dispatch is authorized by this document.
+The smallest discovery approval is specified in [CWQ50_Q03_DISCOVERY_ONLY_APPROVAL_REQUEST.md](CWQ50_Q03_DISCOVERY_ONLY_APPROVAL_REQUEST.md): four discovery attempts, zero retries, and no plan execution. It remains blocked by endpoint snapshot/provenance, completeness, SSH host-key/authentication, NSCC HTTP-forwarding policy, quota/spend, trust verifiers, and the absent live discovery command. Later paired execution requires its own approval; no network dispatch is authorized here.
 
 Do not run a live command until those items are independently verified and separately approved. The current preflight template returns blockers, and no dispatch permit is present.
 

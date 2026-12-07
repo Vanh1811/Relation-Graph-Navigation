@@ -444,7 +444,7 @@ class GatedSparqlTransportTests(unittest.TestCase):
                 run_id="test-run",
                 endpoint=ENDPOINT,
                 approval_reference="test-owner-approval",
-                max_physical_attempts=policy.max_total_attempts,
+                max_physical_attempts=4,
                 policy_sha256=policy.policy_sha256,
                 attempt_ledger_path=str(ledger_path),
                 response_capture_directory=str(response_dir),
@@ -469,6 +469,8 @@ class GatedSparqlTransportTests(unittest.TestCase):
                 dispatch_approval=approval,
                 trusted_approval_verifier=lambda _approval, _policy: True,
             )
+            self.assertEqual(policy.max_total_attempts, 10)
+            self.assertEqual(approval.max_physical_attempts, 4)
             self.assertEqual(transport.dispatch_approval, approval)
             with self.assertRaisesRegex(SparqlDispatchDenied, "PRODUCTION_CLIENT_REQUIRES_GATED_TRANSPORT"):
                 client.request_once(
@@ -501,7 +503,7 @@ class GatedSparqlTransportTests(unittest.TestCase):
                 run_id="test-run",
                 endpoint=ENDPOINT,
                 approval_reference=policy.approval_reference,
-                max_physical_attempts=policy.max_total_attempts,
+                max_physical_attempts=4,
                 policy_sha256=policy.policy_sha256,
                 attempt_ledger_path=str(root / "attempts.jsonl"),
                 response_capture_directory=str(root / "responses"),

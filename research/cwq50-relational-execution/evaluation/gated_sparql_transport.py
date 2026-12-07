@@ -326,6 +326,7 @@ class LiveDispatchApproval:
                 or not self.phase_approval_reference.strip()
                 or not isinstance(self.phase_approval_sha256, str)
                 or not re.fullmatch(r"[0-9a-f]{64}", self.phase_approval_sha256)
+                or self.max_physical_attempts != self.phase_attempt_cap
             ):
                 raise ValueError("stage dispatch approval fields are incomplete or invalid")
 
@@ -1175,10 +1176,10 @@ class GatedSparqlTransport:
                 dispatch_approval.question_id != question_id
                 or dispatch_approval.endpoint != policy.endpoint
                 or dispatch_approval.approval_reference != policy.approval_reference
-                or dispatch_approval.max_physical_attempts != policy.max_total_attempts
+                or dispatch_approval.max_physical_attempts != phase_attempt_cap
                 or dispatch_approval.policy_sha256 != policy.policy_sha256
             ):
-                raise GatedTransportError("owner authorization does not cover this question, endpoint, and attempt cap")
+                raise GatedTransportError("owner authorization does not cover this question, endpoint, and stage attempt cap")
             if not callable(trusted_approval_verifier):
                 raise GatedTransportError("production dispatch requires an independent trusted authorization verifier")
             try:

@@ -7,9 +7,10 @@
 - Frozen CWQ-50 manifest SHA-256: `82f9ecac5450357e55962cf2c8e65c3e86c9d64f2021e065f713b8db623e869f`.
 - Gold-free 50-question projection SHA-256: `cf0ad6b62fe1a0839f6a42c4837b4b78c8fdfda94294482684294c5d364ef4ba`.
 - Q03 input SHA-256: `2fac423eb00d8a738bd4abefdfcd5f74fb6fbc9010dbeca0438d9234c378d6c2`.
-- The owner reported one approved, read-only connectivity smoke query returned HTTP 200 and one valid row through the Mac SSH tunnel for job `26423883.pbs101`. Its recorded endpoint was `http://x1002c1s4b0n0:8890/sparql`; the local tunnel endpoint was `http://127.0.0.1:18890/sparql`. This proves connectivity for that job at that time only. The task runner did not capture the response, so it is not trusted relation-discovery evidence, a snapshot identity, Q03 execution, or a benchmark result.
+- The owner reports current PBS scheduler status `R` for job `26423883.pbs101`, on `x1002c1s4b0n0`, with 16 CPUs and 256 GB RAM. The endpoint route is `http://x1002c1s4b0n0:8890/sparql`; the reported Mac tunnel endpoint is `http://127.0.0.1:18890/sparql`; the requested named graph is `http://freebase.com`. These values are recorded as the current owner-provided scheduler observation, not as an independent task-environment query.
+- The earlier separately approved smoke query returned HTTP 200 and one valid row for the named graph through the Mac tunnel. This is connectivity evidence only. The task runner did not capture that response, so it is not trusted relation-discovery evidence, a snapshot identity, Q03 execution, or a benchmark result.
 - No genuine Q03 relation candidate artifact, reviewed semantic relation selection, or REAL_GROUNDED typed plan is present. Real grounded plans remain 0/50.
-- The NSCC endpoint and graph snapshot are not yet current or independently verified. Snapshot/hash, source provenance, endpoint completeness guarantee, current PBS host, SSH known-host pin, endpoint quota/cost, and approved spend ceiling remain `UNKNOWN`.
+- The route now matches the reported job/compute host in the template and staged discovery checks. The known-host pin, SSH credential source, permission for the login-to-compute HTTP leg, graph snapshot/hash, source provenance, endpoint completeness guarantee, quota/cost, and approved spend ceiling remain `UNKNOWN`.
 
 ## Implemented stage sequence
 
@@ -17,7 +18,7 @@
 |---|---|---|
 | Preflight | `evaluate_q03_stage_config`; CLI `preflight` | Exact frozen gold-free Q03 input and current config/policy hashes; reports missing gates without network |
 | Initialize/resume | `Q03RunJournal.initialize`, `.status`; CLI `init` and `status` | New run directory is create-only; journal, config, input, and artifacts are hash-pinned; changed files or identity fail closed |
-| Relation discovery | `run_q03_discovery_stage` Python API | Built-in production client, current exact endpoint/tunnel binding, 4-query cap, complete captured responses, endpoint/snapshot provenance, independent capture and stage-authorization verifiers |
+| Relation discovery | `run_q03_discovery_stage` Python API | Built-in production client, current exact endpoint/tunnel binding, named graph `http://freebase.com`, 4-query cap, complete captured responses, endpoint/snapshot provenance, independent capture and stage-authorization verifiers |
 | Semantic review | `review_q03_selection` | Human-reviewed gold-free decision; every selected predicate and direction must be in captured candidates; review identity/evidence must be authenticated |
 | Typed plan | `pin_q03_typed_plan` | Deterministic typed builder; only a fully verified selection may become `REAL_GROUNDED`; unsupported structures abstain |
 | Paired execution | `execute_q03_paired_stage` | Same pinned plan and hash for the 4-attempt per-atom control and 2-attempt conjunction treatment; separate execution authorization; shared 6-attempt stage budget |
@@ -55,6 +56,10 @@ The local journal is hash-chained for accidental tamper detection, not a source 
 
 The template's `$0` values are not evidence that the endpoint is free. No approval package is executable while endpoint cost/quota remains unknown.
 
+## Discovery-only approval boundary
+
+A separate proposal is recorded in [CWQ50_Q03_DISCOVERY_ONLY_APPROVAL_REQUEST.md](CWQ50_Q03_DISCOVERY_ONLY_APPROVAL_REQUEST.md). It is limited to the four directional root-candidate queries for Q03 and requests a **4 physical attempt** owner/stage cap, zero retries, no model calls, and no paired execution. The global policy hash remains pinned to the existing run; the dispatch approval itself now has to equal the discovery phase cap, so the broader 10-attempt policy cannot enlarge the discovery approval. The actual maximum spend remains `UNKNOWN` until endpoint pricing or verified zero-cost quota evidence is supplied.
+
 ## Offline commands available now
 
 Run from `research/cwq50-relational-execution/`. These commands make no network requests and do not read gold answers:
@@ -84,7 +89,7 @@ The recorded Mac tunnel setup command and its known-host requirements are in [th
 
 ## NSCC prerequisites before a live approval request
 
-1. Current PBS job ID, current compute host, approved SSH login identity, and a separately reviewed dedicated `known_hosts` file/hash. Confirm NSCC permits the login-to-compute HTTP leg. The prior smoke job/host is historical evidence only.
+1. Recheck job `26423883.pbs101` and compute host `x1002c1s4b0n0` immediately before dispatch, plus the approved SSH login identity and separately reviewed dedicated `known_hosts` file/hash. Confirm NSCC permits the login-to-compute HTTP leg. The scheduler observation can become stale.
 2. Exact endpoint/hostname allowlist for the current job, exact loopback tunnel mapping, and a policy hash recomputed from those values.
 3. Graph snapshot ID/hash or an explicitly accepted consistency limitation, plus independently verifiable snapshot/source provenance and endpoint completeness evidence.
 4. Secret-free SSH authentication-source reference; credential material stays outside config, source, ledger, traces, and captures.
@@ -101,4 +106,4 @@ The request should name only Q03 and include the exact gold-free input SHA-256 a
 
 ## Professor-facing status
 
-The research now has a locally resumable, hash-pinned stage architecture with durable request accounting and strict same-plan paired execution gates. The single approved smoke query established only that the Freebase graph answered through the Mac tunnel for one historical job. There is still no genuine Q03 relation selection, real grounded plan, Q03 answer, or CWQ accuracy comparison. The next milestone depends on current NSCC job/snapshot and quota evidence, trusted review/authentication integrations, and a separately approved one-question discovery stage; live dispatch is currently blocked.
+The research now has a locally resumable, hash-pinned stage architecture with durable request accounting and strict same-plan paired execution gates. The owner reports job `26423883.pbs101` running on `x1002c1s4b0n0`; the earlier approved smoke query established connectivity through that route only. The discovery builder now uses the named `http://freebase.com` graph. There is still no genuine Q03 relation selection, real grounded plan, Q03 answer, or CWQ accuracy comparison. The next milestone depends on snapshot/completeness and quota evidence, SSH policy/pins, trusted verification, and a separate four-request discovery approval; live dispatch is currently blocked.

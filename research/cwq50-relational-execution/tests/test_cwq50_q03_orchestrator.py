@@ -47,7 +47,33 @@ class Q03OrchestratorTests(unittest.TestCase):
         self.assertIn("ns:m.07c1_2 ?relation ?x", queries[0]["query"])
         self.assertIn("?x ?relation ns:m.07c1_2", queries[1]["query"])
         self.assertIn("ns:m.052tn3j ?relation ?x", queries[2]["query"])
+        self.assertTrue(all("GRAPH <http://freebase.com>" in item["query"] for item in queries))
         self.assertIn("LIMIT 100", queries[0]["query"])
+
+    def test_scheduler_confirmation_pins_endpoint_tunnel_and_named_graph(self):
+        config = json.loads((ROOT / "reports" / "CWQ50_Q03_PILOT_CONFIG.template.json").read_text())
+        observed = config["scheduler_observation"]
+        self.assertEqual(observed["job_id"], "26423883.pbs101")
+        self.assertEqual(observed["state"], "R")
+        self.assertEqual(observed["compute_host"], "x1002c1s4b0n0")
+        self.assertEqual(config["freebase"]["endpoint"], "http://x1002c1s4b0n0:8890/sparql")
+        self.assertEqual(config["freebase"]["named_graph_iri"], "http://freebase.com")
+        self.assertEqual(config["freebase"]["ssh_tunnel_binding"]["remote_host"], observed["compute_host"])
+
+        with tempfile.TemporaryDirectory() as temp:
+            run_dir = Path(temp) / "run"
+            config_path = Path(temp) / "pilot-config.json"
+            config["dispatch_authorization"]["policy_sha256"] = "a" * 64
+            config["freebase"]["ssh_tunnel_binding"]["remote_host"] = "different-node.example"
+            config_path.write_text(json.dumps(config))
+            with self.assertRaisesRegex(Q03OrchestrationError, "SCHEDULER_ENDPOINT_GRAPH_BINDING_MISMATCH"):
+                Q03RunJournal.initialize(
+                    run_directory=run_dir,
+                    run_id="route-mismatch",
+                    config_path=config_path,
+                    inputs_path=ROOT / "data" / "cwq50_gold_free_plan_inputs.jsonl",
+                )
+            self.assertFalse(run_dir.exists())
 
     def test_mock_http_client_cannot_be_recorded_as_runtime_discovery(self):
         class FakeClient:
@@ -249,7 +275,7 @@ class Q03OrchestratorTests(unittest.TestCase):
                 run_id=latest["run_id"],
                 endpoint=latest["endpoint"],
                 approval_reference="fixture-owner-grant",
-                max_physical_attempts=10,
+                max_physical_attempts=4,
                 policy_sha256=latest["policy_sha256"],
                 attempt_ledger_path=str(Path(temp) / "attempts.jsonl"),
                 response_capture_directory=str(Path(temp) / "responses"),
