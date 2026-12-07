@@ -28,6 +28,7 @@ from typing import Any, Callable, Mapping, Protocol
 from urllib.parse import urlsplit
 
 from evaluation.ssh_tunnel import OpenSshTunnelSession, SshTunnelBinding, SshTunnelError
+from evaluation.nscc_pbs import PbsJobEvidence, runtime_binding_sha256
 from relational.sparql_adapter import SparqlDispatchDenied
 
 
@@ -64,6 +65,10 @@ class SparqlTransportPolicy:
     approval_reference: str | None = None
     transport_security_mode: str = "https_tls"
     ssh_tunnel_binding: SshTunnelBinding | None = None
+    scheduler_job_id: str | None = None
+    scheduler_compute_host: str | None = None
+    dataset_manifest_sha256: str | None = None
+    named_graph_iri: str | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.endpoint, str) or not self.endpoint:
@@ -174,6 +179,10 @@ class SparqlTransportPolicy:
                 ("attempt_ledger_path", self.attempt_ledger_path),
                 ("response_capture_directory", self.response_capture_directory),
                 ("approval_reference", self.approval_reference),
+                ("scheduler_job_id", self.scheduler_job_id),
+                ("scheduler_compute_host", self.scheduler_compute_host),
+                ("dataset_manifest_sha256", self.dataset_manifest_sha256),
+                ("named_graph_iri", self.named_graph_iri),
             )
             missing = [name for name, value in required if not self._known_reference(value)]
             if missing:
@@ -182,6 +191,20 @@ class SparqlTransportPolicy:
                 raise ValueError("enabled dispatch requires a lowercase KG snapshot SHA-256")
             if self.transport_security_mode == "ssh_local_tunnel" and self.ssh_tunnel_binding is None:
                 raise ValueError("enabled SSH dispatch requires a pinned SSH tunnel binding")
+            if (
+                not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", self.scheduler_job_id or "")
+                or not re.fullmatch(r"[A-Za-z0-9.-]{1,253}", self.scheduler_compute_host or "")
+                or self.scheduler_compute_host.casefold() != (self.allowed_hostname or "").casefold()
+                or not re.fullmatch(r"[0-9a-f]{64}", self.dataset_manifest_sha256 or "")
+                or not re.fullmatch(r"https?://[^\s<>]+", self.named_graph_iri or "")
+            ):
+                raise ValueError("enabled dispatch requires a valid PBS job, host, graph and dataset manifest binding")
+            if self.transport_security_mode == "ssh_local_tunnel" and (
+                self.ssh_tunnel_binding is None
+                or self.ssh_tunnel_binding.pbs_job_id != self.scheduler_job_id
+                or self.ssh_tunnel_binding.remote_host != self.scheduler_compute_host
+            ):
+                raise ValueError("enabled SSH dispatch tunnel must bind the same PBS job and compute host")
             if len(self.endpoint_allowlist) != 1:
                 raise ValueError("production dispatch requires a single exact endpoint allowlist entry")
             if set(method_names) != {"discovery", "control", "treatment"}:
@@ -200,6 +223,20 @@ class SparqlTransportPolicy:
     def policy_sha256(self) -> str:
         payload = json.dumps(asdict(self), sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
         return hashlib.sha256(payload).hexdigest()
+
+    @property
+    def runtime_binding_sha256(self) -> str | None:
+        if not all((self.scheduler_job_id, self.scheduler_compute_host, self.dataset_manifest_sha256, self.named_graph_iri)):
+            return None
+        tunnel_sha = self.ssh_tunnel_binding.binding_sha256 if self.ssh_tunnel_binding is not None else None
+        return runtime_binding_sha256(
+            job_id=self.scheduler_job_id,
+            compute_host=self.scheduler_compute_host,
+            endpoint=self.endpoint,
+            graph_iri=self.named_graph_iri,
+            dataset_manifest_sha256=self.dataset_manifest_sha256,
+            tunnel_binding_sha256=tunnel_sha,
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -802,6 +839,7 @@ class ProductionSparqlHttpClient:
             self.transport_name = "python_http_over_managed_openssh_tunnel"
         self._gate_binding: tuple[str, str, str, str] | None = None
         self.connection_factory = connection_factory
+        self.last_pbs_evidence: PbsJobEvidence | None = None
 
     def request_once(
         self,
@@ -816,6 +854,7 @@ class ProductionSparqlHttpClient:
     ) -> SparqlHttpResponse:
         if self.trusted_channel_transport and (self._gate_binding is None or gate_binding != self._gate_binding):
             raise SparqlDispatchDenied("PRODUCTION_CLIENT_REQUIRES_GATED_TRANSPORT")
+        self.last_pbs_evidence = None
         if endpoint != self.endpoint or urlsplit(endpoint).hostname.casefold() != self.allowed_hostname.casefold():
             raise GatedTransportError("ENDPOINT_OR_HOST_MISMATCH")
         if allow_redirects is not False or automatic_retries != 0:
@@ -872,6 +911,15 @@ class ProductionSparqlHttpClient:
                     raise SparqlDispatchDenied(str(exc)) from None
                 if self.ssh_tunnel_session.binding.binding_sha256 != self.ssh_tunnel_binding.binding_sha256:
                     raise SparqlDispatchDenied("SSH_TUNNEL_BINDING_MISMATCH")
+                if self.ssh_tunnel_binding.pbs_job_id is not None and self.connection_factory is None:
+                    try:
+                        self.last_pbs_evidence = self.ssh_tunnel_session.check_bound_pbs_job(
+                            expected_job_id=self.ssh_tunnel_binding.pbs_job_id,
+                            expected_compute_host=self.ssh_tunnel_binding.remote_host,
+                            timeout_seconds=max(1.0, min(15.0, deadline - time.monotonic())),
+                        )
+                    except SshTunnelError as exc:
+                        raise SparqlDispatchDenied(str(exc)) from None
                 connection = HTTPConnection(
                     self.ssh_tunnel_binding.local_host,
                     self.ssh_tunnel_binding.local_port,
@@ -1275,6 +1323,11 @@ class GatedSparqlTransport:
             "credential_source_ref": self.policy.credential_source_ref,
             "quota_evidence_ref": self.policy.quota_evidence_ref,
             "endpoint_completeness_evidence_ref": self.policy.endpoint_completeness_evidence_ref,
+            "scheduler_job_id": self.policy.scheduler_job_id,
+            "scheduler_compute_host": self.policy.scheduler_compute_host,
+            "dataset_manifest_sha256": self.policy.dataset_manifest_sha256,
+            "named_graph_iri": self.policy.named_graph_iri,
+            "runtime_binding_sha256": self.policy.runtime_binding_sha256,
             "policy_sha256": self.policy.policy_sha256,
             "attempt_ledger_ref": str(ledger_path) if ledger_path is not None else None,
             "attempt_ledger_sha256": ledger_sha256,
@@ -1409,6 +1462,16 @@ class GatedSparqlTransport:
                 "kg_snapshot_sha256": self.policy.kg_snapshot_sha256,
                 "snapshot_provenance_ref": self.policy.snapshot_provenance_ref,
                 "source_provenance_ref": self.policy.source_provenance_ref,
+                "scheduler_job_id": self.policy.scheduler_job_id,
+                "scheduler_compute_host": self.policy.scheduler_compute_host,
+                "dataset_manifest_sha256": self.policy.dataset_manifest_sha256,
+                "named_graph_iri": self.policy.named_graph_iri,
+                "runtime_binding_sha256": self.policy.runtime_binding_sha256,
+                "pbs_job_evidence": (
+                    self.client.last_pbs_evidence.to_dict()
+                    if isinstance(self.client, ProductionSparqlHttpClient)
+                    and self.client.last_pbs_evidence is not None else None
+                ),
             }
         self.attempts.append(record)
         try:
@@ -1898,6 +1961,9 @@ class GatedSparqlTransport:
 def transport_capture_manifest_verifier(
     manifest: Mapping[str, Any] | None,
     trusted_manifest_verifier: Callable[[Mapping[str, Any], str], bool] | None,
+    *,
+    require_selection: bool = True,
+    verify_capture_files: bool = False,
 ) -> Callable[[Any], bool]:
     """Build the capture-verifier callback expected by relation grounding.
 
@@ -1939,8 +2005,13 @@ def transport_capture_manifest_verifier(
                 or parsed.source_provenance_ref != manifest_data.get("source_provenance_ref")
                 or parsed.kg_snapshot_id != manifest_data.get("kg_snapshot_id")
                 or parsed.kg_snapshot_sha256 != manifest_data.get("kg_snapshot_sha256")
+                or (manifest_data.get("transport_security_mode") == "ssh_local_tunnel" and manifest_data.get("named_graph_iri") != "http://freebase.com")
+                or not isinstance(manifest_data.get("scheduler_job_id"), str)
+                or not isinstance(manifest_data.get("scheduler_compute_host"), str)
+                or not re.fullmatch(r"[0-9a-f]{64}", str(manifest_data.get("dataset_manifest_sha256", "")))
+                or not re.fullmatch(r"[0-9a-f]{64}", str(manifest_data.get("runtime_binding_sha256", "")))
                 or not parsed.complete
-                or not parsed.selected_relations_are_verified()
+                or (require_selection and not parsed.selected_relations_are_verified())
             ):
                 return False
             endpoint = manifest_data.get("endpoint_url")
@@ -1972,9 +2043,29 @@ def transport_capture_manifest_verifier(
                     or host != binding.remote_host
                     or manifest_data.get("ssh_tunnel_binding_sha256") != tunnel_binding_hash
                     or manifest_data.get("local_connection_endpoint") != local_endpoint
+                    or binding.pbs_job_id != manifest_data.get("scheduler_job_id")
                 ):
                     return False
             else:
+                return False
+            from evaluation.nscc_pbs import PbsJobEvidence, runtime_binding_sha256
+
+            expected_runtime_binding = runtime_binding_sha256(
+                job_id=manifest_data["scheduler_job_id"],
+                compute_host=manifest_data["scheduler_compute_host"],
+                endpoint=endpoint,
+                graph_iri=manifest_data["named_graph_iri"],
+                dataset_manifest_sha256=manifest_data["dataset_manifest_sha256"],
+                tunnel_binding_sha256=tunnel_binding_hash,
+            )
+            if (
+                manifest_data["scheduler_compute_host"].casefold() != str(host).casefold()
+                or expected_runtime_binding != manifest_data["runtime_binding_sha256"]
+                or (
+                    security_mode == "ssh_local_tunnel"
+                    and any(f"GRAPH <{manifest_data['named_graph_iri']}>" not in query.query_text for query in parsed.queries)
+                )
+            ):
                 return False
             attempts = manifest_data.get("attempts")
             if not isinstance(attempts, list):
@@ -1982,6 +2073,9 @@ def transport_capture_manifest_verifier(
             dispatched = [item for item in attempts if isinstance(item, Mapping) and item.get("dispatched") is True]
             if len(dispatched) != len(attempts):
                 return False
+            if len(dispatched) != len(parsed.queries):
+                return False
+            observed_pairs: list[tuple[str, str]] = []
             for attempt in dispatched:
                 if (
                     attempt.get("endpoint_url") != endpoint
@@ -1994,6 +2088,16 @@ def transport_capture_manifest_verifier(
                     or attempt.get("local_connection_endpoint") != local_endpoint
                 ):
                     return False
+                if security_mode == "ssh_local_tunnel":
+                    pbs_evidence = attempt.get("pbs_job_evidence")
+                    try:
+                        parsed_pbs_evidence = PbsJobEvidence.from_dict(pbs_evidence)
+                        parsed_pbs_evidence.require_active_route(
+                            job_id=manifest_data["scheduler_job_id"],
+                            compute_host=manifest_data["scheduler_compute_host"],
+                        )
+                    except (TypeError, ValueError):
+                        return False
                 if attempt.get("http_status") is None:
                     if attempt.get("outcome") not in {"timeout", "failed"} or attempt.get("response_sha256") is not None:
                         return False
@@ -2024,6 +2128,45 @@ def transport_capture_manifest_verifier(
                         )
                     if not common_response_valid or not secure_transport_valid:
                         return False
+                    if verify_capture_files:
+                        capture_ref = attempt.get("response_capture_ref")
+                        try:
+                            capture_path = Path(capture_ref)
+                            capture_root = Path(manifest_data["response_capture_directory"]).resolve(strict=True)
+                            capture_info = capture_path.lstat()
+                            if (
+                                stat.S_ISLNK(capture_info.st_mode)
+                                or not stat.S_ISREG(capture_info.st_mode)
+                                or capture_info.st_size > int(manifest_data["max_response_bytes"])
+                                or capture_path.resolve(strict=True).parent != capture_root
+                            ):
+                                return False
+                            captured_body = capture_path.read_bytes()
+                        except (OSError, TypeError, ValueError):
+                            return False
+                        if hashlib.sha256(captured_body).hexdigest() != attempt.get("response_sha256"):
+                            return False
+                    request_hash = attempt.get("request_sha256")
+                    response_hash = attempt.get("response_sha256")
+                    if not isinstance(request_hash, str) or not isinstance(response_hash, str):
+                        return False
+                    observed_pairs.append((request_hash, response_hash))
+            expected_pairs = sorted((query.query_sha256, query.response_sha256) for query in parsed.queries)
+            if sorted(observed_pairs) != expected_pairs:
+                return False
+            if verify_capture_files:
+                ledger_path = Path(manifest_data["attempt_ledger_ref"])
+                try:
+                    ledger_info = ledger_path.lstat()
+                    ledger_bytes = ledger_path.read_bytes()
+                except OSError:
+                    return False
+                if (
+                    stat.S_ISLNK(ledger_info.st_mode)
+                    or not stat.S_ISREG(ledger_info.st_mode)
+                    or hashlib.sha256(ledger_bytes).hexdigest() != manifest_data["attempt_ledger_sha256"]
+                ):
+                    return False
             actual_by_query: dict[str, list[Mapping[str, Any]]] = {}
             for attempt in dispatched:
                 query_hash = attempt.get("request_sha256")

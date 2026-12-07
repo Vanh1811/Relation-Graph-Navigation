@@ -18,6 +18,7 @@ from evaluation.cwq50_single_question_pilot import (
     run_offline_mock_paired,
 )
 from evaluation.gated_sparql_transport import transport_capture_manifest_verifier
+from evaluation.nscc_pbs import runtime_binding_sha256
 from evaluation.grounded_selection import (
     ReviewedSelectionDecision,
     SelectionDecisionError,
@@ -172,6 +173,18 @@ def make_transport_manifest(artifact):
         "credential_source_ref": "fixture-env:SPARQL_KEY",
         "quota_evidence_ref": "fixture-quota-proof",
         "endpoint_completeness_evidence_ref": "fixture-completeness-proof",
+        "scheduler_job_id": "fixture-job.pbs101",
+        "scheduler_compute_host": host,
+        "dataset_manifest_sha256": sha("fixture-dataset-manifest"),
+        "named_graph_iri": "http://freebase.com",
+        "runtime_binding_sha256": runtime_binding_sha256(
+            job_id="fixture-job.pbs101",
+            compute_host=host,
+            endpoint=endpoint,
+            graph_iri="http://freebase.com",
+            dataset_manifest_sha256=sha("fixture-dataset-manifest"),
+            tunnel_binding_sha256=None,
+        ),
         "policy_sha256": policy_sha256,
         "attempt_ledger_ref": "/private/tmp/q03-fixture/attempts.jsonl",
         "attempt_ledger_sha256": sha("fixture-ledger-content"),

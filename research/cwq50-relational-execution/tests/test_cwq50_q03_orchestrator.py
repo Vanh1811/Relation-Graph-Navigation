@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import tempfile
 import unittest
+from argparse import Namespace
 from dataclasses import replace
 from pathlib import Path
 
@@ -10,12 +11,18 @@ from evaluation.cwq50_q03_orchestrator import (
     Q03OrchestrationError,
     Q03RunJournal,
     StageAuthorization,
+    _discovery_response_complete,
+    _validate_q03_discovery_policy,
     build_relation_discovery_queries,
+    evaluate_q03_discovery_dry_run,
+    evaluate_q03_discovery_preflight,
     load_q03_gold_free_input,
     run_q03_discovery_stage,
+    run_q03_discovery_cli,
     verify_dispatch_stage_binding,
 )
-from evaluation.gated_sparql_transport import LiveDispatchApproval
+from evaluation.gated_sparql_transport import LiveDispatchApproval, SparqlTransportPolicy
+from evaluation.ssh_tunnel import SshTunnelBinding
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -33,6 +40,78 @@ class Q03OrchestratorTests(unittest.TestCase):
             config_path=config_path,
             inputs_path=ROOT / "data" / "cwq50_gold_free_plan_inputs.jsonl",
         )
+
+    @staticmethod
+    def safe_discovery_policy(**overrides):
+        binding = SshTunnelBinding(
+            login_host="aspire2antu.nscc.sg",
+            login_user="anh010",
+            remote_host="x1002c1s4b0n0",
+            remote_port=8890,
+            local_port=18890,
+            known_hosts_path="/private/tmp/q03-known-hosts",
+            known_hosts_sha256="a" * 64,
+            authentication_source_ref="interactive-password",
+            pbs_job_id="26423883.pbs101",
+        )
+        values = {
+            "endpoint": binding.logical_endpoint,
+            "endpoint_allowlist": (binding.logical_endpoint,),
+            "max_total_attempts": 4,
+            "max_attempts_per_question_method": 4,
+            "max_retries_per_query": 0,
+            "request_timeout_seconds": 30,
+            "max_total_wall_seconds": 300,
+            "max_total_spend_usd": 1.0,
+            "max_cost_per_attempt_usd": 0.25,
+            "attempt_caps_by_method": (("discovery", 4), ("control", 1), ("treatment", 1)),
+            "max_query_bytes": 262_144,
+            "max_response_bytes": 1_000_000,
+            "max_response_rows": 100,
+            "allowed_hostname": binding.remote_host,
+            "kg_snapshot_id": "fixture-local-fingerprint",
+            "kg_snapshot_sha256": "b" * 64,
+            "snapshot_provenance_ref": "fixture-source-proof",
+            "source_provenance_ref": "fixture-db-manifest",
+            "credential_source_ref": "interactive-password",
+            "quota_evidence_ref": "fixture-approved-cost-envelope",
+            "endpoint_completeness_evidence_ref": "fixture-completeness-limitations",
+            "attempt_ledger_path": "/private/tmp/q03/attempts.jsonl",
+            "response_capture_directory": "/private/tmp/q03/responses",
+            "live_dispatch_enabled": True,
+            "approval_reference": "fixture-separate-approval",
+            "transport_security_mode": "ssh_local_tunnel",
+            "ssh_tunnel_binding": binding,
+            "scheduler_job_id": "26423883.pbs101",
+            "scheduler_compute_host": "x1002c1s4b0n0",
+            "dataset_manifest_sha256": "c" * 64,
+            "named_graph_iri": "http://freebase.com",
+        }
+        values.update(overrides)
+        return SparqlTransportPolicy(**values)
+
+    def test_discovery_orchestration_rechecks_every_requested_hard_limit(self):
+        _validate_q03_discovery_policy(self.safe_discovery_policy())
+        for field, value in (
+            ("max_total_attempts", 5),
+            ("max_attempts_per_question_method", 5),
+            ("max_retries_per_query", 1),
+            ("request_timeout_seconds", 30.1),
+            ("max_total_wall_seconds", 300.1),
+            ("max_query_bytes", 262_145),
+            ("max_response_bytes", 1_000_001),
+            ("max_response_rows", 101),
+        ):
+            with self.subTest(field=field):
+                policy = self.safe_discovery_policy(**{field: value})
+                with self.assertRaisesRegex(Q03OrchestrationError, "DISCOVERY_POLICY_EXCEEDS_APPROVED_SAFETY_CEILINGS"):
+                    _validate_q03_discovery_policy(policy)
+
+    def test_discovery_stops_at_row_cap_or_transport_truncation(self):
+        self.assertTrue(_discovery_response_complete(99, False))
+        self.assertFalse(_discovery_response_complete(100, False))
+        self.assertFalse(_discovery_response_complete(42, True))
+        self.assertFalse(_discovery_response_complete(0, None))
 
     def test_loads_exact_gold_free_q03_and_builds_four_cor_root_queries(self):
         visible, projection_hash, input_hash = load_q03_gold_free_input(
@@ -120,6 +199,39 @@ class Q03OrchestratorTests(unittest.TestCase):
             self.assertEqual(state["stage"], "initialized")
             self.assertEqual(state["next_stage"], "discovery_captured")
             self.assertFalse(state["network_used"])
+
+    def test_discovery_dry_run_renders_only_frozen_graph_scoped_queries(self):
+        result = evaluate_q03_discovery_dry_run(
+            ROOT / "reports" / "CWQ50_Q03_PILOT_CONFIG.template.json",
+            ROOT / "data" / "cwq50_gold_free_plan_inputs.jsonl",
+        )
+        self.assertEqual(result["status"], "DRY_RUN_BLOCKED")
+        self.assertEqual(result["query_count"], 4)
+        self.assertTrue(result["run_id"].startswith("q03d-26423883-pbs101-"))
+        self.assertTrue(all("GRAPH <http://freebase.com>" in item["query"] for item in result["queries"]))
+        self.assertTrue(all(len(item["query_sha256"]) == 64 for item in result["queries"]))
+        self.assertIn("VIRTUOSO_DATASET_MANIFEST_FILE_REQUIRED", result["blockers"])
+        self.assertTrue(result["runtime_checks"]["pbs_job_state_and_compute_host_rechecked_over_authenticated_ssh_before_each_sparql_attempt"])
+        self.assertFalse(result["contains_gold_or_labels"])
+        self.assertFalse(result["dispatch_attempted"])
+        self.assertFalse(result["network_used"])
+
+    def test_discovery_cli_fails_closed_on_template_without_network_or_run_directory(self):
+        with tempfile.TemporaryDirectory() as temp:
+            run_dir = Path(temp) / "must-not-be-created"
+            args = Namespace(
+                config=ROOT / "reports" / "CWQ50_Q03_PILOT_CONFIG.template.json",
+                inputs=ROOT / "data" / "cwq50_gold_free_plan_inputs.jsonl",
+                dataset_manifest=None,
+                run_dir=run_dir,
+                run_id="unapproved-q03-discovery",
+            )
+            result = run_q03_discovery_cli(args)
+            self.assertEqual(result["status"], "BLOCKED")
+            self.assertFalse(result["dispatch_attempted"])
+            self.assertFalse(result["network_used"])
+            self.assertIn("LIVE_DISCOVERY_DISABLED_IN_CONFIG", result["blockers"])
+            self.assertFalse(run_dir.exists())
 
     def test_existing_run_directory_is_never_overwritten(self):
         with tempfile.TemporaryDirectory() as temp:

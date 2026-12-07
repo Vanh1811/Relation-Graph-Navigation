@@ -19,6 +19,8 @@ import tempfile
 import time
 from typing import Any, Callable
 
+from evaluation.nscc_pbs import PbsJobEvidence, parse_qstat_f
+
 
 class SshTunnelError(RuntimeError):
     """An SSH tunnel cannot be proven active or does not match its pin."""
@@ -43,6 +45,7 @@ class SshTunnelBinding:
     known_hosts_sha256: str
     authentication_source_ref: str
     local_host: str = "127.0.0.1"
+    pbs_job_id: str | None = None
 
     def __post_init__(self) -> None:
         host_pattern = r"[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?"
@@ -66,6 +69,8 @@ class SshTunnelBinding:
             raise ValueError("known_hosts_sha256 must be a lowercase SHA-256")
         if not isinstance(self.authentication_source_ref, str) or not self.authentication_source_ref.strip() or self.authentication_source_ref.casefold() == "unknown":
             raise ValueError("authentication_source_ref must identify the SSH credential source")
+        if self.pbs_job_id is not None and not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", self.pbs_job_id):
+            raise ValueError("pbs_job_id must be a safe PBS job identifier")
 
     @property
     def logical_endpoint(self) -> str:
@@ -115,6 +120,8 @@ class SshTunnelBinding:
             "-o", f"UserKnownHostsFile={pinned_known_hosts}",
             "-o", "GlobalKnownHostsFile=/dev/null",
             "-o", "UpdateHostKeys=no",
+            "-o", "PubkeyAuthentication=no",
+            "-o", "PreferredAuthentications=keyboard-interactive,password",
             "-o", "ConnectTimeout=10",
             "-o", "ConnectionAttempts=1",
             "-o", "ExitOnForwardFailure=yes",
@@ -163,6 +170,7 @@ class OpenSshTunnelSession:
         self._proc: Any | None = None
         self._control_directory: str | None = None
         self._control_path: str | None = None
+        self._known_hosts_copy: str | None = None
         self._started = False
 
     @property
@@ -205,6 +213,7 @@ class OpenSshTunnelSession:
         self._control_directory = directory
         self._control_path = str(Path(directory) / "c")
         copied_known_hosts = Path(directory) / "known_hosts"
+        self._known_hosts_copy = str(copied_known_hosts)
         try:
             known_hosts_bytes = Path(self.binding.known_hosts_path).read_bytes()
             if hashlib.sha256(known_hosts_bytes).hexdigest() != self.binding.known_hosts_sha256:
@@ -259,6 +268,72 @@ class OpenSshTunnelSession:
             raise SshTunnelError("SSH_TUNNEL_NOT_AUTHENTICATED_OR_CLOSED")
         self._started = True
 
+    def check_bound_pbs_job(
+        self,
+        *,
+        expected_job_id: str,
+        expected_compute_host: str,
+        timeout_seconds: float = 15.0,
+    ) -> PbsJobEvidence:
+        """Recheck the PBS allocation over the already authenticated login SSH master.
+
+        The only permitted remote command is ``qstat -f <validated-job-id>``.
+        The result is parsed immediately and is never logged with arbitrary PBS
+        attributes such as environment variables or credentials.
+        """
+        if (
+            self.binding.pbs_job_id != expected_job_id
+            or not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", expected_job_id)
+            or self.binding.remote_host != expected_compute_host
+        ):
+            raise SshTunnelError("PBS_JOB_TUNNEL_BINDING_MISMATCH")
+        self.ensure_active(timeout_seconds=min(2.0, timeout_seconds))
+        if self._control_path is None or self._known_hosts_copy is None:
+            raise SshTunnelError("SSH_TUNNEL_CONTROL_EVIDENCE_MISSING")
+        command = [
+            self.ssh_executable,
+            "-F", "/dev/null",
+            "-S", self._control_path,
+            "-o", f"UserKnownHostsFile={self._known_hosts_copy}",
+            "-o", "GlobalKnownHostsFile=/dev/null",
+            "-o", "StrictHostKeyChecking=yes",
+            "-o", "UpdateHostKeys=no",
+            "-o", "ControlMaster=no",
+            "-o", "ControlPersist=no",
+            f"{self.binding.login_user}@{self.binding.login_host}",
+            "qstat", "-f", expected_job_id,
+        ]
+        try:
+            result = self._run_factory(
+                command,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                timeout=timeout_seconds,
+                check=False,
+            )
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise SshTunnelError("PBS_QSTAT_OVER_AUTHENTICATED_SSH_FAILED") from exc
+        if getattr(result, "returncode", 1) != 0:
+            raise SshTunnelError("PBS_QSTAT_OVER_AUTHENTICATED_SSH_FAILED")
+        stdout = getattr(result, "stdout", b"")
+        if isinstance(stdout, bytes):
+            try:
+                stdout = stdout.decode("utf-8")
+            except UnicodeDecodeError as exc:
+                raise SshTunnelError("PBS_QSTAT_OUTPUT_INVALID_UTF8") from exc
+        if not isinstance(stdout, str):
+            raise SshTunnelError("PBS_QSTAT_OUTPUT_INVALID")
+        try:
+            evidence = parse_qstat_f(stdout, expected_job_id=expected_job_id)
+            evidence.require_active_route(
+                job_id=expected_job_id,
+                compute_host=expected_compute_host,
+            )
+        except ValueError as exc:
+            raise SshTunnelError(str(exc)) from exc
+        return evidence
+
     def close(self) -> None:
         proc = self._proc
         if proc is not None and proc.poll() is None:
@@ -280,6 +355,7 @@ class OpenSshTunnelSession:
             shutil.rmtree(self._control_directory, ignore_errors=True)
         self._control_directory = None
         self._control_path = None
+        self._known_hosts_copy = None
 
     def __enter__(self) -> "OpenSshTunnelSession":
         self.start()

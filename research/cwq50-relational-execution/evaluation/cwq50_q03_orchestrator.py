@@ -1,9 +1,10 @@
-"""Offline-first, resumable Q03 pilot state and stage authorization gates.
+"""Offline-first Q03 stages with a separately gated discovery-only CLI.
 
-The command line interface only validates inputs and manages local checkpoints.
-Live SPARQL work is exposed as Python composition points that require trusted
-authorization, capture, and semantic-review callbacks; no default callback or
-network-enabled CLI path exists.
+Preflight, dry-run, and policy-preview are offline. The live ``discover`` path
+requires hash-pinned configuration, independent trust-provider/root material,
+signed stage and dispatch authorization, and the built-in managed SSH tunnel.
+It captures relation candidates only; semantic selection and execution are
+separate stages and are never inferred from discovery output.
 """
 
 from __future__ import annotations
@@ -14,11 +15,13 @@ from datetime import datetime, timezone
 import fcntl
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import re
 import stat
 import sys
+import types
 from typing import Any, Callable, Mapping
 from urllib.parse import urlsplit
 
@@ -41,7 +44,8 @@ from evaluation.gated_sparql_transport import (
     SparqlTransportPolicy,
     transport_capture_manifest_verifier,
 )
-from evaluation.ssh_tunnel import SshTunnelBinding
+from evaluation.ssh_tunnel import OpenSshTunnelSession, SshTunnelBinding
+from evaluation.nscc_pbs import NsccPbsEvidenceError, validate_dataset_manifest
 from evaluation.grounded_selection import ReviewedSelectionDecision, select_and_build_grounded_plan
 from evaluation.plan_generation import GoldFreePlanInput
 from evaluation.relation_grounding import (
@@ -88,6 +92,30 @@ class Q03OrchestrationError(RuntimeError):
     """The local workflow is invalid, incomplete, or cannot safely resume."""
 
 
+def _validate_q03_discovery_policy(policy: SparqlTransportPolicy) -> None:
+    """Enforce the approved discovery ceiling at the orchestration boundary."""
+    if not isinstance(policy, SparqlTransportPolicy):
+        raise Q03OrchestrationError("DISCOVERY_POLICY_TYPE_INVALID")
+    if (
+        not policy.live_dispatch_enabled
+        or policy.max_total_attempts > 4
+        or policy.max_attempts_per_question_method > 4
+        or policy.attempt_cap("discovery") > 4
+        or policy.max_retries_per_query != 0
+        or policy.max_response_rows != 100
+        or policy.max_response_bytes > 1_000_000
+        or policy.max_query_bytes > 262_144
+        or policy.request_timeout_seconds > 30
+        or policy.max_total_wall_seconds > 300
+    ):
+        raise Q03OrchestrationError("DISCOVERY_POLICY_EXCEEDS_APPROVED_SAFETY_CEILINGS")
+
+
+def _discovery_response_complete(row_count: int, response_body_truncated: object) -> bool:
+    """A result at the LIMIT is potentially incomplete even if JSON parsed."""
+    return type(row_count) is int and row_count < 100 and response_body_truncated is False
+
+
 def _validate_scheduler_endpoint_binding(config: Mapping[str, Any]) -> None:
     """Require endpoint, named graph, and SSH route to match the recorded PBS job."""
     scheduler = config.get("scheduler_observation")
@@ -124,6 +152,7 @@ def _validate_scheduler_endpoint_binding(config: Mapping[str, Any]) -> None:
         or freebase.get("exact_endpoint_allowlist") != [endpoint]
         or freebase.get("named_graph_iri") != FREEBASE_GRAPH_IRI
         or binding.get("remote_host") != compute_host
+        or binding.get("pbs_job_id") != job_id
         or binding.get("remote_port") != 8890
         or binding.get("login_host") != "aspire2antu.nscc.sg"
         or binding.get("login_user") != "anh010"
@@ -711,6 +740,7 @@ def run_q03_discovery_stage(
     *,
     journal: Q03RunJournal,
     question_input: GoldFreePlanInput,
+    dataset_manifest: Mapping[str, Any] | None = None,
     policy: SparqlTransportPolicy,
     client: Any,
     dispatch_approval: LiveDispatchApproval,
@@ -733,21 +763,67 @@ def run_q03_discovery_stage(
     _validate_scheduler_endpoint_binding(config_value)
     expected_policy = latest.get("policy_sha256")
     freebase_config = config_value.get("freebase", {})
+    scheduler_config = config_value.get("scheduler_observation", {})
+    dataset_config = config_value.get("self_hosted_virtuoso", {})
+    try:
+        manifest_document, manifest_sha256 = validate_dataset_manifest(
+            dataset_manifest,
+            expected_job_id=scheduler_config.get("job_id", ""),
+            expected_compute_host=scheduler_config.get("compute_host", ""),
+            expected_graph_iri=freebase_config.get("named_graph_iri", FREEBASE_GRAPH_IRI),
+        )
+    except NsccPbsEvidenceError as exc:
+        raise Q03OrchestrationError(f"DISCOVERY_DATASET_MANIFEST_INVALID:{exc}") from exc
+    consistency = manifest_document.get("database_consistency")
+    if consistency == "metadata_only" or (
+        consistency == "live_non_atomic_hash"
+        and dataset_config.get("owner_accepted_consistency_limitation") is not True
+    ):
+        raise Q03OrchestrationError("DISCOVERY_DATASET_CONSISTENCY_LIMITATION_NOT_ACCEPTED")
+    if (
+        manifest_document.get("db_root") != dataset_config.get("database_root")
+        or manifest_document.get("source_archive", {}).get("path") != dataset_config.get("source_archive_path")
+        or manifest_sha256 != freebase_config.get("dataset_manifest_sha256")
+    ):
+        raise Q03OrchestrationError("DISCOVERY_DATASET_MANIFEST_CONFIG_MISMATCH")
+    pinned_hashes = {
+        "source_archive_sha256": manifest_document.get("source_archive", {}).get("sha256"),
+        "launcher_sha256": manifest_document.get("launcher_sha256"),
+        "virtuoso_script_sha256": manifest_document.get("virtuoso_script_sha256"),
+        "virtuoso_config_sha256": manifest_document.get("virtuoso_config_sha256"),
+        "extraction_log_sha256": manifest_document.get("extraction_log_sha256"),
+    }
+    if any(dataset_config.get(name) != digest for name, digest in pinned_hashes.items()):
+        raise Q03OrchestrationError("DISCOVERY_SOURCE_OR_LAUNCHER_HASHES_NOT_PINNED")
+    pinned_paths = {
+        "active_foreground_launcher_path": manifest_document.get("launcher_path"),
+        "virtuoso_python_path": manifest_document.get("virtuoso_script_path"),
+        "virtuoso_config_path": manifest_document.get("virtuoso_config_path"),
+        "extraction_log_path": manifest_document.get("extraction_log_path"),
+    }
+    if any(dataset_config.get(name) != path for name, path in pinned_paths.items()):
+        raise Q03OrchestrationError("DISCOVERY_LAUNCHER_OR_CONFIG_PATH_MISMATCH")
+    if dataset_config.get("snapshot_identity_kind") == "local_manifest_fingerprint" and (
+        freebase_config.get("snapshot_sha256") != manifest_sha256
+        or dataset_config.get("owner_accepted_consistency_limitation") is not True
+    ):
+        raise Q03OrchestrationError("DISCOVERY_LOCAL_DATASET_FINGERPRINT_NOT_ACCEPTED")
     try:
         configured_tunnel = SshTunnelBinding(**freebase_config["ssh_tunnel_binding"])
     except (KeyError, TypeError, ValueError):
         raise Q03OrchestrationError("DISCOVERY_SCHEDULER_TUNNEL_BINDING_INVALID") from None
+    _validate_q03_discovery_policy(policy)
     if (
-        not policy.live_dispatch_enabled
-        or policy.policy_sha256 != expected_policy
+        policy.policy_sha256 != expected_policy
         or policy.endpoint != freebase_config.get("endpoint")
         or policy.ssh_tunnel_binding != configured_tunnel
+        or policy.scheduler_job_id != config_value.get("scheduler_observation", {}).get("job_id")
+        or policy.scheduler_compute_host != config_value.get("scheduler_observation", {}).get("compute_host")
+        or policy.named_graph_iri != freebase_config.get("named_graph_iri")
+        or policy.dataset_manifest_sha256 != freebase_config.get("dataset_manifest_sha256")
+        or not SHA256_RE.fullmatch(str(policy.dataset_manifest_sha256 or ""))
+        or policy.ssh_tunnel_binding.pbs_job_id != policy.scheduler_job_id
         or policy.transport_security_mode != "ssh_local_tunnel"
-        or policy.max_total_attempts > 10
-        or policy.attempt_cap("discovery") > 4
-        or policy.max_retries_per_query != 0
-        or policy.max_response_rows != 100
-        or policy.max_response_bytes > 1_000_000
     ):
         raise Q03OrchestrationError("DISCOVERY_POLICY_OR_ENDPOINT_NOT_PINNED_TO_RUN")
     if not isinstance(ledger, JsonlAttemptLedger) or not isinstance(capture_store, FileResponseCaptureStore):
@@ -811,7 +887,7 @@ def run_q03_discovery_stage(
             if isinstance(_normalize_response_relation_id(binding.get("value") if isinstance(binding, Mapping) else None), str)))
         # The relation evidence constructor independently re-extracts candidates
         # from the raw response bytes and rejects any mismatch.
-        complete = len(rows) < 100 and attempt.get("response_body_truncated") is False
+        complete = _discovery_response_complete(len(rows), attempt.get("response_body_truncated"))
         context_hash = _sha256(_canonical({
             "question_input_sha256": latest["question_input_sha256"],
             "topic_entity_id": spec["topic_entity_id"],
@@ -834,6 +910,10 @@ def run_q03_discovery_stage(
             kg_snapshot_sha256=policy.kg_snapshot_sha256 or "",
         ))
         del raw_response
+        if not complete:
+            # A LIMIT-sized or byte-truncated result cannot establish the full
+            # direction. Stop before spending the remaining physical attempts.
+            break
     manifest = transport.capture_manifest(question_input_sha256=latest["question_input_sha256"])
     artifact = create_relation_discovery_artifact(
         question_input=question_input,
@@ -859,7 +939,14 @@ def run_q03_discovery_stage(
         capture_ok = False
     if capture_ok is not True:
         raise Q03OrchestrationError("DISCOVERY_CAPTURE_PROVENANCE_UNVERIFIED")
-    checkpoint = {"discovery_artifact": artifact.to_dict(), "capture_manifest": manifest}
+    attempted_query_ids = [item.query_id for item in query_evidence]
+    planned_query_ids = [item["query_id"] for item in query_specs]
+    checkpoint = {
+        "discovery_artifact": artifact.to_dict(),
+        "capture_manifest": manifest,
+        "planned_query_ids": planned_query_ids,
+        "unattempted_query_ids": [item for item in planned_query_ids if item not in attempted_query_ids],
+    }
     if not artifact.complete:
         checkpoint["status"] = "INCOMPLETE"
         journal.advance(
@@ -1587,8 +1674,29 @@ def evaluate_q03_stage_config(config_path: str | Path, inputs_path: str | Path) 
     _validate_scheduler_endpoint_binding(config)
     visible, projection_sha, input_sha = load_q03_gold_free_input(inputs_path)
     result = evaluate_config(config)
+    blockers = list(result.get("blockers", []))
+    freebase = config.get("freebase", {})
+    scheduler = config.get("scheduler_observation", {})
+    dataset = config.get("self_hosted_virtuoso", {})
+    if scheduler.get("evidence_status") != "LIVE_QSTAT_CAPTURED":
+        blockers.append("FRESH_AUTHENTICATED_PBS_QSTAT_REQUIRED")
+    if not SHA256_RE.fullmatch(str(freebase.get("dataset_manifest_sha256", ""))):
+        blockers.append("VIRTUOSO_DATASET_MANIFEST_SHA256_MISSING")
+    for field in (
+        "source_archive_sha256", "launcher_sha256", "virtuoso_script_sha256",
+        "virtuoso_config_sha256", "extraction_log_sha256",
+    ):
+        if not SHA256_RE.fullmatch(str(dataset.get(field, ""))):
+            blockers.append(f"VIRTUOSO_{field.upper()}_MISSING")
+    if dataset.get("database_consistency") not in {"quiescent_hash", "live_non_atomic_hash"}:
+        blockers.append("VIRTUOSO_DATABASE_FILE_PROVENANCE_MISSING")
+    if freebase.get("ssh_forwarding_policy_status") != "OWNER_OR_NSCC_CONFIRMED":
+        blockers.append("SSH_LOCAL_FORWARDING_POLICY_UNCONFIRMED")
+    blockers = list(dict.fromkeys(blockers))
     return {
         **result,
+        "status": "BLOCKED" if blockers else result["status"],
+        "blockers": blockers,
         "gold_free_question_input_sha256": input_sha,
         "gold_free_projection_sha256": projection_sha,
         "question_text_available": bool(visible.question_text),
@@ -1596,6 +1704,509 @@ def evaluate_q03_stage_config(config_path: str | Path, inputs_path: str | Path) 
         "live_stage_verifiers_available": False,
         "next_command": "init" if result["question_id"] == Q03_QUESTION_ID else None,
     }
+
+
+def evaluate_q03_discovery_preflight(
+    config_path: str | Path,
+    inputs_path: str | Path,
+    dataset_manifest_path: str | Path | None,
+) -> dict[str, Any]:
+    """Validate discovery-only inputs without requiring a plan or touching network."""
+    config_raw = Path(config_path).read_bytes()
+    config = _load_json(config_raw, "pilot config")
+    visible, projection_sha, input_sha = load_q03_gold_free_input(inputs_path)
+    blockers: list[str] = []
+    try:
+        _validate_scheduler_endpoint_binding(config)
+    except Q03OrchestrationError as exc:
+        blockers.append(str(exc))
+    scheduler = config.get("scheduler_observation", {})
+    freebase = config.get("freebase", {})
+    dataset_config = config.get("self_hosted_virtuoso", {})
+    limits = config.get("discovery_only_limits_not_authorized", {})
+    required_limits = {
+        "max_physical_attempts": 4,
+        "max_retries_per_query": 0,
+        "max_response_rows": 100,
+        "max_response_bytes": 1_000_000,
+        "max_query_bytes": 262_144,
+        "max_request_timeout_seconds": 30,
+        "max_total_wall_seconds": 300,
+        "max_concurrency": 1,
+        "max_model_requests": 0,
+        "max_model_input_tokens": 0,
+        "max_model_output_tokens": 0,
+    }
+    for name, expected in required_limits.items():
+        if limits.get(name) != expected:
+            blockers.append(f"DISCOVERY_LIMIT_{name.upper()}_MISMATCH")
+    if config.get("live_dispatch_enabled") is not True:
+        blockers.append("LIVE_DISCOVERY_DISABLED_IN_CONFIG")
+    authorization = config.get("dispatch_authorization", {})
+    if (
+        not isinstance(authorization, Mapping)
+        or authorization.get("stage") != "discovery"
+        or authorization.get("max_physical_attempts") != 4
+        or authorization.get("endpoint") != freebase.get("endpoint")
+        or not isinstance(authorization.get("owner_approval_reference"), str)
+        or authorization.get("owner_approval_reference", "").casefold() in {"", "unknown", "missing"}
+        or not SHA256_RE.fullmatch(str(authorization.get("policy_sha256", "")))
+        or not SHA256_RE.fullmatch(str(authorization.get("approval_evidence_sha256", "")))
+    ):
+        blockers.append("DISCOVERY_OWNER_APPROVAL_SCOPE_NOT_PINNED")
+    if freebase.get("ssh_forwarding_policy_status") != "OWNER_OR_NSCC_CONFIRMED":
+        blockers.append("SSH_LOCAL_FORWARDING_POLICY_UNCONFIRMED")
+    tunnel_raw = freebase.get("ssh_tunnel_binding")
+    try:
+        binding = SshTunnelBinding(**tunnel_raw) if isinstance(tunnel_raw, Mapping) else None
+        if binding is None:
+            raise ValueError("missing binding")
+        binding.verify_known_hosts_store()
+    except (TypeError, ValueError, OSError, RuntimeError):
+        blockers.append("SSH_KNOWN_HOSTS_PIN_OR_AUTHENTICATION_SOURCE_UNVERIFIED")
+        binding = None
+    if binding is not None and binding.pbs_job_id != scheduler.get("job_id"):
+        blockers.append("SSH_TUNNEL_PBS_JOB_BINDING_MISMATCH")
+    if not isinstance(dataset_manifest_path, (str, Path)):
+        blockers.append("VIRTUOSO_DATASET_MANIFEST_FILE_REQUIRED")
+        dataset_digest = None
+    else:
+        try:
+            manifest_raw = Path(dataset_manifest_path).read_bytes()
+            manifest = _load_json(manifest_raw, "Virtuoso dataset manifest")
+            manifest_value, dataset_digest = validate_dataset_manifest(
+                manifest,
+                expected_job_id=scheduler.get("job_id", ""),
+                expected_compute_host=scheduler.get("compute_host", ""),
+                expected_graph_iri=freebase.get("named_graph_iri", FREEBASE_GRAPH_IRI),
+            )
+            if (
+                freebase.get("dataset_manifest_sha256") != dataset_digest
+                or manifest_value.get("db_root") != dataset_config.get("database_root")
+                or manifest_value.get("source_archive", {}).get("path") != dataset_config.get("source_archive_path")
+            ):
+                blockers.append("VIRTUOSO_DATASET_MANIFEST_CONFIG_MISMATCH")
+            manifest_hash_fields = {
+                "source_archive_sha256": manifest_value.get("source_archive", {}).get("sha256"),
+                "launcher_sha256": manifest_value.get("launcher_sha256"),
+                "virtuoso_script_sha256": manifest_value.get("virtuoso_script_sha256"),
+                "virtuoso_config_sha256": manifest_value.get("virtuoso_config_sha256"),
+                "extraction_log_sha256": manifest_value.get("extraction_log_sha256"),
+            }
+            if any(dataset_config.get(name) != digest for name, digest in manifest_hash_fields.items()):
+                blockers.append("VIRTUOSO_SOURCE_OR_LAUNCHER_HASHES_NOT_PINNED")
+            manifest_path_fields = {
+                "active_foreground_launcher_path": manifest_value.get("launcher_path"),
+                "virtuoso_python_path": manifest_value.get("virtuoso_script_path"),
+                "virtuoso_config_path": manifest_value.get("virtuoso_config_path"),
+                "extraction_log_path": manifest_value.get("extraction_log_path"),
+            }
+            if any(dataset_config.get(name) != path for name, path in manifest_path_fields.items()):
+                blockers.append("VIRTUOSO_LAUNCHER_OR_CONFIG_PATH_MISMATCH")
+            if manifest_value.get("database_consistency") == "metadata_only":
+                blockers.append("VIRTUOSO_DATABASE_CONTENT_HASHES_REQUIRED")
+            if (
+                manifest_value.get("database_consistency") == "live_non_atomic_hash"
+                and dataset_config.get("owner_accepted_consistency_limitation") is not True
+            ):
+                blockers.append("VIRTUOSO_NON_ATOMIC_HASH_LIMITATION_NOT_ACCEPTED")
+            basenames = {Path(item["path"]).name for item in manifest_value["database_files"]}
+            if not {"virtuoso.db", "virtuoso.ini"}.issubset(basenames):
+                blockers.append("VIRTUOSO_DATABASE_OR_CONFIG_FILE_HASH_MISSING")
+            if manifest_value.get("virtuoso_version") != dataset_config.get("virtuoso_version"):
+                blockers.append("VIRTUOSO_VERSION_MANIFEST_MISMATCH")
+            if dataset_config.get("snapshot_identity_kind") == "official_source":
+                # The separate trusted source verifier must authenticate an
+                # official checksum; a local archive hash is not that proof.
+                if not freebase.get("snapshot_provenance_ref"):
+                    blockers.append("OFFICIAL_SOURCE_SNAPSHOT_PROVENANCE_MISSING")
+            elif dataset_config.get("snapshot_identity_kind") == "local_manifest_fingerprint":
+                if (
+                    freebase.get("snapshot_sha256") != dataset_digest
+                    or dataset_config.get("owner_accepted_consistency_limitation") is not True
+                ):
+                    blockers.append("LOCAL_DATASET_FINGERPRINT_LIMITATION_NOT_ACCEPTED")
+        except (OSError, NsccPbsEvidenceError, Q03OrchestrationError, TypeError, KeyError):
+            dataset_digest = None
+            blockers.append("VIRTUOSO_DATASET_MANIFEST_INVALID_OR_UNAVAILABLE")
+    if not SHA256_RE.fullmatch(str(freebase.get("snapshot_sha256", ""))):
+        blockers.append("KG_SNAPSHOT_OR_DATASET_FINGERPRINT_SHA256_MISSING")
+    if not all(
+        isinstance(freebase.get(name), str)
+        and freebase[name].strip()
+        and freebase[name].casefold() not in {"unknown", "missing", "none", "null"}
+        for name in (
+            "snapshot_id", "snapshot_provenance_ref", "source_provenance_ref",
+            "quota_evidence_ref", "endpoint_completeness_evidence_ref",
+            "credential_source_ref",
+        )
+    ):
+        blockers.append("DISCOVERY_SOURCE_SNAPSHOT_QUOTA_OR_COMPLETENESS_PROVENANCE_MISSING")
+    if dataset_config.get("snapshot_identity_kind") not in {"official_source", "local_manifest_fingerprint"}:
+        blockers.append("DATASET_SNAPSHOT_IDENTITY_KIND_UNDECLARED")
+    trust = config.get("trusted_verification", {})
+    for field in ("provider_sha256", "trust_root_sha256"):
+        if not SHA256_RE.fullmatch(str(trust.get(field, ""))):
+            blockers.append(f"TRUSTED_VERIFICATION_{field.upper()}_MISSING")
+    for field in ("provider_path", "trust_root_path"):
+        value = trust.get(field)
+        if not isinstance(value, str) or not Path(value).is_absolute():
+            blockers.append(f"TRUSTED_VERIFICATION_{field.upper()}_MISSING")
+    stage_limits = config.get("discovery_only_limits_not_authorized", {})
+    total_cost = stage_limits.get("max_total_spend_usd")
+    attempt_cost = stage_limits.get("max_cost_per_attempt_usd")
+    if (
+        not isinstance(total_cost, (int, float)) or isinstance(total_cost, bool)
+        or not math.isfinite(total_cost) or total_cost < 0
+        or not isinstance(attempt_cost, (int, float)) or isinstance(attempt_cost, bool)
+        or not math.isfinite(attempt_cost) or attempt_cost < 0
+        or total_cost < 4 * attempt_cost
+        or (total_cost == 0 and (
+            attempt_cost != 0
+            or stage_limits.get("zero_cost_quota_evidence", stage_limits.get("quota_evidence_ref"))
+            in {None, "UNKNOWN", "MISSING", ""}
+        ))
+    ):
+        blockers.append("NSCC_CURRENCY_SPEND_LIMIT_NOT_FINITE_OR_VERIFIED")
+    if not isinstance(config.get("evidence_store"), Mapping) or any(
+        not isinstance(config["evidence_store"].get(name), str)
+        or not Path(config["evidence_store"][name]).is_absolute()
+        for name in ("attempt_ledger_path", "response_capture_directory")
+    ):
+        blockers.append("DURABLE_DISCOVERY_EVIDENCE_PATHS_MISSING")
+    return {
+        "status": "READY_FOR_APPROVAL" if not blockers else "BLOCKED",
+        "question_id": visible.question_id,
+        "question_input_sha256": input_sha,
+        "gold_free_projection_sha256": projection_sha,
+        "config_sha256": _sha256(config_raw),
+        "dataset_manifest_sha256": dataset_digest,
+        "configured_pbs_job_id": scheduler.get("job_id"),
+        "configured_compute_host": scheduler.get("compute_host"),
+        "endpoint": freebase.get("endpoint"),
+        "named_graph_iri": freebase.get("named_graph_iri"),
+        "limits": limits,
+        "runtime_checks": {
+            "pbs_job_state_and_compute_host_rechecked_over_authenticated_ssh_before_each_sparql_attempt": True,
+            "host_key_hash_verified_before_tunnel_start": True,
+            "job_mismatch_consumes_reserved_attempt_and_stops_before_sparql_dispatch": True,
+        },
+        "contains_gold_or_labels": False,
+        "dispatch_attempted": False,
+        "network_used": False,
+        "blockers": list(dict.fromkeys(blockers)),
+    }
+
+
+def evaluate_q03_discovery_dry_run(
+    config_path: str | Path,
+    inputs_path: str | Path,
+    *,
+    dataset_manifest_path: str | Path | None = None,
+    run_id: str | None = None,
+) -> dict[str, Any]:
+    """Print the exact four graph-scoped discovery queries without networking."""
+    config_raw = Path(config_path).read_bytes()
+    config = _load_json(config_raw, "pilot config")
+    _validate_scheduler_endpoint_binding(config)
+    visible, projection_sha, input_sha = load_q03_gold_free_input(inputs_path)
+    config_sha = _sha256(config_raw)
+    scheduler = config.get("scheduler_observation", {})
+    job_id = scheduler.get("job_id", "unknown") if isinstance(scheduler, Mapping) else "unknown"
+    generated_run_id = run_id or f"q03d-{str(job_id).replace('.', '-')}-{input_sha[:8]}-{config_sha[:8]}"
+    if not RUN_ID_RE.fullmatch(generated_run_id):
+        raise Q03OrchestrationError("run_id must use letters, digits, dot, underscore or hyphen")
+    queries = build_relation_discovery_queries(visible, limit=100)
+    status = evaluate_q03_discovery_preflight(config_path, inputs_path, dataset_manifest_path)
+    return {
+        "status": "DRY_RUN_BLOCKED" if status["status"] == "BLOCKED" else "DRY_RUN_READY_FOR_APPROVAL",
+        "run_id": generated_run_id,
+        "question_id": visible.question_id,
+        "question_input_sha256": input_sha,
+        "gold_free_projection_sha256": projection_sha,
+        "config_sha256": config_sha,
+        "dataset_manifest_sha256": status.get("dataset_manifest_sha256"),
+        "configured_pbs_job_id": job_id,
+        "configured_compute_host": scheduler.get("compute_host") if isinstance(scheduler, Mapping) else None,
+        "endpoint": config.get("freebase", {}).get("endpoint"),
+        "named_graph_iri": config.get("freebase", {}).get("named_graph_iri"),
+        "query_count": len(queries),
+        "queries": [
+            {
+                **spec,
+                "query_sha256": hashlib.sha256(spec["query"].encode("utf-8")).hexdigest(),
+            }
+            for spec in queries
+        ],
+        "limits": config.get("discovery_only_limits_not_authorized", {}),
+        "runtime_checks": status["runtime_checks"],
+        "blockers": status["blockers"],
+        "contains_gold_or_labels": False,
+        "dispatch_attempted": False,
+        "network_used": False,
+        "note": "Dry-run renders only; it does not initialize a journal, open SSH, or send SPARQL.",
+    }
+
+
+def _read_local_regular_file(path_value: object, label: str) -> bytes:
+    if not isinstance(path_value, str) or not Path(path_value).is_absolute():
+        raise Q03OrchestrationError(f"{label}_PATH_MUST_BE_ABSOLUTE")
+    path = Path(path_value)
+    try:
+        info = path.lstat()
+        if path.is_symlink() or not stat.S_ISREG(info.st_mode) or info.st_mode & 0o022:
+            raise Q03OrchestrationError(f"{label}_FILE_UNSAFE")
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+        try:
+            opened = os.fstat(fd)
+            if not stat.S_ISREG(opened.st_mode) or (opened.st_dev, opened.st_ino) != (info.st_dev, info.st_ino):
+                raise Q03OrchestrationError(f"{label}_FILE_CHANGED_WHILE_OPENING")
+            chunks: list[bytes] = []
+            while True:
+                chunk = os.read(fd, 1024 * 1024)
+                if not chunk:
+                    break
+                chunks.append(chunk)
+            payload = b"".join(chunks)
+        finally:
+            os.close(fd)
+    except OSError as exc:
+        raise Q03OrchestrationError(f"{label}_FILE_UNAVAILABLE") from exc
+    return payload
+
+
+def _read_pinned_local_file(path_value: object, expected_sha256: object, label: str) -> bytes:
+    payload = _read_local_regular_file(path_value, label)
+    if not isinstance(expected_sha256, str) or _sha256(payload) != expected_sha256:
+        raise Q03OrchestrationError(f"{label}_SHA256_MISMATCH")
+    return payload
+
+
+def _load_discovery_trust_context(
+    config: Mapping[str, Any],
+    *,
+    run_id: str,
+    config_sha256: str,
+    policy: SparqlTransportPolicy,
+    previous_checkpoint_sha256: str,
+    approval_bundle_path: str | Path,
+) -> Mapping[str, Any]:
+    """Load an owner-provisioned, hash-pinned verifier adapter; never default-trust JSON."""
+    trust = config.get("trusted_verification")
+    if not isinstance(trust, Mapping):
+        raise Q03OrchestrationError("TRUSTED_VERIFICATION_ADAPTER_NOT_CONFIGURED")
+    provider_bytes = _read_pinned_local_file(trust.get("provider_path"), trust.get("provider_sha256"), "TRUST_PROVIDER")
+    trust_root = _read_pinned_local_file(trust.get("trust_root_path"), trust.get("trust_root_sha256"), "TRUST_ROOT")
+    approval_bytes = _read_local_regular_file(approval_bundle_path, "DISCOVERY_APPROVAL_BUNDLE")
+    approval_bundle = _load_json(approval_bytes, "signed discovery approval bundle")
+    provider_path = Path(str(trust["provider_path"]))
+    module_name = f"_q03_trust_provider_{trust['provider_sha256'][:16]}"
+    module = types.ModuleType(module_name)
+    module.__file__ = str(provider_path)
+    sys.modules[module_name] = module
+    try:
+        exec(compile(provider_bytes, str(provider_path), "exec"), module.__dict__)
+        factory = getattr(module, "create_q03_discovery_trust_context", None)
+        if not callable(factory):
+            raise Q03OrchestrationError("TRUSTED_VERIFICATION_ADAPTER_API_MISSING")
+        context = factory(
+            approval_bundle=approval_bundle,
+            trust_root_bytes=trust_root,
+            run_context={
+                "run_id": run_id,
+                "question_id": Q03_QUESTION_ID,
+                "config_sha256": config_sha256,
+                "policy_sha256": policy.policy_sha256,
+                "endpoint": policy.endpoint,
+                "previous_checkpoint_sha256": previous_checkpoint_sha256,
+                "max_physical_attempts": 4,
+                "approval_bundle_sha256": _sha256(approval_bytes),
+            },
+        )
+    except Q03OrchestrationError:
+        raise
+    except Exception as exc:
+        raise Q03OrchestrationError("TRUSTED_VERIFICATION_ADAPTER_REJECTED_APPROVAL") from exc
+    finally:
+        sys.modules.pop(module_name, None)
+    required = {
+        "dispatch_approval", "stage_authorization", "trusted_dispatch_verifier",
+        "trusted_stage_authorization_verifier", "trusted_discovery_capture_verifier",
+    }
+    if not isinstance(context, Mapping) or not required.issubset(context):
+        raise Q03OrchestrationError("TRUSTED_VERIFICATION_CONTEXT_INCOMPLETE")
+    return context
+
+
+def _discovery_policy_from_config(
+    config: Mapping[str, Any],
+    *,
+    ledger_path: Path,
+    capture_directory: Path,
+) -> SparqlTransportPolicy:
+    freebase = config["freebase"]
+    limits = config["discovery_only_limits_not_authorized"]
+    evidence = config["evidence_store"]
+    binding = SshTunnelBinding(**freebase["ssh_tunnel_binding"])
+    if not ledger_path.is_absolute() or not capture_directory.is_absolute():
+        raise Q03OrchestrationError("DISCOVERY_EVIDENCE_PATHS_MUST_BE_ABSOLUTE")
+    total_cost = limits.get("max_total_spend_usd")
+    per_attempt_cost = limits.get("max_cost_per_attempt_usd")
+    if not isinstance(total_cost, (int, float)) or not isinstance(per_attempt_cost, (int, float)):
+        raise Q03OrchestrationError("NSCC_ALLOCATION_COST_ENVELOPE_NOT_PINNED")
+    return SparqlTransportPolicy(
+        endpoint=freebase["endpoint"],
+        endpoint_allowlist=tuple(freebase["exact_endpoint_allowlist"]),
+        max_total_attempts=4,
+        max_attempts_per_question_method=4,
+        max_retries_per_query=0,
+        request_timeout_seconds=limits["max_request_timeout_seconds"],
+        max_total_wall_seconds=limits["max_total_wall_seconds"],
+        max_total_spend_usd=float(total_cost),
+        max_cost_per_attempt_usd=float(per_attempt_cost),
+        attempt_caps_by_method=(("discovery", 4), ("control", 1), ("treatment", 1)),
+        max_query_bytes=limits["max_query_bytes"],
+        max_response_bytes=limits["max_response_bytes"],
+        max_response_rows=limits["max_response_rows"],
+        allowed_hostname=freebase["allowed_host"],
+        kg_snapshot_id=freebase["snapshot_id"],
+        kg_snapshot_sha256=freebase["snapshot_sha256"],
+        snapshot_provenance_ref=freebase["snapshot_provenance_ref"],
+        source_provenance_ref=freebase["source_provenance_ref"],
+        credential_source_ref=freebase["credential_source_ref"],
+        quota_evidence_ref=freebase["quota_evidence_ref"],
+        endpoint_completeness_evidence_ref=freebase["endpoint_completeness_evidence_ref"],
+        attempt_ledger_path=str(ledger_path),
+        response_capture_directory=str(capture_directory),
+        live_dispatch_enabled=True,
+        approval_reference=config["dispatch_authorization"]["owner_approval_reference"],
+        transport_security_mode="ssh_local_tunnel",
+        ssh_tunnel_binding=binding,
+        scheduler_job_id=config["scheduler_observation"]["job_id"],
+        scheduler_compute_host=config["scheduler_observation"]["compute_host"],
+        dataset_manifest_sha256=freebase["dataset_manifest_sha256"],
+        named_graph_iri=freebase["named_graph_iri"],
+    )
+
+
+def evaluate_q03_discovery_policy_preview(
+    config_path: str | Path,
+    inputs_path: str | Path,
+    dataset_manifest_path: str | Path,
+) -> dict[str, Any]:
+    """Compute the bounded policy digest locally; never open SSH or SPARQL."""
+    config_raw = Path(config_path).read_bytes()
+    config = _load_json(config_raw, "pilot config")
+    visible, projection_sha, input_sha = load_q03_gold_free_input(inputs_path)
+    scheduler = config.get("scheduler_observation", {})
+    freebase = config.get("freebase", {})
+    manifest = _load_json(Path(dataset_manifest_path).read_bytes(), "Virtuoso dataset manifest")
+    _manifest, manifest_hash = validate_dataset_manifest(
+        manifest,
+        expected_job_id=scheduler.get("job_id", ""),
+        expected_compute_host=scheduler.get("compute_host", ""),
+        expected_graph_iri=freebase.get("named_graph_iri", FREEBASE_GRAPH_IRI),
+    )
+    if freebase.get("dataset_manifest_sha256") != manifest_hash:
+        raise Q03OrchestrationError("POLICY_PREVIEW_DATASET_MANIFEST_HASH_MISMATCH")
+    evidence = config.get("evidence_store", {})
+    policy = _discovery_policy_from_config(
+        config,
+        ledger_path=Path(evidence.get("attempt_ledger_path", "")),
+        capture_directory=Path(evidence.get("response_capture_directory", "")),
+    )
+    config_sha256 = _sha256(config_raw)
+    configured_policy_hash = config.get("dispatch_authorization", {}).get("policy_sha256")
+    policy_matches = configured_policy_hash == policy.policy_sha256
+    run_id = (
+        f"q03d-{str(scheduler.get('job_id', 'unknown')).replace('.', '-')}-"
+        f"{input_sha[:8]}-{config_sha256[:8]}"
+    ) if policy_matches else None
+    return {
+        "status": "POLICY_PINNED" if policy_matches else "POLICY_HASH_NEEDS_PINNING",
+        "run_id": run_id,
+        "question_id": visible.question_id,
+        "question_input_sha256": input_sha,
+        "gold_free_projection_sha256": projection_sha,
+        "config_sha256": config_sha256,
+        "dataset_manifest_sha256": manifest_hash,
+        "policy_sha256": policy.policy_sha256,
+        "configured_policy_sha256": configured_policy_hash,
+        "endpoint": policy.endpoint,
+        "named_graph_iri": policy.named_graph_iri,
+        "physical_attempt_cap": policy.attempt_cap("discovery"),
+        "retries": policy.max_retries_per_query,
+        "timeout_seconds": policy.request_timeout_seconds,
+        "max_total_wall_seconds": policy.max_total_wall_seconds,
+        "dispatch_attempted": False,
+        "network_used": False,
+        "note": "No SSH, scheduler query, model, or SPARQL request was made.",
+    }
+
+
+def run_q03_discovery_cli(args: argparse.Namespace) -> dict[str, Any]:
+    """Run only approved, pinned Q03 relation discovery from the Mac host."""
+    readiness = evaluate_q03_discovery_preflight(args.config, args.inputs, args.dataset_manifest)
+    if readiness["blockers"]:
+        return {
+            **readiness,
+            "status": "BLOCKED",
+            "dispatch_attempted": False,
+            "network_used": False,
+        }
+    config_raw = Path(args.config).read_bytes()
+    config = _load_json(config_raw, "pilot config")
+    visible, _projection_sha, _input_sha = load_q03_gold_free_input(args.inputs)
+    manifest = _load_json(Path(args.dataset_manifest).read_bytes(), "Virtuoso dataset manifest")
+    journal = Q03RunJournal(args.run_dir)
+    if journal.latest.get("run_id") != args.run_id or journal.latest.get("stage") != "initialized":
+        raise Q03OrchestrationError("DISCOVERY_REQUIRES_MATCHING_INITIALIZED_RUN")
+    if journal.latest.get("config_sha256") != readiness["config_sha256"]:
+        raise Q03OrchestrationError("DISCOVERY_CONFIG_DIFFERS_FROM_PINNED_JOURNAL")
+    evidence = config["evidence_store"]
+    ledger_path = Path(evidence["attempt_ledger_path"])
+    capture_directory = Path(evidence["response_capture_directory"])
+    policy = _discovery_policy_from_config(config, ledger_path=ledger_path, capture_directory=capture_directory)
+    if config["dispatch_authorization"].get("policy_sha256") != policy.policy_sha256:
+        raise Q03OrchestrationError("DISCOVERY_POLICY_HASH_DIFFERS_FROM_APPROVAL")
+    context = _load_discovery_trust_context(
+        config,
+        run_id=args.run_id,
+        config_sha256=readiness["config_sha256"],
+        policy=policy,
+        previous_checkpoint_sha256=journal.latest["checkpoint_sha256"],
+        approval_bundle_path=args.approval_bundle,
+    )
+    binding = policy.ssh_tunnel_binding
+    if not isinstance(binding, SshTunnelBinding):
+        raise Q03OrchestrationError("DISCOVERY_SSH_TUNNEL_BINDING_MISSING")
+    session = OpenSshTunnelSession(binding)
+    client = ProductionSparqlHttpClient(
+        endpoint=policy.endpoint,
+        allowed_hostname=policy.allowed_hostname or "",
+        credential_source_ref=policy.credential_source_ref or "",
+        transport_security_mode="ssh_local_tunnel",
+        ssh_tunnel_binding=binding,
+        ssh_tunnel_session=session,
+    )
+    try:
+        result = run_q03_discovery_stage(
+            journal=journal,
+            question_input=visible,
+            dataset_manifest=manifest,
+            policy=policy,
+            client=client,
+            dispatch_approval=context["dispatch_approval"],
+            trusted_dispatch_verifier=context["trusted_dispatch_verifier"],
+            stage_authorization=context["stage_authorization"],
+            trusted_stage_authorization_verifier=context["trusted_stage_authorization_verifier"],
+            trusted_discovery_capture_verifier=context["trusted_discovery_capture_verifier"],
+            ledger=JsonlAttemptLedger(ledger_path),
+            capture_store=FileResponseCaptureStore(capture_directory),
+        )
+        return {"status": "DISCOVERY_CAPTURED", "run_id": args.run_id, **result}
+    finally:
+        session.close()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1611,11 +2222,44 @@ def main(argv: list[str] | None = None) -> int:
     initialize.add_argument("--run-id", required=True)
     status = sub.add_parser("status", help="verify/resume a local stage journal; no network")
     status.add_argument("--run-dir", required=True, type=Path)
+    dry_run = sub.add_parser("dry-run", help="render the frozen Q03 discovery queries; no network")
+    dry_run.add_argument("--config", required=True, type=Path)
+    dry_run.add_argument("--inputs", required=True, type=Path)
+    dry_run.add_argument("--dataset-manifest", type=Path)
+    dry_run.add_argument("--run-id")
+    discover = sub.add_parser(
+        "discover",
+        help="perform only separately approved Q03 relation discovery through the pinned SSH tunnel",
+    )
+    discover.add_argument("--config", required=True, type=Path)
+    discover.add_argument("--inputs", required=True, type=Path)
+    discover.add_argument("--dataset-manifest", required=True, type=Path)
+    discover.add_argument("--run-dir", required=True, type=Path)
+    discover.add_argument("--run-id", required=True)
+    discover.add_argument("--approval-bundle", required=True, type=Path)
+    policy_preview = sub.add_parser(
+        "policy-preview",
+        help="compute the final candidate policy hash and run ID without network access",
+    )
+    policy_preview.add_argument("--config", required=True, type=Path)
+    policy_preview.add_argument("--inputs", required=True, type=Path)
+    policy_preview.add_argument("--dataset-manifest", required=True, type=Path)
     args = parser.parse_args(argv)
     try:
         if args.command == "preflight":
             result = evaluate_q03_stage_config(args.config, args.inputs)
             code = 0 if result["status"] != "BLOCKED" else 2
+        elif args.command == "dry-run":
+            result = evaluate_q03_discovery_dry_run(
+                args.config, args.inputs, dataset_manifest_path=args.dataset_manifest, run_id=args.run_id
+            )
+            code = 0 if result["status"] != "DRY_RUN_BLOCKED" else 2
+        elif args.command == "discover":
+            result = run_q03_discovery_cli(args)
+            code = 0 if result.get("status") == "DISCOVERY_CAPTURED" else 2
+        elif args.command == "policy-preview":
+            result = evaluate_q03_discovery_policy_preview(args.config, args.inputs, args.dataset_manifest)
+            code = 0 if result["status"] == "POLICY_PINNED" else 2
         elif args.command == "init":
             _journal, result = Q03RunJournal.initialize(
                 run_directory=args.run_dir,
@@ -1633,8 +2277,8 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({
             "status": "BLOCKED",
             "error": str(exc),
-            "dispatch_attempted": False,
-            "network_used": False,
+            "dispatch_attempted": "UNKNOWN" if getattr(args, "command", None) == "discover" else False,
+            "network_used": "UNKNOWN" if getattr(args, "command", None) == "discover" else False,
         }, sort_keys=True, indent=2), file=sys.stderr)
         return 2
 

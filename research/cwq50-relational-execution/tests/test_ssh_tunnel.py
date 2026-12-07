@@ -42,6 +42,7 @@ def _binding(known_hosts: Path) -> SshTunnelBinding:
         known_hosts_path=str(known_hosts),
         known_hosts_sha256=hashlib.sha256(data).hexdigest(),
         authentication_source_ref="fixture:ssh-agent",
+        pbs_job_id="26423883.pbs101",
     )
 
 
@@ -79,6 +80,8 @@ class SshTunnelTests(unittest.TestCase):
             self.assertIn(f"UserKnownHostsFile={known_hosts}", argv)
             self.assertIn("ConnectionAttempts=1", argv)
             self.assertIn("ExitOnForwardFailure=yes", argv)
+            self.assertIn("PubkeyAuthentication=no", argv)
+            self.assertIn("PreferredAuthentications=keyboard-interactive,password", argv)
             self.assertIn("127.0.0.1:18890:x1002c1s4b0n0:8890", argv)
             self.assertNotIn("ClearAllForwardings=yes", argv)
             self.assertEqual(argv[-1], "anh010@aspire2antu.nscc.sg")
@@ -148,6 +151,70 @@ class SshTunnelTests(unittest.TestCase):
             session.close()
             self.assertFalse(session.active)
             self.assertFalse(list(Path(temp_dir).glob("q03-*")))
+
+    def test_qstat_is_rechecked_over_existing_authenticated_login_master(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            known_hosts = Path(temp_dir) / "known_hosts"
+            known_hosts.write_text("fixture host key\n")
+            binding = _binding(known_hosts)
+            process = _FakeProcess()
+            calls = []
+            qstat = b"""Job Id: 26423883.pbs101
+    job_state = R
+    exec_host = x1002c1s4b0n0/0*16
+    Resource_List.select = 1:ncpus=16:mem=256gb
+    Resource_List.walltime = 120:00:00
+"""
+
+            def fake_run(argv, **kwargs):
+                calls.append((argv, kwargs))
+                if "qstat" in argv:
+                    return SimpleNamespace(returncode=0, stdout=qstat, stderr=b"")
+                return SimpleNamespace(returncode=0, stdout=b"", stderr=b"")
+
+            session = OpenSshTunnelSession(binding, run_factory=fake_run)
+            session._proc = process
+            session._control_path = str(Path(temp_dir) / "control")
+            session._known_hosts_copy = str(known_hosts)
+            session._started = True
+            evidence = session.check_bound_pbs_job(
+                expected_job_id="26423883.pbs101",
+                expected_compute_host="x1002c1s4b0n0",
+            )
+            self.assertEqual(evidence.state, "R")
+            self.assertEqual(evidence.compute_host, "x1002c1s4b0n0")
+            qstat_call = next(call for call in calls if "qstat" in call[0])
+            self.assertEqual(qstat_call[0][-3:], ["qstat", "-f", "26423883.pbs101"])
+            self.assertIs(qstat_call[1]["stdin"], subprocess.DEVNULL)
+            self.assertEqual(qstat_call[1]["timeout"], 15.0)
+
+    def test_qstat_node_change_blocks_before_any_service_request(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            known_hosts = Path(temp_dir) / "known_hosts"
+            known_hosts.write_text("fixture host key\n")
+            binding = _binding(known_hosts)
+            process = _FakeProcess()
+            qstat = b"""Job Id: 26423883.pbs101
+    job_state = R
+    exec_host = x1003c1s4b0n0/0*16
+    Resource_List.select = 1:ncpus=16:mem=256gb
+"""
+
+            def fake_run(argv, **kwargs):
+                if "qstat" in argv:
+                    return SimpleNamespace(returncode=0, stdout=qstat, stderr=b"")
+                return SimpleNamespace(returncode=0, stdout=b"", stderr=b"")
+
+            session = OpenSshTunnelSession(binding, run_factory=fake_run)
+            session._proc = process
+            session._control_path = str(Path(temp_dir) / "control")
+            session._known_hosts_copy = str(known_hosts)
+            session._started = True
+            with self.assertRaisesRegex(SshTunnelError, "PBS_JOB_NOT_RUNNING"):
+                session.check_bound_pbs_job(
+                    expected_job_id="26423883.pbs101",
+                    expected_compute_host="x1002c1s4b0n0",
+                )
 
     def test_ssh_authentication_source_is_required_without_embedding_secrets(self):
         with tempfile.TemporaryDirectory() as temp_dir:

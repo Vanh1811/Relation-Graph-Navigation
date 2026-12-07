@@ -10,7 +10,7 @@
 - The owner reports current PBS scheduler status `R` for job `26423883.pbs101`, on `x1002c1s4b0n0`, with 16 CPUs and 256 GB RAM. The endpoint route is `http://x1002c1s4b0n0:8890/sparql`; the reported Mac tunnel endpoint is `http://127.0.0.1:18890/sparql`; the requested named graph is `http://freebase.com`. These values are recorded as the current owner-provided scheduler observation, not as an independent task-environment query.
 - The earlier separately approved smoke query returned HTTP 200 and one valid row for the named graph through the Mac tunnel. This is connectivity evidence only. The task runner did not capture that response, so it is not trusted relation-discovery evidence, a snapshot identity, Q03 execution, or a benchmark result.
 - No genuine Q03 relation candidate artifact, reviewed semantic relation selection, or REAL_GROUNDED typed plan is present. Real grounded plans remain 0/50.
-- The route now matches the reported job/compute host in the template and staged discovery checks. The known-host pin, SSH credential source, permission for the login-to-compute HTTP leg, graph snapshot/hash, source provenance, endpoint completeness guarantee, quota/cost, and approved spend ceiling remain `UNKNOWN`.
+- The route now binds the reported PBS job/compute host, tunnel, endpoint, graph, and a validated dataset-manifest digest. The known-host pin, SSH credential source, permission for the login-to-compute HTTP leg, actual DB/source file hashes, graph snapshot/completeness evidence, current SU balance, and applicable project pricing remain `UNKNOWN`.
 
 ## Implemented stage sequence
 
@@ -51,14 +51,14 @@ The local journal is hash-chained for accidental tamper detection, not a source 
 | Concurrency | 1 |
 | Model requests / input tokens / output tokens | 0 / 0 / 0 |
 | Model spend | $0 |
-| Endpoint spend | `UNKNOWN`; blocked until a finite ceiling or independently documented zero-cost quota is verified |
+| NSCC resource envelope | Owner reports 16 CPUs × 120h and 1 SU/CPU-hour: up to 1,920 SU reserved for the current job. A 300s discovery window is at most 1.333 CPU-hours/SU if all 16 CPUs are charged. This is the existing job allocation, not a per-query tariff. |
 | Authentication values in artifacts | Never; record only a secret-free credential-source reference |
 
-The template's `$0` values are not evidence that the endpoint is free. No approval package is executable while endpoint cost/quota remains unknown.
+The template leaves monetary cost unknown; it does not assert zero cost. The owner must refresh `myprojects` and confirm the project's applicable pricing category and finite resource/cost envelope. The current job's reservation is prepaid under NSCC's general ASPIRE2A accounting guidance; individual SPARQL calls do not have an established separate price.
 
 ## Discovery-only approval boundary
 
-A separate proposal is recorded in [CWQ50_Q03_DISCOVERY_ONLY_APPROVAL_REQUEST.md](CWQ50_Q03_DISCOVERY_ONLY_APPROVAL_REQUEST.md). It is limited to the four directional root-candidate queries for Q03 and requests a **4 physical attempt** owner/stage cap, zero retries, no model calls, and no paired execution. The global policy hash remains pinned to the existing run; the dispatch approval itself now has to equal the discovery phase cap, so the broader 10-attempt policy cannot enlarge the discovery approval. The actual maximum spend remains `UNKNOWN` until endpoint pricing or verified zero-cost quota evidence is supplied.
+A separate proposal is recorded in [CWQ50_Q03_DISCOVERY_ONLY_APPROVAL_REQUEST.md](CWQ50_Q03_DISCOVERY_ONLY_APPROVAL_REQUEST.md). It is limited to the four directional root-candidate queries for Q03 and requests a **4 physical attempt** cap, zero retries, no model calls, and no paired execution. The production CLI checks job identity before every request. The applicable currency cost is still `UNKNOWN`; no per-query price or zero-cost claim is used.
 
 ## Offline commands available now
 
@@ -83,7 +83,7 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=.:../.. \
   --run-dir "$RUN_DIR"
 ```
 
-`preflight` currently returns blocked status (exit 2) because the template intentionally contains unknown values. `init` refuses to overwrite an existing run directory. `status` verifies journal and artifact hashes. There is no live `discover`, `execute`, or `score` CLI command, and no project-owned trusted-verifier provider. **Therefore an exact executable Q03 live command is unavailable. Do not construct a one-off script around the Python APIs to bypass the missing approval/trust integration.**
+`preflight`, `dry-run`, and `policy-preview` are offline-only. The gated `discover` CLI is implemented, but the current template intentionally returns blocked status because required evidence and authorization are missing. `init` refuses to overwrite an existing run directory; `status` verifies journal and artifact hashes. No trust provider/root or signed discovery approval bundle has been provisioned. See [PBS-hosted readiness](CWQ50_Q03_PBS_JOB_HOSTED_READINESS.md) for the owner commands and exact gated command shape. Do not use an ad hoc Python script to bypass the gate.
 
 The recorded Mac tunnel setup command and its known-host requirements are in [the single-question pilot gate](CWQ50_SINGLE_QUESTION_PILOT_GATE.md). It was a route command only. Revalidate the current PBS job and compute host first; do not reuse the historical host by assumption, and do not probe the endpoint from this task environment.
 
@@ -93,16 +93,16 @@ The recorded Mac tunnel setup command and its known-host requirements are in [th
 2. Exact endpoint/hostname allowlist for the current job, exact loopback tunnel mapping, and a policy hash recomputed from those values.
 3. Graph snapshot ID/hash or an explicitly accepted consistency limitation, plus independently verifiable snapshot/source provenance and endpoint completeness evidence.
 4. Secret-free SSH authentication-source reference; credential material stays outside config, source, ledger, traces, and captures.
-5. Endpoint quota/pricing evidence, a finite maximum cost per request and total spend ceiling, or independently verified zero-cost quota evidence.
+5. Current SU balance and the project's applicable monetary pricing category, plus a finite approved allocation/cost envelope. The existing job reserves up to 1,920 SU; the Q03 window is not a separate per-query bill.
 6. Owner-approved absolute paths for durable attempt ledger and raw response capture; storage permissions and retention reviewed.
 7. Trusted verifier implementations/keys for owner authorization, stage authorization, endpoint/tunnel capture, snapshot/completeness provenance, and reviewed semantic selection. The verified Mac smoke transcript is not a capture-verifier input.
 8. A complete real Q03 discovery artifact and authenticated human semantic review. If relation choice requires a model, the model/provider and request/token/spend budget need separate explicit approval; this pilot currently specifies zero model requests.
 9. A separate explicit owner approval for the exact discovery stage, followed later by a separate approval bound to the pinned plan and exact paired-execution stage. Approval must include exact endpoint and host allowlists, run/config/policy/checkpoint hashes, attempt cap, response/time/spend limits, and stop conditions.
-10. Implemented and reviewed operator integration to load the trusted approvals/verifiers and invoke the staged APIs. Until then there is no live command to approve.
+10. A reviewed, hash-pinned trust-provider implementation and out-of-band verified trust-root fingerprint, plus a separately signed Q03 discovery approval.
 
 ## Approval package to prepare after blockers clear
 
-The request should name only Q03 and include the exact gold-free input SHA-256 above; current endpoint and host allowlists; job and snapshot identity; SSH route/known-host pin; model/provider `NONE (0 requests)`; discovery cap 4; separate control/treatment caps 4/2; total cap 10; retries 0; rows 100; bytes 1,000,000; request timeout 30 seconds; total timeout 300 seconds; concurrency 1; endpoint spend ceiling or verified zero-cost evidence; durable ledger/capture paths; independent verifier identities; and stop conditions. It must say that discovery approval does not authorize paired execution and paired-execution approval does not authorize another question. No approval is requested or implied by this checklist.
+The request should name only Q03 and include the exact gold-free input SHA-256; exact job, endpoint, graph, manifest, and tunnel hashes; model/provider `NONE (0 requests)`; discovery cap 4; retries 0; rows 100; response bytes 1,000,000; query bytes 262,144; request timeout 30 seconds; total timeout 300 seconds; concurrency 1; a finite approved resource/cost envelope; durable ledger/capture paths; trust provider/root identity; and stop conditions. It must say discovery approval does not authorize semantic selection or paired execution. No approval is requested or implied here.
 
 ## Professor-facing status
 

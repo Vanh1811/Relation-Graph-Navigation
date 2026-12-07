@@ -41,6 +41,7 @@ def make_tunnel_binding(**overrides):
         "known_hosts_path": "/private/tmp/q03-known-hosts",
         "known_hosts_sha256": "b" * 64,
         "authentication_source_ref": "fixture:ssh-agent",
+        "pbs_job_id": "26423883.pbs101",
     }
     values.update(overrides)
     return SshTunnelBinding(**values)
@@ -167,8 +168,14 @@ def make_policy(**overrides):
         "response_capture_directory": "/private/tmp/q03-transport-test/responses",
         "live_dispatch_enabled": True,
         "approval_reference": "offline-fake-test-only",
+        "scheduler_job_id": "26423883.pbs101",
+        "scheduler_compute_host": "kg.example.invalid",
+        "dataset_manifest_sha256": "c" * 64,
+        "named_graph_iri": "http://freebase.com",
     }
     values.update(overrides)
+    if "allowed_hostname" in overrides and "scheduler_compute_host" not in overrides:
+        values["scheduler_compute_host"] = values["allowed_hostname"]
     values["attempt_caps_by_method"] = (
         ("discovery", min(4, values["max_attempts_per_question_method"], values["max_total_attempts"])),
         ("control", min(4, values["max_attempts_per_question_method"], values["max_total_attempts"])),

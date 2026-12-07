@@ -15,6 +15,8 @@
     "compute_host": "x1002c1s4b0n0",
     "allocated_cpus": 16,
     "allocated_memory_gb": 256,
+    "evidence_status": "OWNER_REPORTED_ONLY",
+    "qstat_evidence_sha256": "UNKNOWN",
     "reported_date": "2026-12-07",
     "evidence_source": "Owner-provided current PBS scheduler confirmation; recheck immediately before any approved dispatch",
     "evidence_scope": "Job routing and allocated resources only; not graph snapshot, quota, forwarding policy, or dispatch authorization"
@@ -40,6 +42,8 @@
     "named_graph_iri": "http://freebase.com",
     "allowed_host": "x1002c1s4b0n0",
     "exact_endpoint_allowlist": ["http://x1002c1s4b0n0:8890/sparql"],
+    "dataset_manifest_sha256": "UNKNOWN",
+    "ssh_forwarding_policy_status": "UNCONFIRMED",
     "ssh_tunnel_binding": {
       "login_host": "aspire2antu.nscc.sg",
       "login_user": "anh010",
@@ -47,6 +51,7 @@
       "remote_port": 8890,
       "local_host": "127.0.0.1",
       "local_port": 18890,
+      "pbs_job_id": "26423883.pbs101",
       "known_hosts_path": "UNKNOWN",
       "known_hosts_sha256": "UNKNOWN",
       "authentication_source_ref": "UNKNOWN"
@@ -63,9 +68,38 @@
     "credential_source_ref": "UNKNOWN",
     "quota_evidence_ref": "UNKNOWN",
     "endpoint_completeness_evidence_ref": "UNKNOWN",
+    "virtuoso_backend": "self_hosted_in_pbs_allocation",
     "host_key_policy": "StrictHostKeyChecking=yes; known-hosts SHA-256 must match reviewed pin",
     "redirects_allowed": false,
     "hidden_retries_allowed": false
+  },
+  "self_hosted_virtuoso": {
+    "evidence_status": "OWNER_TRANSCRIPT_ONLY",
+    "source_archive_path": "/scratch/workshop/anh010/freebase/virtuoso_db.zip",
+    "source_archive_sha256": "UNKNOWN",
+    "source_archive_size_reported_human": "52G (rounded ls -lah output)",
+    "launcher_path_home_copy": "/home/users/ntu/anh010/freebase/run_virtuoso.pbs",
+    "active_foreground_launcher_path": "/scratch/workshop/anh010/freebase/run_virtuoso_foreground.pbs",
+    "virtuoso_python_path": "/home/users/ntu/anh010/freebase/virtuoso.py",
+    "virtuoso_config_path": "/scratch/workshop/anh010/freebase/virtuoso_extract/virtuoso_db/virtuoso.ini",
+    "extraction_log_path": "/scratch/workshop/anh010/freebase/extract.log",
+    "database_root": "/scratch/workshop/anh010/freebase/virtuoso_extract/virtuoso_db",
+    "database_files_observed": [
+      "virtuoso.db", "virtuoso.ini", "virtuoso.log", "virtuoso.lck",
+      "virtuoso.pxa", "virtuoso-temp.db", "virtuoso.trx"
+    ],
+    "virtuoso_version_reported": "07.20.3229-pthreads for Linux as of Aug 15 2018",
+    "http_ready_log_observed": "HTTP server online at 8890",
+    "launcher_sha256": "UNKNOWN",
+    "virtuoso_script_sha256": "UNKNOWN",
+    "virtuoso_config_sha256": "UNKNOWN",
+    "extraction_log_sha256": "UNKNOWN",
+    "database_consistency": "UNKNOWN",
+    "owner_accepted_consistency_limitation": false,
+    "snapshot_identity_kind": "UNKNOWN",
+    "database_files_manifest_sha256": "UNKNOWN",
+    "snapshot_identity": "UNKNOWN",
+    "provenance_note": "The reported source archive and active extracted database paths have not been checksum-verified or proven byte-identical. A running Virtuoso database is not assumed to be an atomic snapshot."
   },
   "proposed_limits_not_authorized": {
     "max_discovery_physical_attempts": 4,
@@ -82,8 +116,8 @@
     "max_model_input_tokens": 0,
     "max_model_output_tokens": 0,
     "max_model_spend_usd": 0,
-    "max_cost_per_attempt_usd": 0,
-    "max_total_spend_usd": 0,
+    "max_cost_per_attempt_usd": "UNKNOWN",
+    "max_total_spend_usd": "UNKNOWN",
     "zero_cost_quota_evidence": "UNKNOWN"
   },
   "discovery_only_limits_not_authorized": {
@@ -102,7 +136,20 @@
     "max_model_spend_usd": 0,
     "max_cost_per_attempt_usd": "UNKNOWN",
     "max_total_spend_usd": "UNKNOWN",
-    "quota_evidence_ref": "UNKNOWN"
+    "zero_cost_quota_evidence": "UNKNOWN",
+    "quota_evidence_ref": "UNKNOWN",
+    "pbs_allocated_cpu_count": 16,
+    "max_query_window_seconds": 300,
+    "conditional_upper_bound_cpu_hours_for_300_seconds": 1.3333333333,
+    "conditional_upper_bound_su_at_1_su_per_cpu_hour": 1.3333333333,
+    "cost_basis_note": "The current owner-reported 16-CPU, 120-hour PBS allocation has a 1,920 SU maximum reservation at the reported 1 SU per CPU-hour. A 300-second discovery window is at most 1.333 allocated CPU-hours / SU if all 16 requested CPUs are charged for that interval, but it is part of the already reserved job, not a per-query price. Project pricing category, actual in-doubt balance, and monetary conversion remain UNKNOWN. This is not authorization."
+  },
+  "trusted_verification": {
+    "provider_path": "UNKNOWN",
+    "provider_sha256": "UNKNOWN",
+    "trust_root_path": "UNKNOWN",
+    "trust_root_sha256": "UNKNOWN",
+    "status": "NOT_PROVISIONED"
   },
   "request_accounting": {
     "count_failures_timeouts_and_retries_as_physical_attempts": true,
@@ -113,12 +160,12 @@
   },
   "dispatch_authorization": {
     "owner_approval_reference": "UNKNOWN",
-    "approval_evidence_sha256": "UNKNOWN",
     "trusted_authorization_verifier": "MISSING",
     "question_id": "WebQTrn-1659_920387fd69ba8ecf8b37f30c53a296c5",
-    "endpoint": "UNKNOWN",
+    "endpoint": "http://x1002c1s4b0n0:8890/sparql",
     "policy_sha256": "UNKNOWN",
-    "max_physical_attempts": 10
+    "stage": "discovery",
+    "max_physical_attempts": 4
   },
   "stop_conditions": [
     "endpoint, allowed host, or snapshot is unknown or mismatched",
@@ -131,5 +178,6 @@
   ],
   "live_dispatch_enabled": false,
   "production_transport_implemented": true,
-  "live_pilot_cli_implemented": false
+  "discovery_only_cli_implemented": true,
+  "live_pilot_execution_cli_implemented": false
 }

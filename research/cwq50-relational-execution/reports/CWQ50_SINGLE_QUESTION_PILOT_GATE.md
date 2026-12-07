@@ -197,7 +197,7 @@ Before a separate approval request can be submitted, the owner must provide or r
 
 This is a request specification, not authorization. Host, snapshot, quota, spend, semantic selection, evidence paths, policy hash, and owner approval remain unresolved.
 
-The smallest discovery approval is specified in [CWQ50_Q03_DISCOVERY_ONLY_APPROVAL_REQUEST.md](CWQ50_Q03_DISCOVERY_ONLY_APPROVAL_REQUEST.md): four discovery attempts, zero retries, and no plan execution. It remains blocked by endpoint snapshot/provenance, completeness, SSH host-key/authentication, NSCC HTTP-forwarding policy, quota/spend, trust verifiers, and the absent live discovery command. Later paired execution requires its own approval; no network dispatch is authorized here.
+The smallest discovery approval is specified in [CWQ50_Q03_DISCOVERY_ONLY_APPROVAL_REQUEST.md](CWQ50_Q03_DISCOVERY_ONLY_APPROVAL_REQUEST.md): four discovery attempts, zero retries, and no plan execution. The live discovery CLI now exists, but dispatch remains blocked by dataset provenance, completeness, SSH host-key/authentication, NSCC forwarding policy, trusted verification, current allocation/cost evidence, and separate approval. The self-hosted job's reported 16 CPUs × 120 hours reserves up to 1,920 SU; this is a job allocation, not per-query billing. See [PBS-hosted readiness](CWQ50_Q03_PBS_JOB_HOSTED_READINESS.md) for the owner checks. Later paired execution requires its own approval; no network dispatch is authorized here.
 
 Do not run a live command until those items are independently verified and separately approved. The current preflight template returns blockers, and no dispatch permit is present.
 

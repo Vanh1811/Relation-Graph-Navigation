@@ -35,8 +35,8 @@ The discovery query builder now scopes all four queries to `GRAPH <http://freeba
 | Rows and bytes | 100 rows and 1,000,000 response bytes per response; 262,144 query bytes maximum |
 | Timeouts | 30 seconds per request; 300 seconds total policy wall time; concurrency 1 |
 | Model | Provider `NONE`; 0 requests, 0 input/output tokens, $0 model spend |
-| Endpoint spend | `UNKNOWN`; require an explicit numeric maximum cost per attempt and total discovery spend, or independently verified zero-cost quota evidence before submission |
-| Maximum spend formula | At most `min(4 × approved maximum cost per attempt, approved policy total-spend cap)`; the numeric values remain `UNKNOWN` |
+| NSCC allocation exposure | Current reported PBS job reserves up to 1,920 SU (16 CPUs × 120h × 1 SU/CPU-hour); the 300s discovery window is at most 1.333 allocated CPU-hours/SU if all 16 CPUs are charged |
+| Monetary cost | `UNKNOWN`; no per-SPARQL tariff is established. Confirm the current project balance, allocation category and whether the existing job reservation is the approved finite envelope; do not claim zero cost |
 | Evidence | Durable absolute JSONL request ledger; durable raw response captures and hashes; endpoint, graph, scheduler, snapshot, source, completeness, and SSH binding metadata |
 | Stop conditions | Any changed job/host/known-host pin, policy mismatch, redirect, retry, timeout, cap, missing capture/provenance, incomplete/truncated response, or verifier failure stops discovery; no continuation query |
 
@@ -50,10 +50,11 @@ The production dispatch approval must be stage scoped: `phase_name=discovery`, `
 2. Supply a dedicated SSH `known_hosts` path and independently reviewed SHA-256 pin for the login host; identify the secret-free SSH authentication source. Confirm NSCC permits the login-node-to-compute-node HTTP forwarding leg.
 3. Identify the Freebase snapshot ID/hash, source provenance, and endpoint consistency semantics. The smoke triple and scheduler allocation do not supply these.
 4. Supply verifiable endpoint-completeness evidence. The capture manifest verifier requires it; a result below `LIMIT 100` does not prove the endpoint is complete.
-5. Supply endpoint quota/pricing evidence and choose a finite numeric maximum cost per attempt and total discovery spend, or provide evidence for a zero-cost quota. No $0 endpoint assumption is made.
+5. Supply current allocation/quota and applicable project pricing evidence. The self-hosted SPARQL service has no established per-query tariff. Owner-reported current job scope implies up to 1,920 SU reserved for 16 CPUs × 120 hours; the proposed 300-second discovery window is at most 1.333 allocated CPU-hours/SU if all 16 CPUs are charged. This is part of the existing job allocation, not a per-query charge; USD/SGD cost category is still unknown. Do not label it zero-cost.
+5a. The current live transport policy still expects USD budget caps and has no PBS/SU accounting mode. Do not divide 1.333 SU into per-query costs. Add an approved resource-budget adapter or provide a signed applicable monetary cap before dispatch.
 6. Approve absolute ledger and response-capture paths with suitable permissions and retention.
 7. Provide trusted verifier implementations/keys for the owner permit, checkpoint-bound discovery-stage permit, SSH route/capture, snapshot/completeness provenance, and source evidence. Hashes alone are integrity checks, not trust roots.
-8. Install and review an operator adapter that supplies the trusted verifiers/approval objects and invokes the staged discovery API. The repository CLI currently exposes only offline `preflight`, `init`, and `status`; there is no live `discover` command.
+8. Provision and review a hash-pinned trust-provider module and an independently verified trust-root fingerprint. The provider must cryptographically verify a signed approval bundle against the exact run/config/policy/endpoint/checkpoint/attempt scope and verify captured evidence. No provider, root, or approval bundle is currently available.
 9. Submit a separate explicit owner approval for the exact discovery-only limits above. Approval of discovery will not authorize model selection or either relational execution arm.
 
 ## Safe commands available now
@@ -76,8 +77,21 @@ qstat -f "$JOB_ID" | awk -F ' = ' '/job_state|exec_host/ { print }'
 
 Compare the reported job state and compute host with the pinned config. Do not issue `curl` or another SPARQL query as part of this check.
 
-**Exact executable discovery command: unavailable.** The current repository has no live `discover` CLI/operator-verifier adapter, and the SSH key pin, quota/spend, snapshot/completeness evidence, and approval are missing. Do not call the Python stage API through an ad hoc script to bypass those gates. Once the adapter and prerequisites are reviewed, record its exact invocation and code hash here before submitting the separate discovery approval.
+The repository now includes offline `dry-run` and `policy-preview` commands and a separately gated `discover` command. The current template deliberately fails closed, so **live dispatch is not ready**. Once evidence is supplied, the final command shape is:
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=.:../.. \
+  python3 -m evaluation.cwq50_q03_orchestrator discover \
+  --config reports/CWQ50_Q03_PILOT_CONFIG.owner.json \
+  --inputs data/cwq50_gold_free_plan_inputs.jsonl \
+  --dataset-manifest /absolute/path/to/virtuoso-manifest.json \
+  --run-dir /absolute/path/to/q03-run-directory \
+  --run-id '<run-id-from-policy-preview>' \
+  --approval-bundle /absolute/path/to/signed-q03-discovery-approval.json
+```
+
+Do not run this command until the NSCC forwarding route, host-key pin, dataset/snapshot and completeness evidence, cost/resource envelope, reviewed trust provider/root, final policy/run/checkpoint hashes, and separate owner approval are all verified. It starts its own managed tunnel and does not depend on a manually open Mac tunnel. It stops after candidate capture; it cannot authorize a plan or paired execution.
 
 ## Decision
 
-The staged orchestrator is pinned to the owner-reported compute node `x1002c1s4b0n0`, uses that exact endpoint through a matching managed-tunnel binding, and now issues all discovery queries against the named Freebase graph. It is structurally ready for a four-request discovery-only authorization boundary. It is **not ready to dispatch**: live command integration, trusted provenance/verifiers, and a numeric endpoint-spend limit remain unresolved.
+The staged orchestrator pins the owner-reported node `x1002c1s4b0n0`, endpoint, graph, job ID, dataset-manifest digest, and tunnel. It rechecks PBS before every request. The CLI integration exists, but it is **not ready to dispatch**: the live route is owner-reported, dataset hashes/consistency and completeness are missing, trust materials and a signed approval are absent, and the current job's applicable monetary budget is unknown. See [PBS-hosted readiness](CWQ50_Q03_PBS_JOB_HOSTED_READINESS.md) for exact owner checks and manifest commands.

@@ -329,3 +329,10 @@
 - **Decision:** Pin the scheduler/endpoint/tunnel/graph fields and reject mismatches; scope discovery queries to the named graph; require discovery approvals to cap at four attempts. Keep endpoint cost unknown until quota/pricing evidence is supplied.
 - **Evidence:** 69 focused Python tests passed; offline preflight validated the route while remaining blocked with zero network use. No new query was sent.
 - **Next / limits:** Revalidate PBS state before dispatch. Supply known-host/auth/forwarding policy, snapshot and completeness provenance, quota and numeric spend, trust roots, and a live CLI adapter. Prepare a separate discovery-only approval; no paired execution is authorized.
+
+## 2026-12-07 — Treat Freebase as a PBS-job-hosted service
+
+- **Decision:** Bind Q03 discovery to one exact job/compute host/graph/tunnel and a generated file manifest; reject a changed allocation before every physical request. Treat running database hashes as non-atomic unless a consistent copy is supplied. Stop after the first row-cap or transport-truncated response.
+- **Cost decision:** Record the reported allocation as up to 1,920 SU for 16 CPUs × 120 hours under the reported 1 SU/CPU-hour rule. The conditional 300-second slice is up to 1.333 SU if all 16 CPUs are charged. Neither value is a per-query price or proof of zero cost. Current currency category/balance are UNKNOWN, and the runner's USD-only accounting mismatch blocks dispatch.
+- **Status:** Offline discovery CLI, manifest builder, PBS verifier and strict limits are implemented and tested; `DISCOVERY_BLOCKED` until the owner supplies actual launcher/config/checksum evidence, forwarding permission, host-key/auth pin, snapshot/completeness provenance, applicable budget, trust provider/root, durable evidence paths, and separate run-bound authorization.
+- **No external action:** No new SPARQL/model call, Q03 experiment, holdout access, or infrastructure change was performed.
