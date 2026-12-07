@@ -51,6 +51,7 @@
     "source_provenance_ref": "UNKNOWN",
     "credential_source_ref": "UNKNOWN",
     "quota_evidence_ref": "UNKNOWN",
+    "endpoint_completeness_evidence_ref": "UNKNOWN",
     "host_key_policy": "StrictHostKeyChecking=yes; known-hosts SHA-256 must match reviewed pin",
     "redirects_allowed": false,
     "hidden_retries_allowed": false

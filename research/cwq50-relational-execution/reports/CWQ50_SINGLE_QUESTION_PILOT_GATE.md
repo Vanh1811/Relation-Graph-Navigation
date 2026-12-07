@@ -13,7 +13,8 @@
 - The owner permit is bound to Q03, one run ID, exact endpoint, total attempt cap, complete policy SHA-256, and absolute ledger/response-capture paths. A trusted verifier must independently validate approval evidence; a self-declared reference is insufficient. Before each request, an append-only file-locked ledger enforces total/per-phase attempts, retries, total spend, and wall time, then fsyncs a credential-free reservation before the HTTP connection opens.
 - The transport captures bounded raw response bytes, hashes and safe response headers, the endpoint/status/redirect metadata, response rows, cost/latency, and channel-security evidence. HTTPS captures the TLS peer-certificate hash; tunnel captures bind the logical internal endpoint to the verified SSH route and local loopback connection. HTTP requests are not labeled TLS-protected. The row and byte caps are enforced before returning bindings; incomplete responses fail closed. Authentication values never enter the ledger or capture manifest.
 - `transport_capture_manifest_verifier` binds discovery query/response hashes to the transport manifest and requires an independent trusted manifest verifier. `REAL_GROUNDED` still requires a separate trusted semantic-selection verifier. Mock and self-declared runtime manifests do not pass the real-evidence gate.
-- `evaluation/cwq50_single_question_pilot.py` remains a mock-only paired executor. Its live preflight now also requires exact single-endpoint allowlisting, snapshot evidence, credential-source reference, quota evidence, finite spend limits, an authenticated capture manifest, reviewed selection, and a separate owner-authorization reference. No Q03 live-pilot CLI or orchestration command is implemented.
+- `evaluation/cwq50_single_question_pilot.py` remains a mock-only paired executor. Its live preflight now also requires exact single-endpoint allowlisting, snapshot evidence, credential-source reference, quota and completeness evidence, finite spend limits, an authenticated capture manifest, reviewed selection, and a separate owner-authorization reference.
+- `evaluation/cwq50_q03_orchestrator.py` now provides hash-bound local run journals and staged Python APIs for preflight, captured relation discovery, reviewed selection, pinned typed-plan creation, same-plan paired execution, trace/ledger validation, and downstream-only scoring. Discovery and execution require separate independently verified authorization objects, bound to the exact prior checkpoint and attempt cap. A durable transport ledger prevents a resumed process from resetting its physical-attempt budget and only replays a completed query when its captured response matches the exact query and policy. The command line exposes offline `preflight`, `init`, and `status` only. It does not provide a live `discover`, `execute`, or `score` command; project-owned trust verifiers and an operator approval adapter are still missing.
 - The Q03 test path is: frozen gold-free input → mock candidate artifact → reviewed mock decision → typed shared-variable plan → per-atom control and conjunction treatment → trace and request-ledger hash/reconciliation checks → synthetic exact-ID scoring after execution. Both arms reuse the same plan hash. The result is explicitly `SYNTHETIC_MOCK_ONLY`.
 
 ### Offline commands
@@ -75,7 +76,7 @@ The owner-provided smoke-test transcript identifies the internal service for the
 | Endpoint quota and approved finite spend ceiling or documented zero-cost quota | `UNKNOWN`; proposed cap `$0` only with written zero-cost quota evidence | Blocked |
 | Enforceable bounded transport | Verified HTTPS and explicit managed OpenSSH local-forward modes are implemented; live dispatch remains disabled | Implemented, not authorized |
 | Authenticated capture-manifest and selection trust roots | Missing | Blocked |
-| High-level live Q03 orchestration/CLI | Not implemented | Blocked |
+| Staged Q03 orchestration | Python stage APIs and hash-bound journal implemented; no live-stage CLI/provider | Partially prepared |
 | Frozen inputs and Q03 structural eligibility | Hashes recorded; Q03 structurally supported | Available, not evidence of a correct plan |
 
 The stored query/response and tunnel-binding hashes protect against accidental changes; they do not authenticate the endpoint or make a snapshot claim true. For tunnel mode, the capture manifest distinguishes the logical internal endpoint from the local `127.0.0.1` connection and records the pinned OpenSSH route. The task runner cannot attach to a tunnel open in another Mac session. A separately provisioned trust-root verifier must authenticate the capture manifest, known-host pin, and backing files before any result can be labeled real.
@@ -144,7 +145,28 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=.:../.. \
   --config reports/CWQ50_Q03_PILOT_CONFIG.template.json
 ```
 
-**First executable live pilot command: unavailable.** The production transport exists, but the live Q03 orchestrator/CLI does not, and endpoint, snapshot, authentication, quota, trust roots, semantic review, and owner authorization are missing. The safe command above only reports blockers; it never dispatches. The offline paired runner remains mock-only.
+The offline runner can validate and initialize a Q03 checkpoint. From the repository subdirectory `research/cwq50-relational-execution/`, use these non-network commands:
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=.:../.. \
+  python3 -m evaluation.cwq50_q03_orchestrator preflight \
+  --config reports/CWQ50_Q03_PILOT_CONFIG.template.json \
+  --inputs data/cwq50_gold_free_plan_inputs.jsonl
+
+RUN_DIR="$HOME/cwq50-runs/q03-offline-review"
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=.:../.. \
+  python3 -m evaluation.cwq50_q03_orchestrator init \
+  --config reports/CWQ50_Q03_PILOT_CONFIG.template.json \
+  --inputs data/cwq50_gold_free_plan_inputs.jsonl \
+  --run-id q03-offline-review \
+  --run-dir "$RUN_DIR"
+
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=.:../.. \
+  python3 -m evaluation.cwq50_q03_orchestrator status \
+  --run-dir "$RUN_DIR"
+```
+
+`preflight` reports blockers and returns status 2 until required inputs are supplied; `init` creates a new hash-pinned local run directory and refuses to overwrite an existing one; `status` verifies its journal and artifacts. These commands do not connect to NSCC or any endpoint. **First executable live pilot command: unavailable.** The staged Python APIs cannot be safely activated from this checkout because trusted capture/selection/authorization verifiers and their trust roots are missing; no dispatch subcommand is exposed. The Mac smoke-test tunnel is not visible inside this task environment.
 
 Before a separate approval request can be submitted, the owner must provide or restore:
 
@@ -153,7 +175,7 @@ Before a separate approval request can be submitted, the owner must provide or r
 3. The SSH authentication source (agent/key or interactive account authentication) as a secret-free reference. Store no password/private-key material in config, source, ledger, or capture; the tunneled Virtuoso request itself uses no HTTP bearer secret.
 4. Endpoint quota/pricing evidence, maximum cost per attempt, total spend ceiling, and the response-row/byte caps accepted by NSCC. `$0` is valid only with verified zero-cost quota evidence.
 5. A trusted capture verifier and semantic-selection reviewer/key; Q03's complete gold-free relation-discovery artifact, reviewed selection record, and pinned typed plan. The smoke-test triple is not semantic relation-selection evidence.
-6. Durable absolute ledger/capture paths and the still-missing high-level Q03 orchestration/CLI. Its dispatch must reuse one pinned plan for both arms and enforce the shared 10-attempt budget.
+6. Durable absolute ledger/capture paths, reviewed and installed trust-verifier implementations, and an operator-facing approval provider for the staged discovery/execution APIs. Any future dispatch interface must reuse one pinned plan for both arms and enforce the shared 10-attempt budget across process restarts.
 7. An independently verifiable owner approval bound to Q03, current endpoint, route/tunnel-binding hash, run ID, policy SHA-256, 10-attempt maximum, and the exact zero-model and spend limits.
 
 ### Approval request to prepare after blockers clear (not submitted)
@@ -175,7 +197,7 @@ Before a separate approval request can be submitted, the owner must provide or r
 
 This is a request specification, not authorization. Host, snapshot, quota, spend, semantic selection, evidence paths, policy hash, and owner approval remain unresolved.
 
-Only the Mac tunnel route is prepared. No NSCC-internal Q03 runner command is available yet. After those inputs pass offline preflight and review, prepare a separate approval request with the exact command, SSH/login and internal service allowlists, 10-attempt maximum, zero retries, 100 rows / 1 MB per response, 30-second request / 300-second total timeout, 0 model requests/tokens, and verified zero-cost quota or a finite spend ceiling. No network dispatch is authorized by this document.
+Only the Mac tunnel route is observed in the owner's connectivity transcript. The managed transport can create its own pinned tunnel only after the current job route and known-host key are independently verified. After all trust, endpoint, snapshot, provenance, quota, and spend prerequisites pass offline review, prepare a separate approval package for the exact runtime invocation, SSH/login and internal service allowlists, 10-attempt maximum, zero retries, 100 rows / 1 MB per response, 30-second request / 300-second total timeout, 0 model requests/tokens, and verified zero-cost quota or a finite spend ceiling. No network dispatch is authorized by this document.
 
 Do not run a live command until those items are independently verified and separately approved. The current preflight template returns blockers, and no dispatch permit is present.
 

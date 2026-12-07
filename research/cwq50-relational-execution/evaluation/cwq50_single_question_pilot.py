@@ -80,6 +80,7 @@ class LivePilotConfig:
     source_provenance_ref: str | None = None
     credential_source_ref: str | None = None
     quota_evidence_ref: str | None = None
+    endpoint_completeness_evidence_ref: str | None = None
     attempt_ledger_path: str | None = None
     response_capture_directory: str | None = None
     max_discovery_attempts: int | None = None
@@ -191,6 +192,8 @@ def live_pilot_blockers(
         blockers.append("AUTHENTICATION_SOURCE_UNKNOWN")
     if not known_text(config.quota_evidence_ref):
         blockers.append("ENDPOINT_QUOTA_EVIDENCE_MISSING")
+    if not known_text(config.endpoint_completeness_evidence_ref):
+        blockers.append("ENDPOINT_COMPLETENESS_EVIDENCE_MISSING")
     if not known_text(config.attempt_ledger_path) or not Path(config.attempt_ledger_path).is_absolute():
         blockers.append("DURABLE_ATTEMPT_LEDGER_PATH_MISSING_OR_NOT_ABSOLUTE")
     if not known_text(config.response_capture_directory) or not Path(config.response_capture_directory).is_absolute():

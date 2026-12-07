@@ -57,6 +57,7 @@ class SparqlTransportPolicy:
     source_provenance_ref: str | None = None
     credential_source_ref: str | None = None
     quota_evidence_ref: str | None = None
+    endpoint_completeness_evidence_ref: str | None = None
     attempt_ledger_path: str | None = None
     response_capture_directory: str | None = None
     live_dispatch_enabled: bool = False
@@ -169,6 +170,7 @@ class SparqlTransportPolicy:
                 ("source_provenance_ref", self.source_provenance_ref),
                 ("credential_source_ref", self.credential_source_ref),
                 ("quota_evidence_ref", self.quota_evidence_ref),
+                ("endpoint_completeness_evidence_ref", self.endpoint_completeness_evidence_ref),
                 ("attempt_ledger_path", self.attempt_ledger_path),
                 ("response_capture_directory", self.response_capture_directory),
                 ("approval_reference", self.approval_reference),
@@ -284,6 +286,11 @@ class LiveDispatchApproval:
     policy_sha256: str
     attempt_ledger_path: str
     response_capture_directory: str
+    phase_name: str | None = None
+    phase_scope_sha256: str | None = None
+    phase_attempt_cap: int | None = None
+    phase_approval_reference: str | None = None
+    phase_approval_sha256: str | None = None
 
     def __post_init__(self) -> None:
         if any(not isinstance(value, str) or not value.strip() for value in (
@@ -301,6 +308,26 @@ class LiveDispatchApproval:
             or not Path(self.response_capture_directory).is_absolute()
         ):
             raise ValueError("approval requires a safe run ID and absolute evidence-store paths")
+        phase_fields = (
+            self.phase_name,
+            self.phase_scope_sha256,
+            self.phase_attempt_cap,
+            self.phase_approval_reference,
+            self.phase_approval_sha256,
+        )
+        if any(value is not None for value in phase_fields):
+            if (
+                self.phase_name not in {"discovery", "execution"}
+                or not isinstance(self.phase_scope_sha256, str)
+                or not re.fullmatch(r"[0-9a-f]{64}", self.phase_scope_sha256)
+                or type(self.phase_attempt_cap) is not int
+                or not 1 <= self.phase_attempt_cap <= (4 if self.phase_name == "discovery" else 6)
+                or not isinstance(self.phase_approval_reference, str)
+                or not self.phase_approval_reference.strip()
+                or not isinstance(self.phase_approval_sha256, str)
+                or not re.fullmatch(r"[0-9a-f]{64}", self.phase_approval_sha256)
+            ):
+                raise ValueError("stage dispatch approval fields are incomplete or invalid")
 
 
 class AttemptLedger(Protocol):
@@ -401,6 +428,48 @@ class JsonlAttemptLedger:
         self.path = Path(path)
         self._lock = threading.Lock()
 
+    def read_events(self) -> list[dict[str, Any]]:
+        """Read and validate the append-only event file without following links."""
+        if not self.path.exists():
+            return []
+        flags = os.O_RDONLY
+        if hasattr(os, "O_NOFOLLOW"):
+            flags |= os.O_NOFOLLOW
+        with self._lock:
+            try:
+                fd = os.open(self.path, flags)
+            except OSError as exc:
+                raise SparqlDispatchDenied("ATTEMPT_LEDGER_UNAVAILABLE") from exc
+            try:
+                if not stat.S_ISREG(os.fstat(fd).st_mode):
+                    raise SparqlDispatchDenied("ATTEMPT_LEDGER_NOT_REGULAR")
+                fcntl.flock(fd, fcntl.LOCK_SH)
+                chunks: list[bytes] = []
+                while True:
+                    chunk = os.read(fd, 1024 * 1024)
+                    if not chunk:
+                        break
+                    chunks.append(chunk)
+                raw = b"".join(chunks)
+            finally:
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_UN)
+                except OSError:
+                    pass
+                os.close(fd)
+        if raw and not raw.endswith(b"\n"):
+            raise SparqlDispatchDenied("ATTEMPT_LEDGER_PARTIAL_FINAL_RECORD")
+        events: list[dict[str, Any]] = []
+        for line in raw.splitlines():
+            try:
+                item = json.loads(line)
+            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                raise SparqlDispatchDenied("ATTEMPT_LEDGER_MALFORMED") from exc
+            if not isinstance(item, dict) or not isinstance(item.get("event"), str):
+                raise SparqlDispatchDenied("ATTEMPT_LEDGER_MALFORMED")
+            events.append(item)
+        return events
+
     def _append(self, record: Mapping[str, Any], event: str) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         event_record = {**record, "event": event}
@@ -474,6 +543,27 @@ class JsonlAttemptLedger:
         ]
         if any(event.get("policy_sha256") != record.get("policy_sha256") for event in matching):
             raise SparqlDispatchDenied("ATTEMPT_LEDGER_POLICY_MISMATCH")
+        phase = record.get("phase_name")
+        phase_scope = record.get("phase_scope_sha256")
+        phase_cap = record.get("phase_attempt_cap")
+        if phase is not None or phase_scope is not None or phase_cap is not None:
+            if (
+                phase not in {"discovery", "execution"}
+                or not isinstance(phase_scope, str)
+                or not re.fullmatch(r"[0-9a-f]{64}", phase_scope)
+                or type(phase_cap) is not int
+                or phase_cap < 1
+            ):
+                raise SparqlDispatchDenied("ATTEMPT_LEDGER_STAGE_SCOPE_INVALID")
+            phase_events = [event for event in matching if event.get("phase_name") == phase]
+            if any(
+                event.get("phase_scope_sha256") != phase_scope
+                or event.get("phase_attempt_cap") != phase_cap
+                for event in phase_events
+            ):
+                raise SparqlDispatchDenied("ATTEMPT_LEDGER_STAGE_SCOPE_MISMATCH")
+            if len(phase_events) >= phase_cap:
+                raise SparqlDispatchDenied("STAGE_PHYSICAL_ATTEMPT_CAP")
         if any(event.get("request_id") == record.get("request_id") for event in matching):
             raise SparqlDispatchDenied("ATTEMPT_LEDGER_REQUEST_ID_COLLISION")
         total_cap = record.get("max_total_physical_attempts")
@@ -578,6 +668,51 @@ class FileResponseCaptureStore:
         finally:
             os.close(directory_fd)
         return str(path)
+
+    def read_verified(self, capture_ref: str, expected_sha256: str, *, max_bytes: int) -> bytes:
+        """Read a prior capture only when it is a regular in-directory file with the pinned hash."""
+        if not isinstance(capture_ref, str) or not capture_ref:
+            raise GatedTransportError("RESUME_CAPTURE_REFERENCE_MISSING")
+        if not re.fullmatch(r"[0-9a-f]{64}", expected_sha256):
+            raise GatedTransportError("RESUME_CAPTURE_HASH_INVALID")
+        path = Path(capture_ref)
+        try:
+            info = path.lstat()
+            root_info = self.directory.lstat()
+            resolved_root = self.directory.resolve(strict=True)
+            resolved_path = path.resolve(strict=True)
+        except OSError as exc:
+            raise GatedTransportError("RESUME_CAPTURE_UNAVAILABLE") from exc
+        if (
+            stat.S_ISLNK(info.st_mode)
+            or not stat.S_ISREG(info.st_mode)
+            or stat.S_ISLNK(root_info.st_mode)
+            or not stat.S_ISDIR(root_info.st_mode)
+            or resolved_path.parent != resolved_root
+            or info.st_size > max_bytes
+        ):
+            raise GatedTransportError("RESUME_CAPTURE_PATH_OR_SIZE_INVALID")
+        flags = os.O_RDONLY
+        if hasattr(os, "O_NOFOLLOW"):
+            flags |= os.O_NOFOLLOW
+        try:
+            fd = os.open(path, flags)
+            try:
+                if not stat.S_ISREG(os.fstat(fd).st_mode):
+                    raise GatedTransportError("RESUME_CAPTURE_NOT_REGULAR")
+                body = b""
+                while len(body) <= max_bytes:
+                    chunk = os.read(fd, min(1024 * 1024, max_bytes + 1 - len(body)))
+                    if not chunk:
+                        break
+                    body += chunk
+            finally:
+                os.close(fd)
+        except OSError as exc:
+            raise GatedTransportError("RESUME_CAPTURE_UNAVAILABLE") from exc
+        if len(body) > max_bytes or hashlib.sha256(body).hexdigest() != expected_sha256:
+            raise GatedTransportError("RESUME_CAPTURE_HASH_OR_SIZE_MISMATCH")
+        return body
 
 
 class ProductionSparqlHttpClient:
@@ -852,6 +987,7 @@ class SharedSparqlBudget:
     reserved_attempts: int = field(default=0, init=False)
     reserved_spend_usd: float = field(default=0.0, init=False)
     attempts_by_case: dict[str, int] = field(default_factory=dict, init=False)
+    restored_run_ids: set[str] = field(default_factory=set, init=False, repr=False)
     _lock: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -876,6 +1012,69 @@ class SharedSparqlBudget:
             remaining = self.policy.max_total_wall_seconds - elapsed
             return min(self.policy.request_timeout_seconds, remaining), case_count + 1
 
+    def restore_from_events(
+        self,
+        run_id: str,
+        question_id: str,
+        events: Sequence[Mapping[str, Any]],
+    ) -> None:
+        """Restore durable reservations once so process resume cannot reset budgets."""
+        with self._lock:
+            if run_id in self.restored_run_ids:
+                return
+            if self.reserved_attempts or self.reserved_spend_usd or self.attempts_by_case:
+                raise SparqlDispatchDenied("BUDGET_RESTORE_REQUIRES_FRESH_SHARED_BUDGET")
+            reservations = [
+                event for event in events
+                if event.get("event") == "pre_dispatch_reservation"
+                and event.get("run_id") == run_id
+                and event.get("question_id") == question_id
+            ]
+            if any(event.get("policy_sha256") != self.policy.policy_sha256 for event in reservations):
+                raise SparqlDispatchDenied("ATTEMPT_LEDGER_POLICY_MISMATCH")
+            spend = 0.0
+            attempts_by_case: dict[str, int] = {}
+            timestamps: list[datetime] = []
+            for event in reservations:
+                method = event.get("method")
+                cost = event.get("reserved_cost_usd")
+                timestamp = event.get("reserved_at_utc")
+                if (
+                    not isinstance(method, str)
+                    or method not in dict(self.policy.attempt_caps_by_method)
+                    or not isinstance(cost, (int, float))
+                    or isinstance(cost, bool)
+                    or not math.isfinite(float(cost))
+                    or float(cost) < 0
+                    or not isinstance(timestamp, str)
+                ):
+                    raise SparqlDispatchDenied("ATTEMPT_LEDGER_RESERVATION_INVALID")
+                try:
+                    parsed = datetime.fromisoformat(timestamp)
+                except ValueError as exc:
+                    raise SparqlDispatchDenied("ATTEMPT_LEDGER_TIMESTAMP_INVALID") from exc
+                if parsed.tzinfo is None:
+                    raise SparqlDispatchDenied("ATTEMPT_LEDGER_TIMESTAMP_INVALID")
+                timestamps.append(parsed.astimezone(timezone.utc))
+                spend += float(cost)
+                case_key = f"{question_id}:{method}"
+                attempts_by_case[case_key] = attempts_by_case.get(case_key, 0) + 1
+            if len(reservations) > self.policy.max_total_attempts or spend > self.policy.max_total_spend_usd + 1e-12:
+                raise SparqlDispatchDenied("ATTEMPT_LEDGER_EXCEEDS_POLICY_CAP")
+            if any(count > self.policy.attempt_cap(key.rsplit(":", 1)[-1]) for key, count in attempts_by_case.items()):
+                raise SparqlDispatchDenied("ATTEMPT_LEDGER_EXCEEDS_METHOD_CAP")
+            if timestamps:
+                first = min(timestamps)
+                now = datetime.now(timezone.utc)
+                if first > now:
+                    raise SparqlDispatchDenied("ATTEMPT_LEDGER_TIMESTAMP_IN_FUTURE")
+                elapsed = (now - first).total_seconds()
+                self.started_at = self.clock() - elapsed
+            self.reserved_attempts = len(reservations)
+            self.reserved_spend_usd = spend
+            self.attempts_by_case.update(attempts_by_case)
+            self.restored_run_ids.add(run_id)
+
 
 class GatedSparqlTransport:
     """Bounded SPARQL query executor with write-ahead accounting and capture."""
@@ -895,6 +1094,9 @@ class GatedSparqlTransport:
         capture_store: ResponseCaptureStore | None = None,
         dispatch_approval: LiveDispatchApproval | None = None,
         trusted_approval_verifier: Callable[[LiveDispatchApproval, SparqlTransportPolicy], bool] | None = None,
+        phase_name: str | None = None,
+        phase_scope_sha256: str | None = None,
+        phase_attempt_cap: int | None = None,
     ) -> None:
         if type(getattr(client, "automatic_retries", None)) is not int or client.automatic_retries != 0:
             raise GatedTransportError("client must disable hidden automatic retries")
@@ -910,6 +1112,21 @@ class GatedSparqlTransport:
         if not re.fullmatch(r"[A-Za-z0-9_.-]{1,24}", method):
             raise ValueError("method contains unsafe characters for evidence filenames")
         offline_client = getattr(client, "offline_test_only", False) is True
+        if not offline_client and not isinstance(client, ProductionSparqlHttpClient):
+            raise GatedTransportError("non-test clients must use ProductionSparqlHttpClient")
+        supplied_phase_scope = (phase_name, phase_scope_sha256, phase_attempt_cap)
+        if any(value is not None for value in supplied_phase_scope):
+            if (
+                phase_name not in {"discovery", "execution"}
+                or not isinstance(phase_scope_sha256, str)
+                or not re.fullmatch(r"[0-9a-f]{64}", phase_scope_sha256)
+                or type(phase_attempt_cap) is not int
+                or not 1 <= phase_attempt_cap <= (4 if phase_name == "discovery" else 6)
+                or (method == "discovery") != (phase_name == "discovery")
+            ):
+                raise GatedTransportError("stage authorization scope is invalid for this transport method")
+        if not offline_client and any(value is None for value in supplied_phase_scope):
+            raise GatedTransportError("production dispatch requires a separately scoped discovery/execution approval")
         if offline_client:
             self.ledger = ledger or MemoryAttemptLedger()
             self.capture_store = capture_store or MemoryResponseCaptureStore()
@@ -946,6 +1163,14 @@ class GatedSparqlTransport:
                 raise GatedTransportError("production client endpoint, transport, hostname, or credential source mismatch")
             if not isinstance(dispatch_approval, LiveDispatchApproval):
                 raise GatedTransportError("production dispatch requires explicit scoped owner authorization")
+            if (
+                dispatch_approval.phase_name != phase_name
+                or dispatch_approval.phase_scope_sha256 != phase_scope_sha256
+                or dispatch_approval.phase_attempt_cap != phase_attempt_cap
+                or not dispatch_approval.phase_approval_reference
+                or not dispatch_approval.phase_approval_sha256
+            ):
+                raise GatedTransportError("dispatch approval does not include the separate stage authorization")
             if (
                 dispatch_approval.question_id != question_id
                 or dispatch_approval.endpoint != policy.endpoint
@@ -988,10 +1213,20 @@ class GatedSparqlTransport:
         self.question_id = question_id
         self.method = method
         self.dispatch_approval = dispatch_approval
+        self.phase_name = phase_name
+        self.phase_scope_sha256 = phase_scope_sha256
+        self.phase_attempt_cap = phase_attempt_cap
+        self.phase_approval_reference = dispatch_approval.phase_approval_reference if dispatch_approval else None
+        self.phase_approval_sha256 = dispatch_approval.phase_approval_sha256 if dispatch_approval else None
         self.case_key = f"{question_id}:{method}"
         self.run_id = run_id
         self.logical_queries = 0
         self.attempts: list[dict[str, Any]] = []
+        if isinstance(self.ledger, JsonlAttemptLedger):
+            try:
+                self.budget.restore_from_events(self.run_id, self.question_id, self.ledger.read_events())
+            except SparqlDispatchDenied as exc:
+                raise GatedTransportError(str(exc)) from exc
 
     def _request_id(self, logical_query_no: int, attempt_no: int) -> str:
         question_short = hashlib.sha256(self.question_id.encode("utf-8")).hexdigest()[:10]
@@ -1038,6 +1273,7 @@ class GatedSparqlTransport:
             "source_provenance_ref": self.policy.source_provenance_ref,
             "credential_source_ref": self.policy.credential_source_ref,
             "quota_evidence_ref": self.policy.quota_evidence_ref,
+            "endpoint_completeness_evidence_ref": self.policy.endpoint_completeness_evidence_ref,
             "policy_sha256": self.policy.policy_sha256,
             "attempt_ledger_ref": str(ledger_path) if ledger_path is not None else None,
             "attempt_ledger_sha256": ledger_sha256,
@@ -1162,6 +1398,11 @@ class GatedSparqlTransport:
                 ) if response is not None else "{}",
                 "failure_code": failure_code,
                 "policy_sha256": self.policy.policy_sha256,
+                "phase_name": self.phase_name,
+                "phase_scope_sha256": self.phase_scope_sha256,
+                "phase_attempt_cap": self.phase_attempt_cap,
+                "phase_approval_reference": self.phase_approval_reference,
+                "phase_approval_sha256": self.phase_approval_sha256,
                 "approval_reference": self.policy.approval_reference,
                 "kg_snapshot_id": self.policy.kg_snapshot_id,
                 "kg_snapshot_sha256": self.policy.kg_snapshot_sha256,
@@ -1191,6 +1432,81 @@ class GatedSparqlTransport:
             return self.capture_store.capture(request_id, response.body)
         except Exception as exc:
             raise GatedTransportError("RESPONSE_CAPTURE_WRITE_FAILED") from exc
+
+    def _replay_completed_query(self, query_hash: str, query_bytes: int) -> Mapping[str, Any] | None:
+        """Replay one exact prior successful query; ambiguous outcomes never redispatch."""
+        if not isinstance(self.ledger, JsonlAttemptLedger):
+            return None
+        try:
+            events = self.ledger.read_events()
+        except SparqlDispatchDenied as exc:
+            raise GatedTransportError(str(exc)) from exc
+        matching = [
+            event for event in events
+            if event.get("run_id") == self.run_id
+            and event.get("question_id") == self.question_id
+            and event.get("method") == self.method
+            and event.get("logical_query_no") == self.logical_queries
+            and event.get("event") in {"pre_dispatch_reservation", "attempt_result", "dispatch_denied"}
+        ]
+        if not matching:
+            return None
+        reservations = [event for event in matching if event.get("event") == "pre_dispatch_reservation"]
+        results = [event for event in matching if event.get("event") == "attempt_result"]
+        denials = [event for event in matching if event.get("event") == "dispatch_denied"]
+        if (
+            len(reservations) != 1
+            or len(results) != 1
+            or denials
+            or reservations[0].get("request_id") != results[0].get("request_id")
+        ):
+            raise GatedTransportError("RESUME_PRIOR_ATTEMPT_AMBIGUOUS")
+        reservation, result = reservations[0], results[0]
+        request_id = self._request_id(self.logical_queries, 1)
+        if any(
+            event.get("request_id") != request_id
+            or event.get("request_sha256", event.get("request_sha256")) != query_hash
+            or event.get("policy_sha256") != self.policy.policy_sha256
+            or event.get("endpoint_url") != self.policy.endpoint
+            for event in (reservation, result)
+        ):
+            raise GatedTransportError("RESUME_PRIOR_ATTEMPT_BINDING_MISMATCH")
+        if (
+            reservation.get("query_bytes") != query_bytes
+            or result.get("query_bytes") != query_bytes
+            or result.get("outcome") != "completed"
+            or result.get("dispatched") is not True
+            or result.get("failure_code") is not None
+            or result.get("http_status") is None
+            or result.get("redirect_count") != 0
+            or result.get("final_url") != self.policy.endpoint
+            or result.get("final_url_matches_allowlist") is not True
+            or result.get("retry") is not False
+        ):
+            raise GatedTransportError("RESUME_PRIOR_ATTEMPT_NOT_REPLAYABLE")
+        capture_ref = result.get("response_capture_ref")
+        response_hash = result.get("response_sha256")
+        capture_store = self.capture_store
+        if not isinstance(capture_store, FileResponseCaptureStore) or not isinstance(response_hash, str):
+            raise GatedTransportError("RESUME_DURABLE_CAPTURE_REQUIRED")
+        body = capture_store.read_verified(
+            capture_ref,
+            response_hash,
+            max_bytes=self.policy.max_response_bytes,
+        )
+        rows = self._decode_result(body)
+        if len(rows) != result.get("response_rows") or len(rows) > self.policy.max_response_rows:
+            raise GatedTransportError("RESUME_CAPTURE_ROW_COUNT_MISMATCH")
+        if isinstance(self.client, ProductionSparqlHttpClient) and (
+            result.get("transport_security_mode") != self.policy.transport_security_mode
+            or result.get("tunnel_binding_sha256") != (
+                self.policy.ssh_tunnel_binding.binding_sha256
+                if self.policy.ssh_tunnel_binding is not None else None
+            )
+        ):
+            raise GatedTransportError("RESUME_TRANSPORT_BINDING_MISMATCH")
+        self.attempts.append(dict(result))
+        return {"status": "ok", "rows": rows}
 
     def __call__(self, query: str) -> Mapping[str, Any]:
         if not isinstance(query, str) or not query:
@@ -1229,6 +1545,10 @@ class GatedSparqlTransport:
             )
             raise SparqlDispatchDenied("LIVE_DISPATCH_DISABLED")
 
+        replayed = self._replay_completed_query(query_hash, len(encoded))
+        if replayed is not None:
+            return replayed
+
         for attempt_no in range(1, self.policy.max_retries_per_query + 2):
             request_id = self._request_id(self.logical_queries, attempt_no)
             started = self.budget.clock()
@@ -1261,6 +1581,11 @@ class GatedSparqlTransport:
                 "query_bytes": len(encoded),
                 "reserved_cost_usd": self.policy.max_cost_per_attempt_usd,
                 "policy_sha256": self.policy.policy_sha256,
+                "phase_name": self.phase_name,
+                "phase_scope_sha256": self.phase_scope_sha256,
+                "phase_attempt_cap": self.phase_attempt_cap,
+                "phase_approval_reference": self.phase_approval_reference,
+                "phase_approval_sha256": self.phase_approval_sha256,
                 "approval_reference": self.policy.approval_reference,
                 "requested_timeout_seconds": timeout_seconds,
                 "response_byte_cap": self.policy.max_response_bytes,
@@ -1601,6 +1926,7 @@ def transport_capture_manifest_verifier(
                 or not isinstance(manifest_data.get("response_capture_directory"), str)
                 or not isinstance(manifest_data.get("credential_source_ref"), str)
                 or not isinstance(manifest_data.get("quota_evidence_ref"), str)
+                or not isinstance(manifest_data.get("endpoint_completeness_evidence_ref"), str)
                 or not isinstance(manifest_data.get("approval_reference"), str)
                 or parsed.origin != "captured_runtime"
                 or parsed.question_id != manifest_data.get("question_id")

@@ -21,6 +21,7 @@ class Q03PreflightTests(unittest.TestCase):
         self.assertIn("SSH_TUNNEL_BINDING_UNKNOWN_OR_INVALID", result["blockers"])
         self.assertIn("AUTHENTICATION_SOURCE_UNKNOWN", result["blockers"])
         self.assertIn("ENDPOINT_QUOTA_EVIDENCE_MISSING", result["blockers"])
+        self.assertIn("ENDPOINT_COMPLETENESS_EVIDENCE_MISSING", result["blockers"])
         self.assertIn("LIVE_DISPATCH_DISABLED", result["blockers"])
         self.assertIn("EXPLICIT_OWNER_AUTHORIZATION_MISSING", result["blockers"])
         self.assertIn("OWNER_AUTHORIZATION_VERIFIER_MISSING", result["blockers"])

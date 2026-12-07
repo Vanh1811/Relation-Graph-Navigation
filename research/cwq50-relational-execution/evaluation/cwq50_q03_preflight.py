@@ -42,6 +42,7 @@ def evaluate_config(raw: Any) -> dict[str, Any]:
         source_provenance_ref=freebase.get("source_provenance_ref"),
         credential_source_ref=freebase.get("credential_source_ref"),
         quota_evidence_ref=freebase.get("quota_evidence_ref"),
+        endpoint_completeness_evidence_ref=freebase.get("endpoint_completeness_evidence_ref"),
         attempt_ledger_path=evidence_store.get("attempt_ledger_path"),
         response_capture_directory=evidence_store.get("response_capture_directory"),
         max_discovery_attempts=limits.get("max_discovery_physical_attempts"),

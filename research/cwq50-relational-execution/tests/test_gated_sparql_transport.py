@@ -162,6 +162,7 @@ def make_policy(**overrides):
         "source_provenance_ref": "fixture-capture-source",
         "credential_source_ref": "fixture-env:SPARQL_TOKEN",
         "quota_evidence_ref": "fixture-quota-proof",
+        "endpoint_completeness_evidence_ref": "fixture-endpoint-completeness-proof",
         "attempt_ledger_path": "/private/tmp/q03-transport-test/attempts.jsonl",
         "response_capture_directory": "/private/tmp/q03-transport-test/responses",
         "live_dispatch_enabled": True,
@@ -357,6 +358,9 @@ class GatedSparqlTransportTests(unittest.TestCase):
                         question_id="q1",
                         method="discovery",
                         run_id="test-run",
+                        phase_name="discovery",
+                        phase_scope_sha256="c" * 64,
+                        phase_attempt_cap=4,
                     )
 
     def test_disabled_live_gate_denies_before_fake_transport(self):
@@ -393,6 +397,9 @@ class GatedSparqlTransportTests(unittest.TestCase):
                     question_id="q1",
                     method="discovery",
                     run_id="test-run",
+                    phase_name="discovery",
+                    phase_scope_sha256="c" * 64,
+                    phase_attempt_cap=4,
                     ledger=JsonlAttemptLedger(root / "ledger.jsonl"),
                     capture_store=FileResponseCaptureStore(root / "responses"),
                 )
@@ -441,6 +448,11 @@ class GatedSparqlTransportTests(unittest.TestCase):
                 policy_sha256=policy.policy_sha256,
                 attempt_ledger_path=str(ledger_path),
                 response_capture_directory=str(response_dir),
+                phase_name="discovery",
+                phase_scope_sha256="c" * 64,
+                phase_attempt_cap=4,
+                phase_approval_reference="fixture-stage-approval",
+                phase_approval_sha256="d" * 64,
             )
             transport = GatedSparqlTransport(
                 client,
@@ -449,6 +461,9 @@ class GatedSparqlTransportTests(unittest.TestCase):
                 question_id="q1",
                 method="discovery",
                 run_id="test-run",
+                phase_name="discovery",
+                phase_scope_sha256="c" * 64,
+                phase_attempt_cap=4,
                 ledger=JsonlAttemptLedger(ledger_path),
                 capture_store=FileResponseCaptureStore(response_dir),
                 dispatch_approval=approval,
@@ -490,6 +505,11 @@ class GatedSparqlTransportTests(unittest.TestCase):
                 policy_sha256=policy.policy_sha256,
                 attempt_ledger_path=str(root / "attempts.jsonl"),
                 response_capture_directory=str(root / "responses"),
+                phase_name="discovery",
+                phase_scope_sha256="c" * 64,
+                phase_attempt_cap=4,
+                phase_approval_reference="fixture-stage-approval",
+                phase_approval_sha256="d" * 64,
             )
             kwargs = {
                 "client": client,
@@ -498,6 +518,9 @@ class GatedSparqlTransportTests(unittest.TestCase):
                 "question_id": "q1",
                 "method": "discovery",
                 "run_id": "test-run",
+                "phase_name": "discovery",
+                "phase_scope_sha256": "c" * 64,
+                "phase_attempt_cap": 4,
                 "ledger": JsonlAttemptLedger(root / "attempts.jsonl"),
                 "capture_store": FileResponseCaptureStore(root / "responses"),
                 "dispatch_approval": approval,
@@ -786,6 +809,133 @@ class GatedSparqlTransportTests(unittest.TestCase):
             with self.assertRaisesRegex(SparqlDispatchDenied, "QUESTION_METHOD_ATTEMPT_CAP"):
                 ledger.reserve_before_dispatch(second)
             self.assertEqual(len((Path(temp_dir) / "attempts.jsonl").read_text().splitlines()), 1)
+
+    def test_process_resume_replays_verified_capture_without_second_request(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            ledger = JsonlAttemptLedger(root / "attempts.jsonl")
+            captures = FileResponseCaptureStore(root / "responses")
+            policy = make_policy(
+                attempt_ledger_path=str(ledger.path),
+                response_capture_directory=str(captures.directory),
+            )
+            query = "SELECT * WHERE { ?s ?p ?o } LIMIT 1"
+            first_client = FakeSingleAttemptClient(http_response())
+            first = GatedSparqlTransport(
+                first_client,
+                policy=policy,
+                budget=SharedSparqlBudget(policy),
+                question_id="q1",
+                method="control",
+                run_id="test-run",
+                ledger=ledger,
+                capture_store=captures,
+            )
+            expected = first(query)
+            self.assertEqual(len(first_client.calls), 1)
+
+            resumed_client = FakeSingleAttemptClient()
+            resumed_budget = SharedSparqlBudget(policy)
+            resumed = GatedSparqlTransport(
+                resumed_client,
+                policy=policy,
+                budget=resumed_budget,
+                question_id="q1",
+                method="control",
+                run_id="test-run",
+                ledger=ledger,
+                capture_store=captures,
+            )
+            self.assertEqual(resumed(query), expected)
+            self.assertEqual(resumed_client.calls, [])
+            self.assertEqual(resumed_budget.reserved_attempts, 1)
+            self.assertEqual(resumed.attempts[0]["outcome"], "completed")
+
+    def test_process_resume_fails_closed_on_unknown_prior_dispatch(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            ledger = JsonlAttemptLedger(root / "attempts.jsonl")
+            captures = FileResponseCaptureStore(root / "responses")
+            policy = make_policy(
+                attempt_ledger_path=str(ledger.path),
+                response_capture_directory=str(captures.directory),
+            )
+            query = "SELECT * WHERE { ?s ?p ?o } LIMIT 1"
+            interrupted = GatedSparqlTransport(
+                FakeSingleAttemptClient(KeyboardInterrupt()),
+                policy=policy,
+                budget=SharedSparqlBudget(policy),
+                question_id="q1",
+                method="control",
+                run_id="test-run",
+                ledger=ledger,
+                capture_store=captures,
+            )
+            with self.assertRaises(KeyboardInterrupt):
+                interrupted(query)
+
+            resumed_client = FakeSingleAttemptClient(http_response())
+            resumed = GatedSparqlTransport(
+                resumed_client,
+                policy=policy,
+                budget=SharedSparqlBudget(policy),
+                question_id="q1",
+                method="control",
+                run_id="test-run",
+                ledger=ledger,
+                capture_store=captures,
+            )
+            with self.assertRaisesRegex(GatedTransportError, "RESUME_PRIOR_ATTEMPT_AMBIGUOUS"):
+                resumed(query)
+            self.assertEqual(resumed_client.calls, [])
+            self.assertEqual(resumed.budget.reserved_attempts, 1)
+
+    def test_durable_stage_cap_cannot_be_reset_by_a_new_stage_scope(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            ledger = JsonlAttemptLedger(root / "attempts.jsonl")
+            captures = FileResponseCaptureStore(root / "responses")
+            policy = make_policy(
+                attempt_ledger_path=str(ledger.path),
+                response_capture_directory=str(captures.directory),
+            )
+            first_client = FakeSingleAttemptClient(http_response(), http_response())
+            first = GatedSparqlTransport(
+                first_client,
+                policy=policy,
+                budget=SharedSparqlBudget(policy),
+                question_id="q1",
+                method="control",
+                run_id="test-run",
+                ledger=ledger,
+                capture_store=captures,
+                phase_name="execution",
+                phase_scope_sha256="c" * 64,
+                phase_attempt_cap=1,
+            )
+            first("SELECT * WHERE { ?s ?p ?o } LIMIT 1")
+            with self.assertRaisesRegex(SparqlDispatchDenied, "STAGE_PHYSICAL_ATTEMPT_CAP"):
+                first("SELECT * WHERE { ?s ?p ?o } LIMIT 2")
+            self.assertEqual(len(first_client.calls), 1)
+
+            changed_scope_client = FakeSingleAttemptClient(http_response())
+            changed_scope = GatedSparqlTransport(
+                changed_scope_client,
+                policy=policy,
+                budget=SharedSparqlBudget(policy),
+                question_id="q1",
+                method="control",
+                run_id="test-run",
+                ledger=ledger,
+                capture_store=captures,
+                phase_name="execution",
+                phase_scope_sha256="d" * 64,
+                phase_attempt_cap=2,
+            )
+            changed_scope.logical_queries = 2
+            with self.assertRaisesRegex(SparqlDispatchDenied, "ATTEMPT_LEDGER_STAGE_SCOPE_MISMATCH"):
+                changed_scope("SELECT * WHERE { ?s ?p ?o } LIMIT 3")
+            self.assertEqual(changed_scope_client.calls, [])
 
     def test_mock_capture_manifest_never_verifies_as_real(self):
         verifier = transport_capture_manifest_verifier(
