@@ -321,3 +321,4 @@
 - **Decision:** Permit offline preparation only. A live command remains unavailable until trusted-verifier and operator-approval adapters exist and endpoint, snapshot, provenance, completeness, quota/spend, and reviewed Q03 selection evidence are supplied. The prior smoke test is connectivity evidence only.
 - **Evidence:** 351 Python tests and 85 browser tests passed; offline CLI init/status resumed from its pinned checkpoint; preflight stayed blocked with zero network use. No live query or model call was made.
 - **Next:** Verify the current NSCC job/host and snapshot, provide trust/quota/spend/evidence-store inputs, then prepare separate discovery and paired-execution approvals. Keep the frozen CWQ-50 cohort unchanged.
+- **Synchronization:** One push attempt failed with `Could not resolve host: github.com`; no retry was made. Manual command when DNS/network is restored: `git push origin research/cwq50-relational-execution-2026-12-02`.
